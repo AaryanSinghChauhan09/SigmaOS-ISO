@@ -284,20 +284,30 @@ grep -q "console=ttyS0" "$WORK/grub.cfg" || {
 mcopy -o -i "$DISK@@$ESP_OFF" "$WORK/grub.cfg" ::grub/grub.cfg
 sync
 
-# The installer cannot register an NVRAM boot entry from the live env
-# (no efivarfs), so OVMF finds no Boot#### for the disk. Deploy the
-# removable-media fallback loader \EFI\BOOT\BOOTX64.EFI — the same path
-# real firmware falls back to — copied from the SigmaOS GRUB dir.
-if mdir -i "$DISK@@$ESP_OFF" ::EFI/SigmaOS 2>/dev/null | grep -qi 'BOOTX64\.EFI'; then
-    mmd -i "$DISK@@$ESP_OFF" ::EFI/BOOT 2>/dev/null || true
-    mcopy -o -i "$DISK@@$ESP_OFF" ::EFI/SigmaOS/BOOTX64.EFI ::EFI/BOOT/BOOTX64.EFI
-    sync
-    echo "[e2e] deployed \\EFI\\BOOT\\BOOTX64.EFI fallback loader"
-else
-    echo "[e2e] FAIL — no BOOTX64.EFI under \\EFI\\SigmaOS on ESP" >&2
-    mdir -i -s "$DISK@@$ESP_OFF" ::EFI >&2 || true
+# The installer cannot always register an NVRAM boot entry (no efivarfs
+# in the live env), so OVMF finds no Boot#### for the disk. Ensure the
+# removable-media fallback loader \EFI\BOOT\BOOTX64.EFI exists. The GRUB
+# binary's exact path/name varies by grub-install version, so extract the
+# whole ESP (it is small — only boot files) and pick any .efi that is not
+# already the fallback.
+ESP_X="$WORK/esp"
+rm -rf "$ESP_X"; mkdir -p "$ESP_X"
+if ! mcopy -s -o -i "$DISK@@$ESP_OFF" :: "$ESP_X" 2>/dev/null; then
+    echo "[e2e] FAIL — could not extract ESP contents" >&2
     exit 1
 fi
+find "$ESP_X" -iname '*.efi' | sed "s|$ESP_X/||" | sort >&2
+SRC_EFI="$(find "$ESP_X" -ipath '*/EFI/BOOT/*' -prune -o -iname '*.efi' -print | sort | head -1)"
+if [[ -z "$SRC_EFI" ]]; then
+    echo "[e2e] FAIL — no .efi payload found on ESP" >&2
+    exit 1
+fi
+ESP_REL="${SRC_EFI#$ESP_X/}"
+echo "[e2e] ESP payload: $ESP_REL"
+mmd -i "$DISK@@$ESP_OFF" ::EFI/BOOT 2>/dev/null || true
+mcopy -o -i "$DISK@@$ESP_OFF" "$SRC_EFI" "::EFI/BOOT/BOOTX64.EFI"
+sync
+echo "[e2e] deployed \\EFI\\BOOT\\BOOTX64.EFI fallback loader"
 
 if [[ -z "$OVMF_CODE" || -z "$OVMF_VARS_T" ]]; then
     echo "[e2e] FAIL — OVMF firmware not found" >&2; exit 1
