@@ -441,8 +441,16 @@ print(f"RESULT={result}")
 summary = [f"RESULT={result}"]
 
 def clean(seg):
-    return [re.sub(r'\x1b\[[0-9;]*m', '', l).replace('\r', '').strip()
-            for l in seg.splitlines()]
+    # The guest shell emits CSI, OSC (]3008 shell-integration), and stray
+    # ESC sequences that can glue onto value lines (e.g. "\x1b\791").
+    # Strip every escape form, not just CSI-...-m, before matching values.
+    out = []
+    for l in seg.splitlines():
+        l = re.sub(r'\x1b\].*?(?:\x07|\x1b\\)', '', l)
+        l = re.sub(r'\x1b\[[0-9;?]*[ -/]*[@-~]', '', l)
+        l = re.sub(r'\x1b[\\^_=>]', '', l)
+        out.append(l.replace('\r', '').strip())
+    return out
 
 def last_matching(seg, pred):
     vals = [l for l in clean(seg) if pred(l)]
