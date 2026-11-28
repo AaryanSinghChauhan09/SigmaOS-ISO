@@ -108,7 +108,7 @@ poweroff -f || halt -f
 EOS
 truncate -s 16M "$ENROLL_IMG"
 mkfs.vfat -F 16 "$ENROLL_IMG" >/dev/null
-mcopy -o -i "$ENROLL_IMG" "$ENROLL_DIR/*" ::/
+mcopy -o -i "$ENROLL_IMG" $ENROLL_DIR/* ::/
 echo "[sb-e2e] enrollment image ready"
 
 VARS_IMG="$WORK/OVMF_VARS.fd"
