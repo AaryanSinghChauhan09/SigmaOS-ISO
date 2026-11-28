@@ -116,8 +116,10 @@ cp "$OVMF_VARS" "$VARS_IMG"
 
 serial_sock() { echo "$WORK/ser-$1.sock"; }
 
-qemu_base() { # $1=logname ; echoes nothing, sets QEMU_PID global
-    local log="$WORK/$1.log"; : > "$log"
+qemu_base() { # $1=logname $2=iso $3=extra-drive-or-empty
+    # NOTE: must be called directly, NOT via $(...) — QEMU_PID/QEMU_LOG are
+    # globals and command substitution would run this in a subshell.
+    QEMU_LOG="$WORK/$1.log"; : > "$QEMU_LOG"
     local sock; sock="$(serial_sock "$1")"; rm -f "$sock"
     qemu-system-x86_64 \
         -m 2048 -smp 2 \
@@ -133,7 +135,6 @@ qemu_base() { # $1=logname ; echoes nothing, sets QEMU_PID global
         ${3:+-drive "file=$3,if=virtio,format=raw"} \
         -no-reboot 2>"$WORK/$1.qemu.err" &
     QEMU_PID=$!
-    echo "$log"
 }
 
 # --- python serial driver ----------------------------------------------------
@@ -215,7 +216,8 @@ PY
 
 run_qemu() { # $1=name $2=iso $3=mode $4=extra-drive-or-empty
     local name="$1" iso="$2" mode="$3" extra="${4:-}"
-    local log; log="$(qemu_base "$name" "$iso" "$extra")"
+    qemu_base "$name" "$iso" "$extra"
+    local log="$QEMU_LOG"
     local sock; sock="$(serial_sock "$name")"
     local rc=0
     drive_serial "$sock" "$log" "$mode" "$QEMU_PID" || rc=$?
