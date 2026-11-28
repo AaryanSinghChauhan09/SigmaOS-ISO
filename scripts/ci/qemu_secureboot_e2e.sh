@@ -87,7 +87,8 @@ for d in /dev/vd? /dev/sd?; do
 done
 ls /mnt/enr
 mount -t efivarfs efivarfs /sys/firmware/efi/efivars 2>/dev/null || \
-    mkdir -p /sys/firmware/efi/efivars
+    { mkdir -p /sys/firmware/efi/efivars && \
+      mount -t efivarfs efivarfs /sys/firmware/efi/efivars; }
 EV=/sys/firmware/efi/efivars
 DB="$EV/db-d719b2cb-3d3a-4596-a3bc-dad00e67656f"
 PK="$EV/PK-8be4df61-93ca-11d2-aa0d-00e098032b8c"
