@@ -226,7 +226,7 @@ cp -a /etc/skel/. "$MNT/etc/skel/" 2>/dev/null || true
 # Carry the SigmaOS user-space tools so the installed system keeps
 # sigmaos-update / sigmaos-snapshot / sigmaos-secureboot / provisioning.
 mkdir -p "$MNT/usr/local/bin"
-for tool in sigmaos-update sigmaos-snapshot sigmaos-secureboot sigmaos-provision-owner sigmaos-install; do
+for tool in sigmaos-update sigmaos-snapshot sigmaos-secureboot sigmaos-provision-owner sigmaos-install sigmaos-doctor; do
     [[ -x "/usr/local/bin/$tool" ]] && cp -a "/usr/local/bin/$tool" "$MNT/usr/local/bin/"
 done
 # sigmaos-update.service/.timer expect the tool; ship the units and enable

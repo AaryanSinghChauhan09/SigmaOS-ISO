@@ -426,9 +426,11 @@ while time.time() < deadline:
                 break
     elif state.startswith("check_"):
         name = state[len("check_"):]
-        marker = f"__{name}__="
-        pos = text.rfind(marker)
-        if pos != -1:
+        # The serial console echoes the sent command, which itself contains
+        # "__NAME__=$?" — require a digit after '=' so only real output matches.
+        matches = list(re.finditer(rf"__{name}__=\d", text))
+        if matches:
+            pos = matches[-1].start()
             seg = text[marks.get(f"sent_{name}", 0):pos]
             checks[name] = seg
             idx += 1
@@ -448,7 +450,8 @@ def last_matching(seg, pred):
 
 pkgcount = last_matching(checks.get("PKGCOUNT", ""), lambda l: re.fullmatch(r"\d+", l))
 fstype   = last_matching(checks.get("FSTYPE", ""), lambda l: re.fullmatch(r"[a-z0-9_]+", l))
-toolslines = [l for l in clean(checks.get("TOOLS", "")) if "/" in l or "MISSING-" in l]
+toolslines = [l for l in clean(checks.get("TOOLS", ""))
+              if l.startswith("/") or l.startswith("MISSING-")]
 failedcnt = last_matching(checks.get("FAILED", ""), lambda l: re.fullmatch(r"\d+", l))
 
 summary.append(f"VALUE_PKGCOUNT={pkgcount}")
