@@ -1,43 +1,166 @@
 #!/usr/bin/env bash
-# SigmaOS expac - Package query and formatting tool
+# SPDX-License-Identifier: GPL-3.0-or-later
+# sigmaos-expac — Package query and formatting tool
+#
+# Inspired by Arch Linux expac: extract package database fields using
+# custom format strings for scripting and automation.
+#
+# Usage: sigmaos-expac <format> [--installed] [--repo <name>] [pattern]
+#
+# Format specifiers:
+#   %n  package name        %v  version
+#   %r  release             %d  description
+#   %l  license             %a  architecture
+#   %D  dependencies        %o  origin repo
+#   %%  literal percent
+#
+# Exit statuses: 0 success, 1 failure, 2 usage error.
 set -euo pipefail
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+CYAN='\033[0;36m'
+RESET='\033[0m'
+
+info()    { echo -e "${CYAN}[expac]${RESET} $*"; }
+err()     { echo -e "${RED}[expac]${RESET} $*" >&2; }
 
 DB_DIR="${SIGMAOS_PKG_DB:-/var/lib/sigmaos/pkg}"
 DB_FILE="${DB_DIR}/packages.json"
 
-cmd_query() {
-    # Query packages with format strings (like expac)
-    local format="${1:-%n}"
-    local pattern="${2:-*}"
-    echo "Querying packages with format: $format"
-    jq -r ".packages[] | select(.name | test(\"$pattern\")) | $format" "$DB_FILE" 2>/dev/null || echo "No packages found"
+usage() {
+    cat <<'EOF'
+sigmaos-expac — Package query and formatting tool
+
+Usage: sigmaos-expac <format> [options] [pattern]
+
+Options:
+  --installed       Query installed packages only (default)
+  --repo <name>     Filter to packages from the given repository
+  --fields          List available format specifiers
+  --examples        Show usage examples
+  -h, --help        Show this help
+
+Examples:
+  sigmaos-expac '%n %v' --installed
+  sigmaos-expac '%n\t%v\t%l' --repo core
+  sigmaos-expac '%n: %d'
+EOF
 }
 
-cmd_fields() {
-    # List available fields (like expac --list-fields)
-    echo "Available fields:"
-    echo "  %n - Package name"
-    echo "  %v - Package version"
-    echo "  %d - Package description"
-    echo "  %l - License"
-    echo "  %a - Architecture"
-    echo "  %i - Install date"
-    echo "  %s - Package size"
-    echo "  %D - Dependencies"
+list_fields() {
+    cat <<'EOF'
+Available format specifiers:
+  %n  package name
+  %v  version
+  %r  release
+  %d  description
+  %l  license
+  %a  architecture
+  %D  dependencies (comma-separated)
+  %o  origin repository
+  %%  literal percent sign
+EOF
 }
 
-cmd_examples() {
-    # Show usage examples
-    echo "Usage examples:"
-    echo "  sigmaos-expac '%n %v'           # Name and version"
-    echo "  sigmaos-expac '%n: %d'         # Name and description"
-    echo "  sigmaos-expac '%n %D'          # Name and dependencies"
-    echo "  sigmaos-expac --fields         # List available fields"
+examples() {
+    cat <<'EOF'
+Usage examples:
+  sigmaos-expac '%n %v'              # Name and version
+  sigmaos-expac '%n: %d'            # Name and description
+  sigmaos-expac '%n\t%D'            # Name and dependencies
+  sigmaos-expac '%n %v' --repo core # Only core repo packages
+  sigmaos-expac --fields            # List available specifiers
+EOF
 }
 
-case "${1:-}" in
-    query) shift; cmd_query "$@" ;;
-    fields) cmd_fields ;;
-    examples) cmd_examples ;;
-    *) echo "Usage: sigmaos-expac {query|fields|examples}"; exit 1 ;;
-esac
+# Convert an expac-style format string into a jq string-interpolation
+# program, e.g. "%n %v" -> "\(.name) \(.version)".
+format_to_jq() {
+    local fmt="$1" out="" ch spec
+    # Escape jq string metacharacters in literal text as we scan.
+    while [[ -n "$fmt" ]]; do
+        ch="${fmt:0:1}"
+        fmt="${fmt:1}"
+        if [[ "$ch" == "%" && -n "$fmt" ]]; then
+            spec="${fmt:0:1}"
+            fmt="${fmt:1}"
+            case "$spec" in
+                n) out+="\\(.name)" ;;
+                v) out+="\\(.version)" ;;
+                r) out+="\\(.release // \"\")" ;;
+                d) out+="\\(.description // \"\")" ;;
+                l) out+="\\(.license // \"\")" ;;
+                a) out+="\\(.arch // .architecture // \"\")" ;;
+                D) out+="\\((.dependencies // []) | join(\",\"))" ;;
+                o) out+="\\(.repo // .origin // \"\")" ;;
+                %) out+="%" ;;
+                *) err "unknown format specifier: %$spec"; return 2 ;;
+            esac
+        elif [[ "$ch" == "\\" && -n "$fmt" ]]; then
+            spec="${fmt:0:1}"
+            fmt="${fmt:1}"
+            case "$spec" in
+                t) out+="\\t" ;;
+                n) out+="\\n" ;;
+                *) out+="\\\\$spec" ;;
+            esac
+        else
+            case "$ch" in
+                '"') out+="\\\"" ;;
+                '\') out+="\\\\" ;;
+                *) out+="$ch" ;;
+            esac
+        fi
+    done
+    printf '%s' "$out"
+}
+
+[[ $# -eq 0 ]] && { usage; exit 2; }
+
+FORMAT=""
+REPO_FILTER=""
+PATTERN="*"
+INSTALLED_ONLY=1
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --installed) INSTALLED_ONLY=1; shift ;;
+        --repo)     REPO_FILTER="${2:?--repo requires a value}"; shift 2 ;;
+        --fields)   list_fields; exit 0 ;;
+        --examples) examples; exit 0 ;;
+        -h|--help)  usage; exit 0 ;;
+        -*)         err "unknown option: $1"; usage; exit 2 ;;
+        *)
+            if [[ -z "$FORMAT" ]]; then
+                FORMAT="$1"
+            else
+                PATTERN="$1"
+            fi
+            shift ;;
+    esac
+done
+
+[[ -z "$FORMAT" ]] && { err "missing format string"; usage; exit 2; }
+[[ ! -f "$DB_FILE" ]] && { err "package database not found: $DB_FILE"; exit 1; }
+command -v jq >/dev/null 2>&1 || { err "jq is required but not installed"; exit 1; }
+
+JQ_PROG="$(format_to_jq "$FORMAT")" || exit $?
+
+# Build the jq filter: select installed (if requested and the DB tracks
+# installation state), repo filter, name pattern, then interpolate.
+FILTER=".packages[]"
+if [[ "$INSTALLED_ONLY" -eq 1 ]] && \
+   jq -e '.packages | map(has("installed")) | any' "$DB_FILE" >/dev/null 2>&1; then
+    FILTER="$FILTER | select(.installed == true)"
+fi
+[[ -n "$REPO_FILTER" ]] && \
+    FILTER="$FILTER | select((.repo // .origin // \"\") == \"$REPO_FILTER\")"
+[[ "$PATTERN" != "*" ]] && \
+    FILTER="$FILTER | select(.name | test(\"$PATTERN\"))"
+FILTER="$FILTER | \"$JQ_PROG\""
+
+if ! jq -r "$FILTER" "$DB_FILE"; then
+    err "query failed"
+    exit 1
+fi
