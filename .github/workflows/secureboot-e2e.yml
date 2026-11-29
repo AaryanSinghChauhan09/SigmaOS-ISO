@@ -1,23 +1,26 @@
 name: Secure Boot E2E (QEMU/OVMF)
 
-# Proves the *-secureboot.iso actually boots with Secure Boot enforced:
-#   1. enroll the SigmaOS signing cert into OVMF vars (setup mode),
-#   2. boot the signed ISO — must reach kernel/userspace serial markers,
-#   3. boot the unsigned ISO — must be rejected by firmware.
+# Proves Secure Boot is actually enforced and that sign-iso-secureboot.sh
+# produces bootable media:
+#   1. sign the unsigned ISO with the distro SnakeOil test key,
+#   2. boot it under OVMF secboot firmware + pre-enrolled snakeoil vars —
+#      must reach kernel/userspace serial markers,
+#   3. boot the unsigned ISO — firmware must reject it ("Access Denied").
 #
-# STATUS: blocked on firmware access. The distro-shipped OVMF
-# *.secboot.fd builds enforce Secure Boot with no reachable setup mode:
-# unsigned CD/ESP media is rejected to a static, input-ignoring no-boot
-# screen; there is no serial console, no debugcon output, and POST-time
-# setup keys do not respond. Enrollment therefore needs a pre-enrolled
-# OVMF_VARS.fd fixture (built offline with the auth-var blobs this script
-# already generates) or a shim-based boot chain. Kept as manual dispatch
-# so it can be exercised once such a fixture exists.
+# Uses OVMF_VARS_4M.snakeoil.fd (PK/KEK/db pre-enrolled, SB activated) so
+# no runtime enrollment is needed. See scripts/ci/qemu_secureboot_e2e.sh
+# for the required QEMU incantation (q35 + secure=on pflash + serial).
 #
-# Manual dispatch only.
+# NOTE: this validates the signing pipeline + firmware enforcement. The
+# release *-secureboot.iso is signed with the project CA, which real
+# users enroll separately — it cannot boot under the snakeoil test keys.
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '0 6 * * 1'   # weekly, Monday 06:00 UTC
+  release:
+    types: [published]
 
 jobs:
   secureboot-e2e:
@@ -26,64 +29,58 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install QEMU, OVMF, mtools
+      - name: Install QEMU, OVMF (snakeoil), sbsigntool, mtools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq qemu-system-x86 ovmf mtools dosfstools \
-            xorriso qemu-utils python3 >/dev/null
+          sudo apt-get install -y -qq qemu-system-x86 ovmf sbsigntool \
+            mtools dosfstools xorriso python3 >/dev/null
+          # sanity: snakeoil firmware + keys must be present
+          ls /usr/share/OVMF/*snakeoil* /usr/share/ovmf/PkKek-1-snakeoil.*
 
-      - name: Download release assets
+      - name: Download release assets (unsigned ISO)
         run: |
           mkdir -p artifacts
-          gh release download --repo "$GITHUB_REPOSITORY" --pattern '*' \
+          gh release download --repo "$GITHUB_REPOSITORY" \
+            --pattern 'sigmaos-desktop-*-x86_64.iso.*' \
+            --pattern 'sigmaos-desktop-*-x86_64.iso.sha256' \
             --dir artifacts --clobber
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Reassemble ISOs
+      - name: Reassemble unsigned ISO
         id: isos
         run: |
           python3 - <<'PY'
           import glob, hashlib, os
-
-          def reassemble(pattern, out):
-              parts = sorted(glob.glob(f'artifacts/{pattern}'))
-              assert parts, f'no parts for {pattern}'
-              base = os.path.basename(parts[0]).split('.iso.')[0]
-              want = open(f'artifacts/{base}.iso.sha256').read().split()[0]
-              h = hashlib.sha256()
-              with open(out, 'wb') as w:
-                  for p in parts:
-                      with open(p, 'rb') as f:
-                          for chunk in iter(lambda: f.read(1 << 22), b''):
-                              w.write(chunk); h.update(chunk)
-              assert h.hexdigest() == want, f'sha256 mismatch for {out}'
-              print(f'{out}: sha256 ok')
-
-          # unsigned = parts without "secureboot" in the name
-          reassemble('sigmaos-desktop-*-x86_64.iso.*.part', 'artifacts/std.iso')
-          reassemble('sigmaos-desktop-*-x86_64-secureboot.iso.*.part', 'artifacts/sb.iso')
+          parts = sorted(glob.glob('artifacts/sigmaos-desktop-*-x86_64.iso.*.part'))
+          assert parts, 'no ISO parts found'
+          base = os.path.basename(parts[0]).split('.iso.')[0]
+          want = open(f'artifacts/{base}.iso.sha256').read().split()[0]
+          h = hashlib.sha256()
+          with open('artifacts/std.iso', 'wb') as w:
+              for p in parts:
+                  with open(p, 'rb') as f:
+                      for chunk in iter(lambda: f.read(1 << 22), b''):
+                          w.write(chunk); h.update(chunk)
+          assert h.hexdigest() == want, 'sha256 mismatch'
+          print('std.iso sha256 ok')
           PY
-          ls -la artifacts/*.crt artifacts/*.iso
-          echo "sb=artifacts/sb.iso" >> "$GITHUB_OUTPUT"
-          echo "std=artifacts/std.iso" >> "$GITHUB_OUTPUT"
-          echo "ca=artifacts/SigmaOS-SecureBoot-CA.crt" >> "$GITHUB_OUTPUT"
+          ls -la artifacts/std.iso
+          echo "iso=artifacts/std.iso" >> "$GITHUB_OUTPUT"
 
       - name: Run Secure Boot e2e
         run: |
           bash scripts/ci/qemu_secureboot_e2e.sh \
-            "${{ steps.isos.outputs.sb }}" \
-            "${{ steps.isos.outputs.std }}" \
-            "${{ steps.isos.outputs.ca }}" \
+            "${{ steps.isos.outputs.iso }}" \
             out/sb-e2e 420
 
-      - name: Upload serial logs on failure
-        if: failure()
+      - name: Upload serial logs
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: secureboot-e2e-serial
           path: |
-            out/sb-e2e/*.log
-            out/sb-e2e/*.qemu.err
-            out/sb-e2e/*.ppm
+            out/sb-e2e/*.serial.log
+            out/sb-e2e/*.qemu.log
+            out/sb-e2e/sign.log
           if-no-files-found: ignore
