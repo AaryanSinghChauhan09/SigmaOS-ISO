@@ -1,58 +1,235 @@
 #!/usr/bin/env bash
-# SigmaOS namcap - Package analysis and linting tool
-set -euo pipefail
+# SPDX-License-Identifier: GPL-3.0-or-later
+# sigmaos-namcap — Package analysis and linting tool
+#
+# Inspired by Arch Linux namcap: lint PKGBUILDs for common mistakes
+# and check built/installed packages for dependency, conflict, and
+# file-list problems.
+#
+# Usage: sigmaos-namcap <command> [args]
+#
+# Commands:
+#   lint <PKGBUILD>   Static checks on a PKGBUILD file
+#   check <pkg>       Check an installed/built package
+#   report <pkg>      Generate a detailed package report
+#
+# Exit statuses: 0 success, 1 issues found / failure, 2 usage error.
+set -uo pipefail
 
-cmd_check() {
-    # Check package for common issues (like namcap)
-    local pkg="${1:-}"
-    if [[ -z "$pkg" ]]; then
-        echo "Usage: sigmaos-namcap check <package>"
-        exit 1
-    fi
-    echo "Checking package: $pkg"
-    echo "Analyzing package metadata..."
-    echo "Checking dependencies..."
-    echo "Checking file conflicts..."
-    echo "Checking permissions..."
-    echo "Package check complete"
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+CYAN='\033[0;36m'
+RESET='\033[0m'
+
+info()    { echo -e "${CYAN}[namcap]${RESET} $*"; }
+success() { echo -e "${GREEN}[namcap]${RESET} $*"; }
+warn()    { echo -e "${YELLOW}[namcap]${RESET} $*"; }
+err()     { echo -e "${RED}[namcap]${RESET} $*" >&2; }
+
+DB_DIR="${SIGMAOS_PKG_DB:-/var/lib/sigmaos/pkg}"
+DB_FILE="${DB_DIR}/packages.json"
+
+usage() {
+    cat <<'EOF'
+sigmaos-namcap — Package analysis and linting tool
+
+Usage: sigmaos-namcap <command> [args]
+
+Commands:
+  lint <PKGBUILD>   Static checks on a PKGBUILD file
+  check <pkg>       Check a package from the local database
+  report <pkg>      Generate a detailed package report
+  help              Show this help
+
+Examples:
+  sigmaos-namcap lint PKGBUILD
+  sigmaos-namcap check linux
+  sigmaos-namcap report firefox
+EOF
+}
+
+# Extract a PKGBUILD variable's value (first match, array-aware).
+pkgvar() {
+    local file="$1" var="$2"
+    # Match var=( ... ) arrays and var="..." scalars.
+    awk -v v="$var" '
+        $0 ~ "^" v "[[:space:]]*=[[:space:]]*\\(" { inarr=1; sub(/^[^=]*=[[:space:]]*\(/,""); }
+        inarr && $0 ~ /\)/ { sub(/\).*/,""); print; inarr=0; next }
+        inarr { print; next }
+        $0 ~ "^" v "[[:space:]]*=" {
+            line=$0; sub(/^[^=]*=[[:space:]]*/,"",line);
+            gsub(/^"|"$/,"",line); gsub(/^'"'"'|'"'"'$/,"",line);
+            print line; next
+        }
+    ' "$file" | tr '\n' ' ' | sed "s/[\"']//g; s/[[:space:]]\+/ /g; s/^ //; s/ $//"
 }
 
 cmd_lint() {
-    # Lint PKGBUILD file (like namcap -l)
-    local pkgbuild="${1:-PKGBUILD}"
-    if [[ ! -f "$pkgbuild" ]]; then
-        echo "PKGBUILD not found: $pkgbuild"
+    local pkgbuild="${1:-}"
+    [[ -z "$pkgbuild" ]] && { err "usage: sigmaos-namcap lint <PKGBUILD>"; exit 2; }
+    [[ ! -f "$pkgbuild" ]] && { err "PKGBUILD not found: $pkgbuild"; exit 1; }
+
+    local issues=0
+    lint_check() { # description, condition-result(0=ok)
+        if [[ $2 -eq 0 ]]; then success "  $1"; else warn "  $1"; issues=$((issues+1)); fi
+    }
+
+    info "Linting $pkgbuild"
+
+    local pkgname pkgver pkgrel pkgdesc arch license source sha
+    pkgname=$(pkgvar "$pkgbuild" pkgname)
+    pkgver=$(pkgvar "$pkgbuild" pkgver)
+    pkgrel=$(pkgvar "$pkgbuild" pkgrel)
+    pkgdesc=$(pkgvar "$pkgbuild" pkgdesc)
+    arch=$(pkgvar "$pkgbuild" arch)
+    license=$(pkgvar "$pkgbuild" license)
+    source=$(pkgvar "$pkgbuild" source)
+    sha=$(pkgvar "$pkgbuild" sha256sums)
+
+    [[ -n "$pkgname" ]] && lint_check "pkgname present" 0 || { warn "  pkgname missing"; issues=$((issues+1)); }
+    [[ -n "$pkgver"  ]] && lint_check "pkgver present" 0 || { warn "  pkgver missing"; issues=$((issues+1)); }
+    [[ -n "$pkgrel"  ]] && lint_check "pkgrel present" 0 || { warn "  pkgrel missing"; issues=$((issues+1)); }
+    [[ -n "$pkgdesc" ]] && lint_check "pkgdesc present" 0 || { warn "  pkgdesc missing"; issues=$((issues+1)); }
+    [[ -n "$arch"    ]] && lint_check "arch present" 0 || { warn "  arch missing"; issues=$((issues+1)); }
+    [[ -n "$license" ]] && lint_check "license present" 0 || { warn "  license missing"; issues=$((issues+1)); }
+    [[ -n "$source"  ]] && lint_check "source present" 0 || { warn "  source missing"; issues=$((issues+1)); }
+    [[ -n "$sha"     ]] && lint_check "sha256sums present" 0 || { warn "  sha256sums missing (use SKIP for VCS)"; issues=$((issues+1)); }
+
+    # arch should include a generic or the build arch
+    if [[ -n "$arch" ]] && ! grep -qE 'x86_64|any|\$CARCH' <<< "$arch"; then
+        warn "  arch does not include x86_64/any/\$CARCH: $arch"; issues=$((issues+1))
+    fi
+
+    # license should not be a custom license without install file
+    if [[ "$license" == custom* ]]; then
+        local install
+        install=$(pkgvar "$pkgbuild" install)
+        [[ -n "$install" ]] && lint_check "custom license has install file" 0 \
+            || { warn "  custom license but no install file for license text"; issues=$((issues+1)); }
+    fi
+
+    # Empty depends array or missing makedepends for packages with build()
+    if grep -q '^build()' "$pkgbuild" && [[ -z "$(pkgvar "$pkgbuild" makedepends)" ]]; then
+        warn "  build() present but makedepends empty"; issues=$((issues+1))
+    fi
+
+    # version should not contain hyphens (pkgrel's job)
+    if [[ "$pkgver" == *-* ]]; then
+        warn "  pkgver contains '-': use pkgrel for release revisions"; issues=$((issues+1))
+    fi
+
+    if [[ $issues -eq 0 ]]; then
+        success "PKGBUILD lint: no issues found"
+    else
+        err "PKGBUILD lint: $issues issue(s) found"
         exit 1
     fi
-    echo "Linting PKGBUILD: $pkgbuild"
-    # Check for common issues
-    grep -q "^pkgname=" "$pkgbuild" || echo "Warning: missing pkgname"
-    grep -q "^pkgver=" "$pkgbuild" || echo "Warning: missing pkgver"
-    grep -q "^pkgrel=" "$pkgbuild" || echo "Warning: missing pkgrel"
-    grep -q "^arch=" "$pkgbuild" || echo "Warning: missing arch"
-    grep -q "^license=" "$pkgbuild" || echo "Warning: missing license"
-    echo "PKGBUILD lint complete"
+}
+
+require_db() {
+    command -v jq >/dev/null 2>&1 || { err "jq is required but not installed"; exit 1; }
+    [[ -f "$DB_FILE" ]] || { err "package database not found: $DB_FILE"; exit 1; }
+}
+
+pkg_json() {
+    jq -c --arg n "$1" '.packages[] | select(.name == $n)' "$DB_FILE" | head -1
+}
+
+cmd_check() {
+    local pkg="${1:-}"
+    [[ -z "$pkg" ]] && { err "usage: sigmaos-namcap check <pkg>"; exit 2; }
+    require_db
+    local json
+    json=$(pkg_json "$pkg")
+    [[ -z "$json" ]] && { err "package not found in database: $pkg"; exit 1; }
+
+    local issues=0
+    info "Checking package: $pkg"
+
+    # Missing dependencies (strip version constraints)
+    local missing
+    missing=$(jq -r '.dependencies // [] | .[]
+        | sub("[<>=!~].*$";"") | sub(" .*";"")' <<< "$json" | sort -u | \
+        while read -r dep; do
+            [[ -z "$dep" ]] && continue
+            jq -e --arg d "$dep" '.packages[] | select(.name == $d)' "$DB_FILE" >/dev/null 2>&1 \
+                || echo "$dep"
+        done)
+    if [[ -n "$missing" ]]; then
+        warn "  missing dependencies:"
+        echo "$missing" | sed 's/^/    - /'
+        issues=$((issues + $(echo "$missing" | wc -l)))
+    else
+        success "  all dependencies satisfied"
+    fi
+
+    # File conflicts with other packages: any file this package owns
+    # that another package also lists.
+    local files conflicts
+    files=$(jq -r '(.files // [])[]' <<< "$json")
+    if [[ -n "$files" ]]; then
+        conflicts=$(jq -r --arg n "$pkg" '
+            (.packages[] | select(.name == $n) | (.files // []) | unique) as $mine |
+            .packages[] | select(.name != $n) | . as $p |
+            (.files // [])[] | select(. as $f | $mine | index($f)) |
+            "\($p.name):\(.)"' "$DB_FILE" 2>/dev/null | sort -u | head -20)
+        if [[ -n "$conflicts" ]]; then
+            warn "  file conflicts:"
+            echo "$conflicts" | sed 's/^/    /'
+            issues=$((issues + 1))
+        else
+            success "  no file conflicts"
+        fi
+    else
+        warn "  no file list recorded"
+        issues=$((issues + 1))
+    fi
+
+    # Empty description / license
+    local desc lic
+    desc=$(jq -r '.description // ""' <<< "$json")
+    lic=$(jq -r '.license // ""' <<< "$json")
+    [[ -n "$desc" ]] && success "  description present" || { warn "  description missing"; issues=$((issues+1)); }
+    [[ -n "$lic" ]] && success "  license present" || { warn "  license missing"; issues=$((issues+1)); }
+
+    if [[ $issues -eq 0 ]]; then
+        success "Package check: no issues found"
+    else
+        err "Package check: $issues issue(s) found"
+        exit 1
+    fi
 }
 
 cmd_report() {
-    # Generate package report (like namcap -r)
     local pkg="${1:-}"
-    if [[ -z "$pkg" ]]; then
-        echo "Usage: sigmaos-namcap report <package>"
-        exit 1
-    fi
-    echo "Generating report for: $pkg"
-    echo "Report would include:"
-    echo "  - Package metadata"
-    echo "  - Dependency analysis"
-    echo "  - File conflicts"
-    echo "  - Security issues"
-    echo "  - Best practices"
+    [[ -z "$pkg" ]] && { err "usage: sigmaos-namcap report <pkg>"; exit 2; }
+    require_db
+    local json
+    json=$(pkg_json "$pkg")
+    [[ -z "$json" ]] && { err "package not found in database: $pkg"; exit 1; }
+
+    info "Report for $pkg"
+    jq -r '
+        "Name:        \(.name)",
+        "Version:     \(.version // "?")",
+        "Description: \(.description // "?")",
+        "License:     \(.license // "?")",
+        "Arch:        \(.arch // .architecture // "?")",
+        "Repo:        \(.repo // .origin // "?")",
+        "Installed:   \(.installed // "unknown")",
+        "Dependencies:",
+        ((.dependencies // []) | if length == 0 then "  (none)" else .[] | "  \(.)" end),
+        "Files: \((.files // []) | length) recorded",
+        "Size: \(.size // .installed_size // "unknown")"
+    ' <<< "$json"
 }
 
 case "${1:-}" in
-    check) shift; cmd_check "$@" ;;
-    lint) shift; cmd_lint "$@" ;;
+    lint)   shift; cmd_lint "$@" ;;
+    check)  shift; cmd_check "$@" ;;
     report) shift; cmd_report "$@" ;;
-    *) echo "Usage: sigmaos-namcap {check|lint|report}"; exit 1 ;;
+    help|-h|--help) usage; exit 0 ;;
+    "")     usage; exit 2 ;;
+    *)      err "unknown command: $1"; usage; exit 2 ;;
 esac
