@@ -66,6 +66,8 @@ hypridle
 hyprlock
 hyprpaper
 swaybg
+uwsm
+dex
 waybar
 foot
 rofi-wayland
@@ -125,6 +127,7 @@ nwg-look
 thunar
 thunar-volman
 thunar-archive-plugin
+yazi
 file-roller
 p7zip
 unzip
@@ -158,6 +161,12 @@ hyperfine
 gping
 doggo
 sd
+tldr
+tealdeer
+xh
+ouch
+dua-cli
+bandwhich
 
 # ── Development & Shells ──────────────────────────────────────────────────────
 bash
