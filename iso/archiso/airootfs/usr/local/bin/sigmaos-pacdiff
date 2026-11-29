@@ -212,10 +212,10 @@ FILE_COUNT=$(echo "$PAC_FILES" | wc -l)
 warn "Found $FILE_COUNT pacnew/pacsave file(s)"
 echo ""
 
-# Process each file
-for pac_file in $PAC_FILES; do
-    process_pac_file "$pac_file"
-done
+# Process each file (line-by-line to survive spaces in paths)
+while IFS= read -r pac_file; do
+    [[ -n "$pac_file" ]] && process_pac_file "$pac_file"
+done <<< "$PAC_FILES"
 
 echo ""
 success "Processing complete"
