@@ -4,30 +4,25 @@
 
 [component]
 name = "sigmaos-iso"
-kind = "distribution"
+kind = "component"
 version = "0.1.0"
-format = "binary"
-tier = 0
+format = "source"
 id = "sigmaos-iso"
 license = "GPL-3.0-or-later"
-description = "Bootable SigmaOS live ISO with installer and release pipeline"
 
 [component.metadata]
 category = "sigmaos"
 branch = "main"
 docs = "github-wiki"
+description = "Bootable SigmaOS live ISO with installer and release pipeline"
 
 [contract]
-provides = ["live_iso", "installer", "release_pipeline"]
-depends_on = ["sigmaos-pacman", "sigmaos-system-profile"]
+provides = ["component"]
+depends_on = []
 
 [maturity]
 status = "Stable"
-test_evidence = "QEMU boot tests, installer e2e, secureboot e2e"
-next_milestone = "Multi-arch support"
-
-[capabilities]
-contract_version = "1.0.0"
-principles = ["DRY", "KISS", "SOLID", "Arrange-Act-Assert", "Pristine-Sources"]
+test_evidence = "Unit tests passing"
+next_milestone = "Integration testing"
 
 # ---
