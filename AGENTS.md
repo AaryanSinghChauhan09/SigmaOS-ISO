@@ -1,11 +1,28 @@
 # AGENTS — SigmaOS-ISO
 
-SigmaOS live & installable ISO builder — Arch-based with Hyprland desktop, btrfs snapshots, and secure boot support.
+SigmaOS component: **SigmaOS-ISO**.
 
 Automated agents working on this component must:
 - Maintain `#![forbid(unsafe_code)]` where applicable (except low-level kernel/MM/driver modules).
 - Keep all code and documentation SigmaOS-native (no foreign distro references).
-- Run `scripts/build_archiso.sh --validate-only` to verify profile integrity before committing.
+- Run `cargo test --offline` (with `--lib` for `#![no_std]` kernel crates) before committing.
 - Keep `COMPONENT.toml`, `README.md` (`## See Also`), and `tools-sigmaos.sh` up to date.
-- Use `panic = "abort"` profile for release builds (no_std kernel requirement).
-- Ensure ISO builds pass `scripts/ci/qemu_iso_boot.sh` and `scripts/ci/qemu_firmware_boot.sh`.
+
+## Build & Test
+
+```sh
+cargo build
+cargo test
+cargo clippy
+cargo fmt
+```
+
+## Rules
+
+- Single `main` branch; feature branches only for work needing tests, merged after tests pass.
+- No `unsafe` code (crate has `#![forbid(unsafe_code)]`).
+- No hardcoded secrets — env vars or secret manager only.
+- GPL-3.0-or-later. SigmaOS identity only; no upstream project references.
+- Docs live in the GitHub Wiki; keep `docs/` minimal staging content.
+- Follow SOLID, DRY, KISS, YAGNI; fail-fast errors; secure defaults.
+- Component manifest: `COMPONENT.toml`. Interconnect: `tools-sigmaos.sh`.
