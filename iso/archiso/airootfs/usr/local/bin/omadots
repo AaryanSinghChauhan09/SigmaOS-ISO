@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# omadots — SigmaOS dotfiles manager (Omarchy-inspired).
+#
+# Symlinks dotfiles from a repository directory into the home directory.
+# Dry-run by default for `link`; `status` shows drift.
+#
+# Usage:
+#   omadots [repo-dir]           Preview links (default: ~/dotfiles or .)
+#   omadots link [repo-dir]      Create symlinks
+#   omadots status [repo-dir]    Show which files are linked/missing
+#   omadots unlink [repo-dir]    Remove managed symlinks
+set -euo pipefail
+
+usage() {
+    cat <<'USAGE'
+omadots — SigmaOS dotfiles manager
+
+Usage: omadots <command> [repo-dir]
+
+Commands:
+  (none)   Preview what `link` would do (dry-run)
+  link     Symlink dotfiles into ~
+  status   Show link status for each managed file
+  unlink   Remove symlinks created by omadots
+
+repo-dir defaults to $SIGMAOS_DOTFILES_DIR, ~/dotfiles, or .
+
+Managed paths: files/dirs directly under <repo-dir>/dotfiles/ are
+linked to the same relative path under $HOME.
+USAGE
+}
+
+cmd="${1:-preview}"
+case "$cmd" in
+    -h|--help|help) usage; exit 0 ;;
+    preview|link|status|unlink) ;;
+    *) echo "[omadots] unknown command: $cmd" >&2; usage >&2; exit 2 ;;
+esac
+shift || true
+
+repo="${1:-${SIGMAOS_DOTFILES_DIR:-}}"
+if [[ -z "$repo" ]]; then
+    for cand in "$HOME/dotfiles" "$HOME/.dotfiles" "$PWD/dotfiles" "$PWD"; do
+        [[ -d "$cand" ]] && repo="$cand" && break
+    done
+fi
+[[ -n "$repo" && -d "$repo" ]] || { echo "[omadots] no dotfiles repo found" >&2; exit 1; }
+
+src="$repo/dotfiles"
+[[ -d "$src" ]] || src="$repo"
+
+declare -a entries=()
+while IFS= read -r -d '' f; do
+    rel="${f#$src/}"
+    entries+=("$rel")
+done < <(find "$src" -mindepth 1 -maxdepth 1 -print0 2>/dev/null | sort -z)
+
+[[ ${#entries[@]} -gt 0 ]] || { echo "[omadots] nothing to manage in $src"; exit 0; }
+
+case "$cmd" in
+    preview)
+        echo "[omadots] would link ${#entries[@]} entries from $src:"
+        for rel in "${entries[@]}"; do echo "  $rel -> $HOME/$rel"; done
+        ;;
+    link)
+        for rel in "${entries[@]}"; do
+            target="$HOME/$rel"
+            if [[ -L "$target" ]]; then
+                echo "  = $rel (already linked)"
+            elif [[ -e "$target" ]]; then
+                echo "  ! $rel exists — skipped (back it up first)" >&2
+            else
+                mkdir -p "$(dirname "$target")"
+                ln -s "$src/$rel" "$target"
+                echo "  + $rel"
+            fi
+        done
+        ;;
+    status)
+        for rel in "${entries[@]}"; do
+            target="$HOME/$rel"
+            if [[ -L "$target" && "$(readlink "$target")" == "$src/$rel" ]]; then
+                echo "  = $rel"
+            elif [[ -e "$target" || -L "$target" ]]; then
+                echo "  ! $rel (not managed)"
+            else
+                echo "  - $rel (not linked)"
+            fi
+        done
+        ;;
+    unlink)
+        for rel in "${entries[@]}"; do
+            target="$HOME/$rel"
+            if [[ -L "$target" && "$(readlink "$target")" == "$src/$rel" ]]; then
+                rm "$target"
+                echo "  - $rel"
+            fi
+        done
+        ;;
+esac

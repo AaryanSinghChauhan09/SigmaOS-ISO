@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# sigmaos-qemu — SigmaOS QEMU disk image helper.
+#
+# Wraps qemu-img for image management and provides launch presets.
+# Images live in $SIGMAOS_VM_DIR (default ~/VirtualMachines).
+#
+# Usage:
+#   sigmaos-qemu create <name> <size> [fmt]   Create a disk image (qcow2/raw)
+#   sigmaos-qemu info <image>                 Show image info
+#   sigmaos-qemu convert <src> <dst> [fmt]    Convert image format
+#   sigmaos-qemu resize <image> <size>        Resize an image
+#   sigmaos-qemu check <image>                Check image integrity
+#   sigmaos-qemu list                         List images in VM dir
+set -euo pipefail
+
+IMG_DIR="${SIGMAOS_VM_DIR:-$HOME/VirtualMachines}"
+
+usage() { sed -n '2,14p' "$0"; }
+
+need_qemu_img() {
+    command -v qemu-img >/dev/null 2>&1 || { echo "[qemu] qemu-img not installed (pacman -S qemu-img)" >&2; exit 1; }
+}
+
+resolve() {
+    local p="$1"
+    [[ "$p" = /* ]] && { echo "$p"; return; }
+    echo "$IMG_DIR/$p"
+}
+
+cmd="${1:-}"
+case "$cmd" in
+    -h|--help|help) usage; exit 0 ;;
+esac
+need_qemu_img
+
+case "$cmd" in
+    create)
+        name="${2:-}"; size="${3:-}"
+        [[ -n "$name" && -n "$size" ]] || { echo "[qemu] usage: sigmaos-qemu create <name> <size> [qcow2|raw]" >&2; exit 2; }
+        fmt="${4:-qcow2}"
+        mkdir -p "$IMG_DIR"
+        case "$name" in *.img|*.qcow2|*.raw) ;; *) name="$name.$fmt" ;; esac
+        target="$(resolve "$name")"
+        [[ -e "$target" ]] && { echo "[qemu] exists: $target" >&2; exit 1; }
+        qemu-img create -f "$fmt" "$target" "$size"
+        echo "$target"
+        ;;
+    info)
+        img="$(resolve "${2:-}")"
+        [[ -f "$img" ]] || { echo "[qemu] not found: $img" >&2; exit 1; }
+        qemu-img info "$img"
+        ;;
+    convert)
+        src="$(resolve "${2:-}")"; dst="${3:-}"
+        [[ -f "$src" && -n "$dst" ]] || { echo "[qemu] usage: sigmaos-qemu convert <src> <dst> [fmt]" >&2; exit 2; }
+        fmt="${4:-qcow2}"
+        mkdir -p "$IMG_DIR"
+        case "$dst" in *.img|*.qcow2|*.raw) ;; *) dst="$dst.$fmt" ;; esac
+        qemu-img convert -f qcow2 -O "$fmt" "$src" "$(resolve "$dst")"
+        ;;
+    resize)
+        img="$(resolve "${2:-}")"; size="${3:-}"
+        [[ -f "$img" && -n "$size" ]] || { echo "[qemu] usage: sigmaos-qemu resize <image> <size>" >&2; exit 2; }
+        qemu-img resize "$img" "$size"
+        ;;
+    check)
+        img="$(resolve "${2:-}")"
+        [[ -f "$img" ]] || { echo "[qemu] not found: $img" >&2; exit 1; }
+        qemu-img check "$img"
+        ;;
+    list)
+        [[ -d "$IMG_DIR" ]] || { echo "[qemu] no VM dir: $IMG_DIR" >&2; exit 1; }
+        find "$IMG_DIR" -maxdepth 1 -type f \( -name "*.qcow2" -o -name "*.img" -o -name "*.raw" \) -printf "%f\n" | sort
+        ;;
+    *) echo "[qemu] unknown command: ${cmd:-<none>}" >&2; usage >&2; exit 2 ;;
+esac

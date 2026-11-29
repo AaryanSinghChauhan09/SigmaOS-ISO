@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# omasnap — SigmaOS screenshot/snapshot launcher (Omarchy-inspired).
+#
+# Captures the screen (or a region with --region) using the best
+# available backend for the session and saves to ~/Pictures or
+# $SIGMAOS_SCREENSHOT_DIR. All arguments are forwarded to the backend.
+#
+# Usage:
+#   omasnap [backend-args...]        Full-screen capture
+#   omasnap --region                 Interactive region capture (slurp)
+#   omasnap --backend <name> ...     Force a specific backend
+set -euo pipefail
+
+usage() {
+    cat <<'USAGE'
+omasnap — SigmaOS screenshot launcher
+
+Usage: omasnap [--region] [--backend NAME] [backend-args...]
+
+Backends (auto-detected, first available wins):
+  grim+slurp (Wayland), flameshot, maim, gnome-screenshot, import
+
+Output: $SIGMAOS_SCREENSHOT_DIR or ~/Pictures/screenshots/
+USAGE
+}
+
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+    usage
+    exit 0
+fi
+
+outdir="${SIGMAOS_SCREENSHOT_DIR:-$HOME/Pictures/screenshots}"
+mkdir -p "$outdir"
+ts="$(date +%Y%m%d-%H%M%S)"
+file="$outdir/sigmaos-$ts.png"
+backend=""
+region=0
+args=()
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --backend) backend="${2:-}"; shift 2 ;;
+        --region|-r) region=1; shift ;;
+        *) args+=("$1"); shift ;;
+    esac
+done
+
+pick() {
+    for b in "$@"; do command -v "$b" >/dev/null 2>&1 && { echo "$b"; return; }; done
+}
+
+if [[ -z "$backend" ]]; then
+    if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
+        backend="$(pick grim flameshot gnome-screenshot import)"
+    else
+        backend="$(pick flameshot maim gnome-screenshot import)"
+    fi
+fi
+[[ -n "$backend" ]] || { echo "[omasnap] no screenshot backend found" >&2; exit 1; }
+
+case "$backend" in
+    grim)
+        if [[ $region -eq 1 ]] && command -v slurp >/dev/null 2>&1; then
+            geom="$(slurp)"
+            grim -g "$geom" "$file"
+        else
+            grim "$file"
+        fi
+        ;;
+    flameshot) flameshot gui --path "$outdir" ;;
+    maim)      maim "$file" ;;
+    gnome-screenshot) gnome-screenshot -f "$file" ;;
+    import)    import "$file" ;;
+    *) echo "[omasnap] unknown backend: $backend" >&2; exit 2 ;;
+esac
+
+[[ -f "$file" ]] && echo "$file"

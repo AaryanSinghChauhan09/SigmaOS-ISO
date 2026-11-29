@@ -119,9 +119,22 @@ Useful Commands
   sigmaos-pacsearch       Search packages interactively
   sigmaos-pkgstats        Package statistics
   sigmaos-timeshift       System snapshot manager
+  sigma-aur               Lightweight AUR helper
+  sigmaos-kvm             KVM virtualization helper
+  sigmaos-qemu            QEMU disk image manager
+  sigmaos-state-archive   System state backup/restore
   aa-status               Check AppArmor status
   sudo sigmaos-install    Install SigmaOS to disk
   reflector --save /etc/pacman.d/mirrorlist  Update mirrors
+
+Omarchy-Style App Launchers
+================================================================================
+  omacalc      Calculator            omaview    Image/file viewer
+  omaterm      Terminal              omawrite   Text/markdown editor
+  omareel      Video player          omapager   Log/document pager
+  omasnap      Screenshot            omacut     Media cutter
+  omacon       Network settings      omachee    Cheatsheet browser
+  omarchs      Package browser       omadots    Dotfiles manager
 
 Hardware Detection
 ================================================================================

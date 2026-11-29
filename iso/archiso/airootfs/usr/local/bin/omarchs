@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# omarchs — SigmaOS package browser/search launcher (Omarchy-inspired).
+#
+# Interactive package search/install front-end: searches the distro
+# repos (and AUR when available) through the session's fuzzy launcher
+# and installs the selection via sigmaos-pm.
+#
+# Usage:
+#   omarchs                  Interactive search -> install
+#   omarchs <query>          Non-interactive: search only, print matches
+set -euo pipefail
+
+usage() {
+    cat <<'USAGE'
+omarchs — SigmaOS package browser
+
+Usage: omarchs [query]
+
+Interactive mode lists matching packages via the session launcher
+(rofi/wofi/fuzzel) and installs the selection with `sigmaos-pm install`.
+With a query argument, prints matching package names instead.
+USAGE
+}
+
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+    usage
+    exit 0
+fi
+
+query="${1:-}"
+
+# Gather candidates: pacman sync db first, AUR helper as fallback.
+candidates=""
+if command -v pacman >/dev/null 2>&1; then
+    candidates="$(pacman -Ss "${query:-}" 2>/dev/null | awk '/^[^ ]/ {print $1}' | head -200)"
+fi
+if [[ -z "$candidates" ]] && command -v sigma-aur >/dev/null 2>&1; then
+    candidates="$(sigma-aur search "${query:-a}" 2>/dev/null | awk '{print $1}' | head -200)"
+fi
+
+if [[ -n "$query" ]]; then
+    printf '%s\n' "$candidates"
+    exit 0
+fi
+
+[[ -n "$candidates" ]] || { echo "[omarchs] no packages found" >&2; exit 1; }
+
+dmenu=""
+for l in "rofi -dmenu -i -multi" "wofi --dmenu --multi" "fuzzel --dmenu --multi"; do
+    if command -v "${l%% *}" >/dev/null 2>&1; then dmenu="$l"; break; fi
+done
+
+if [[ -z "$dmenu" ]]; then
+    echo "[omarchs] no fuzzy launcher found; use: omarchs <query>" >&2
+    exit 1
+fi
+
+# shellcheck disable=SC2086
+selected="$(printf '%s\n' "$candidates" | "$dmenu" || true)"
+[[ -n "$selected" ]] || exit 0
+
+if command -v sigmaos-pm >/dev/null 2>&1; then
+    # shellcheck disable=SC2086
+    sigmaos-pm install $selected
+elif command -v pacman >/dev/null 2>&1; then
+    # shellcheck disable=SC2086
+    sudo pacman -S --needed $selected
+else
+    echo "[omarchs] no package manager found" >&2
+    exit 1
+fi

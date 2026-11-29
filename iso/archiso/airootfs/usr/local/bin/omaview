@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# omaview — SigmaOS image/file viewer launcher (Omarchy-inspired).
+#
+# Picks the best available viewer for images and common documents and
+# execs it with all arguments forwarded. Override via
+# SIGMAOS_OMAVIEW_APPS (colon-separated).
+set -euo pipefail
+
+usage() {
+    cat <<'USAGE'
+omaview — SigmaOS image and file viewer launcher
+
+Usage: omaview <file> [viewer-args...]
+
+Launches the first available viewer from the preference list:
+  imv, feh, loupe, eog, xdg-open
+
+Set SIGMAOS_OMAVIEW_APPS="app1:app2" to override the preference list.
+USAGE
+}
+
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+    usage
+    exit 0
+fi
+
+IFS=':' read -ra apps <<< "${SIGMAOS_OMAVIEW_APPS:-imv:feh:loupe:eog:xdg-open}"
+
+for app in "${apps[@]}"; do
+    if command -v "$app" >/dev/null 2>&1; then
+        exec "$app" "$@"
+    fi
+done
+
+echo "[omaview] no viewer found; install one of:" >&2
+printf '  - %s\n' "${apps[@]}" >&2
+exit 1

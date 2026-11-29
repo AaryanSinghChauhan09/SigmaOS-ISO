@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# sigmaos-state-archive — SigmaOS system state backup/restore.
+#
+# Creates compressed tar archives of system state (configs, package
+# lists, unit files) and restores them. Archives are timestamped and
+# rotated by count.
+#
+# Usage:
+#   sigmaos-state-archive create [name]     Create a state archive
+#   sigmaos-state-archive list              List archives
+#   sigmaos-state-archive restore <name>    Extract an archive over /
+#   sigmaos-state-archive prune [N]         Keep newest N archives (default 10)
+set -euo pipefail
+
+STORE="${SIGMAOS_STATE_ARCHIVE_DIR:-/var/lib/sigmaos/state-archive}"
+KEEP="${SIGMAOS_STATE_ARCHIVE_KEEP:-10}"
+
+# Paths archived by default (root-readable); override via SIGMAOS_STATE_PATHS
+# (colon-separated). Sensible defaults cover SigmaOS state.
+defpaths="/etc/sigmaos:/etc/pacman.conf:/etc/pacman.d:/etc/fstab:/etc/hostname:/etc/hosts:/etc/systemd/system:/etc/systemd/user:/root/.config:/home"
+PATHS="${SIGMAOS_STATE_PATHS:-$defpaths}"
+
+usage() { sed -n '2,13p' "$0"; }
+
+cmd="${1:-}"
+case "$cmd" in
+    -h|--help|help) usage; exit 0 ;;
+esac
+
+need_root() {
+    [[ $EUID -eq 0 ]] || { echo "[state-archive] needs root" >&2; exit 1; }
+}
+
+ts() { date +%Y%m%d-%H%M%S; }
+
+case "$cmd" in
+    create)
+        need_root
+        name="${2:-state-$(ts)}"
+        mkdir -p "$STORE"
+        out="$STORE/$name.tar.zst"
+        [[ -e "$out" ]] && { echo "[state-archive] exists: $out" >&2; exit 1; }
+        IFS=':' read -ra dirs <<< "$PATHS"
+        args=()
+        for d in "${dirs[@]}"; do [[ -e "$d" ]] && args+=("$d"); done
+        [[ ${#args[@]} -gt 0 ]] || { echo "[state-archive] no source paths exist" >&2; exit 1; }
+        tar -cpf - "${args[@]}" 2>/dev/null | zstd -q -o "$out" -T0
+        echo "$out ($(du -h "$out" | cut -f1))"
+        ;;
+    list)
+        [[ -d "$STORE" ]] || { echo "[state-archive] no archives yet ($STORE)"; exit 0; }
+        ls -1t "$STORE"/*.tar.zst 2>/dev/null | while read -r f; do
+            printf '%s  %s\n' "$(basename "$f" .tar.zst)" "$(du -h "$f" | cut -f1)"
+        done
+        ;;
+    restore)
+        need_root
+        name="${2:-}"
+        [[ -n "$name" ]] || { echo "[state-archive] usage: sigmaos-state-archive restore <name>" >&2; exit 2; }
+        f="$STORE/$name.tar.zst"
+        [[ -f "$f" ]] || f="$STORE/$name.tar.gz"
+        [[ -f "$f" ]] || { echo "[state-archive] not found: $name" >&2; exit 1; }
+        echo "[state-archive] restoring $f over / (Ctrl-C to abort in 5s)"
+        sleep 5
+        case "$f" in
+            *.zst) zstd -dc "$f" | tar -xpf - -C / ;;
+            *.gz)  zcat "$f" | tar -xpf - -C / ;;
+            *)     tar -xpf "$f" -C / ;;
+        esac
+        echo "[state-archive] restore complete"
+        ;;
+    prune)
+        need_root
+        keep="${2:-$KEEP}"
+        [[ -d "$STORE" ]] || exit 0
+        ls -1t "$STORE"/*.tar.zst "$STORE"/*.tar.gz 2>/dev/null | tail -n "+$((keep + 1))" | while read -r f; do
+            rm -f "$f" && echo "[state-archive] pruned $(basename "$f")"
+        done
+        ;;
+    *) echo "[state-archive] unknown command: ${cmd:-<none>}" >&2; usage >&2; exit 2 ;;
+esac

@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# omacut — SigmaOS media cutter launcher (Omarchy-inspired).
+#
+# Launches a lossless video/audio cutter for the session — the best
+# available editor — with all arguments forwarded. Override via
+# SIGMAOS_OMACUT_APPS (colon-separated).
+set -euo pipefail
+
+usage() {
+    cat <<'USAGE'
+omacut — SigmaOS media cutter launcher
+
+Usage: omacut [file] [editor-args...]
+
+Launches the first available cutter/editor from the preference list:
+  lossless-cut, openshot-qt, kdenlive, pitivi, flowblade
+
+Set SIGMAOS_OMACUT_APPS="app1:app2" to override the preference list.
+USAGE
+}
+
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+    usage
+    exit 0
+fi
+
+IFS=':' read -ra apps <<< "${SIGMAOS_OMACUT_APPS:-lossless-cut:openshot-qt:kdenlive:pitivi:flowblade}"
+
+for app in "${apps[@]}"; do
+    if command -v "$app" >/dev/null 2>&1; then
+        exec "$app" "$@"
+    fi
+done
+
+echo "[omacut] no media cutter found; install one of:" >&2
+printf '  - %s\n' "${apps[@]}" >&2
+exit 1

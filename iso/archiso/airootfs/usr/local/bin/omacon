@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# omacon — SigmaOS network connection manager launcher (Omarchy-inspired).
+#
+# Opens the best available network configuration UI for the session.
+# All arguments are forwarded. Override via SIGMAOS_OMACON_APPS
+# (colon-separated).
+set -euo pipefail
+
+usage() {
+    cat <<'USAGE'
+omacon — SigmaOS network connection manager launcher
+
+Usage: omacon [args...]
+
+Launches the first available network tool from the preference list:
+  nm-connection-editor (GUI), iwctl (interactive), nmtui (TUI),
+  iw (manual)
+
+Set SIGMAOS_OMACON_APPS="app1:app2" to override the preference list.
+USAGE
+}
+
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+    usage
+    exit 0
+fi
+
+IFS=':' read -ra apps <<< "${SIGMAOS_OMACON_APPS:-nm-connection-editor:iwctl:nmtui}"
+
+for app in "${apps[@]}"; do
+    if command -v "$app" >/dev/null 2>&1; then
+        exec "$app" "$@"
+    fi
+done
+
+echo "[omacon] no network manager found; install network-manager or iw" >&2
+exit 1

@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# omachee — SigmaOS cheatsheet/quick-help browser (Omarchy-inspired).
+#
+# Shows the SigmaOS welcome/cheatsheet text. With an argument, filters
+# lines case-insensitively. Uses the session's fuzzy launcher
+# (rofi/wofi/fuzzel) when interactive, otherwise prints to stdout.
+#
+# Usage:
+#   omachee            Interactive picker (if a launcher exists)
+#   omachee <filter>   Print matching lines
+#   omachee --print    Print the full cheatsheet
+set -euo pipefail
+
+usage() {
+    cat <<'USAGE'
+omachee — SigmaOS cheatsheet browser
+
+Usage: omachee [filter | --print]
+
+Sources (first found wins):
+  /usr/share/sigmaos/welcome.txt, /usr/share/sigmaos/cheatsheet.txt,
+  built-in command summary
+USAGE
+}
+
+content_file=""
+for f in /usr/share/sigmaos/welcome.txt /usr/share/sigmaos/cheatsheet.txt \
+         "$HOME/.local/share/sigmaos/welcome.txt"; do
+    [[ -f "$f" ]] && content_file="$f" && break
+done
+
+if [[ -z "$content_file" ]]; then
+    content_file="$(mktemp)"
+    trap 'rm -f "$content_file"' EXIT
+    cat > "$content_file" <<'EOF'
+SigmaOS quick commands
+  sigmaos-pm <op> <pkg>     Package operations (install/remove/update)
+  sigmaos-omarchy-menu      Application launcher
+  sigmaos-doctor            System diagnostics
+  sigmaos-update            System updater
+  sigmaos-flatpak <op>      Flatpak package operations
+  sigmaos-tpm               TPM utilities
+  sigmaos-bootctl           Bootloader utilities
+  sigmaos-snapshot          Btrfs snapshot/rollback
+  omacalc/omaterm/omaview/omawrite/omareel/omapager   App launchers
+  omadots                   Dotfiles manager
+  omasnap                   Screenshot capture
+EOF
+fi
+
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+    usage
+    exit 0
+fi
+
+filter="${1:-}"
+
+# Interactive fuzzy pick when no filter and a launcher is available.
+if [[ -z "$filter" ]]; then
+    dmenu=""
+    for l in "rofi -dmenu -i" "wofi --dmenu" "fuzzel --dmenu"; do
+        if command -v "${l%% *}" >/dev/null 2>&1; then dmenu="$l"; break; fi
+    done
+    if [[ -n "$dmenu" ]]; then
+        # shellcheck disable=SC2086
+        "$dmenu" < "$content_file" | { read -r line && printf '%s\n' "$line"; }
+        exit 0
+    fi
+fi
+
+if [[ "$filter" == "--print" || -z "$filter" ]]; then
+    cat "$content_file"
+    exit 0
+fi
+
+grep -i -- "$filter" "$content_file" || { echo "[omachee] no matches for: $filter" >&2; exit 1; }
