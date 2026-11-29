@@ -72,6 +72,10 @@ Shortcuts (Hyprland)
   SUPER + I             Bootctl utility
   SUPER + Y             Mirror optimizer
   SUPER + H             Flatpak wrapper
+  SUPER + B             Pacman contrib utilities
+  SUPER + C             AUR utilities
+  SUPER + R             Package namcap
+  SUPER + T             Package expac
 
 Useful Commands
 ================================================================================
