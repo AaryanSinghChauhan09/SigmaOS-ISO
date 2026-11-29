@@ -186,6 +186,11 @@ lib32-mesa
 lib32-vulkan-icd-loader
 
 # ── AUR Helper ────────────────────────────────────────────────────────────────
+# sigma-aur provides AUR support (yay/paru-style helper)
+
+# ── Flatpak & Sandboxed Apps ──────────────────────────────────────────────────
+flatpak
+xdg-desktop-portal-gtk
 
 # ── Everyday Applications ─────────────────────────────────────────────────────
 chromium
