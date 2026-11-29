@@ -190,7 +190,6 @@ lib32-vulkan-icd-loader
 
 # ── Flatpak & Sandboxed Apps ──────────────────────────────────────────────────
 flatpak
-xdg-desktop-portal-gtk
 
 # ── Everyday Applications ─────────────────────────────────────────────────────
 chromium
