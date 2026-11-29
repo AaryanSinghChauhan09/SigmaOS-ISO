@@ -27,6 +27,7 @@ while [[ $# -gt 0 ]]; do
             echo "  SIGMAOS_KERNEL     linux | linux-lts | linux-zen | linux-hardened (default linux)"
             echo "  SIGMAOS_SHELL      bash | zsh | fish               (default bash)"
             echo "  SIGMAOS_THEME      tokyo-night | catppuccin | gruvbox (waybar sessions)"
+            echo "  SIGMAOS_DM         none | sddm   (console sessions; plasma always uses sddm)"
             echo "  SIGMAOS_NONINTERACTIVE=1   skip all menus (use env/defaults)"
             echo "  Init=systemd and package manager=pacman are fixed."
             exit 0 ;;
@@ -80,6 +81,10 @@ BOOTLOADER_CHOICE="${SIGMAOS_BOOTLOADER:-grub}"
 KERNEL_CHOICE="${SIGMAOS_KERNEL:-linux}"
 SHELL_CHOICE="${SIGMAOS_SHELL:-bash}"
 THEME_CHOICE="${SIGMAOS_THEME:-tokyo-night}"
+# Display manager for console sessions: "none" = tty1 autologin (one-step
+# desktop, the Omarchy-style default); "sddm" = graphical login screen.
+# Plasma always uses SDDM regardless of this setting.
+DM_CHOICE="${SIGMAOS_DM:-none}"
 # Only prompt on a real VT — serial consoles (ttyS*) are automation/e2e
 # and must never block on select menus; dry-run is a non-interactive
 # preview. SIGMAOS_NONINTERACTIVE=1 forces defaults anywhere.
@@ -102,6 +107,14 @@ if [[ $DRY_RUN -eq 0 && -n "$TTY_DEV" && "$TTY_DEV" != /dev/ttyS* \
         "linux-zen     — linux-zen (performance-oriented)" \
         "linux-hardened — linux-hardened (hardened usercopy)"
     KERNEL_CHOICE="$(echo "$SELECT_TXT" | awk '{print $1}')"
+    # Display manager only applies to console sessions; Plasma brings SDDM.
+    case "$SESSION_CHOICE" in
+        hyprland|sway|i3)
+            choose "Display manager / login:" \
+                "none — boot straight to desktop (autologin, default)" \
+                "sddm — SDDM graphical login screen"
+            DM_CHOICE="$(echo "$SELECT_TXT" | awk '{print $1}')" ;;
+    esac
     choose "Login shell / dotfile set:" \
         "bash — bash + starship (default)" \
         "zsh  — zsh + starship" \
@@ -201,9 +214,25 @@ case "$THEME_CHOICE" in
     tokyo-night|catppuccin|gruvbox) ;;
     *) echo "Error: unknown theme '$THEME_CHOICE'" >&2; exit 1 ;;
 esac
-PKGS="$BASE_PKGS $SESSION_PKGS"
 
-echo "[select] session=$SESSION_NAME ds=$DS_NAME bootloader=$BOOTLOADER kernel=$KERNEL_CHOICE shell=$SHELL_NAME theme=$THEME_CHOICE"
+# Display manager resolution: Plasma always uses SDDM; console sessions honor
+# DM_CHOICE (none = tty autologin, sddm = greeter). sddm is added to the
+# package set when a console session selects it.
+case "$SESSION_CHOICE" in
+    plasma) DM_CHOICE="sddm" ;;
+esac
+case "$DM_CHOICE" in
+    none|sddm) ;;
+    *) echo "Error: unknown display manager '$DM_CHOICE'" >&2; exit 1 ;;
+esac
+if [ "$SESSION_CHOICE" != "plasma" ] && [ "$DM_CHOICE" = "sddm" ]; then
+    PKGS_SDDM=" sddm"
+else
+    PKGS_SDDM=""
+fi
+PKGS="$BASE_PKGS $SESSION_PKGS$PKGS_SDDM"
+
+echo "[select] session=$SESSION_NAME ds=$DS_NAME bootloader=$BOOTLOADER kernel=$KERNEL_CHOICE dm=$DM_CHOICE shell=$SHELL_NAME theme=$THEME_CHOICE"
 
 if [[ $DRY_RUN -eq 1 ]]; then
     cat <<EOF
@@ -215,6 +244,7 @@ if [[ $DRY_RUN -eq 1 ]]; then
 [PLAN] Bootloader:  $BOOTLOADER
 [PLAN] Kernel:      $KERNEL_CHOICE
 [PLAN] Session:     $SESSION_NAME (display server: $DS_NAME)
+[PLAN] Login:       $([ "$DM_CHOICE" = sddm ] && echo "SDDM greeter" || echo "tty1 autologin")
 [PLAN] Shell:       $SHELL_NAME
 [PLAN] Theme:       $THEME_CHOICE
 [PLAN] Init:        systemd (fixed — package manager: pacman, fixed)
@@ -533,11 +563,8 @@ export GALLIUM_DRIVER="${GALLIUM_DRIVER:-llvmpipe}"'
 
 # Session bring-up. Hyprland uses the skel profile/config shipped in the ISO;
 # the others get a profile plus minimal real configs under /usr/share/sigmaos.
+# Plasma needs no per-user files — KDE self-configures on first SDDM login.
 case "$SESSION_CHOICE" in
-    plasma)
-        # KDE Plasma is launched by SDDM (display manager) — no tty autologin.
-        arch-chroot "$MNT" systemctl enable sddm 2>/dev/null || true
-        ;;
     sway)
         mkdir -p "$MNT/home/$USERNAME"
         mkdir -p "$MNT/home/$USERNAME/.config/sway" "$MNT/home/$USERNAME/.config/waybar"
@@ -553,9 +580,28 @@ case "$SESSION_CHOICE" in
         ;;
 esac
 
-# One-step desktop: autologin $USERNAME on tty1 for the console sessions
-# (Hyprland/Sway/i3). Plasma uses SDDM instead and is excluded.
-if [ "$SESSION_CHOICE" != "plasma" ]; then
+# Display manager bring-up. SDDM is used by Plasma (always) and by console
+# sessions when selected; it auto-detects session .desktop files. Sway/i3/
+# Plasma ship their own via packages — only Hyprland needs one written.
+if [ "$DM_CHOICE" = "sddm" ]; then
+    arch-chroot "$MNT" systemctl enable sddm 2>/dev/null || true
+    if [ "$SESSION_CHOICE" = "hyprland" ]; then
+        mkdir -p "$MNT/usr/share/wayland-sessions"
+        cat > "$MNT/usr/share/wayland-sessions/sigmaos-hyprland.desktop" <<'DSK'
+[Desktop Entry]
+Name=SigmaOS Hyprland
+Comment=SigmaOS Sovereign Desktop — Hyprland Wayland Compositor
+Exec=Hyprland
+Type=Application
+Keywords=sigmaos;hyprland;wayland;tiling;
+DSK
+    fi
+fi
+
+# One-step desktop: autologin $USERNAME on tty1 only when no display manager
+# greets the boot (console sessions with DM=none). SDDM sessions and Plasma
+# are excluded — the greeter owns the login.
+if [ "$DM_CHOICE" = "none" ]; then
     mkdir -p "$MNT/etc/systemd/system/getty@tty1.service.d"
     cat > "$MNT/etc/systemd/system/getty@tty1.service.d/autologin.conf" <<EOF
 [Service]
