@@ -446,10 +446,11 @@ arch-chroot "$MNT" bash -c "
 printf '%s:%s\n' "$USERNAME" "$USER_PW" | arch-chroot "$MNT" chpasswd
 unset USER_PW USER_PW2 ROOT_PW
 
-# Apply the chosen theme to the new user's waybar/hyprland configs
-# (only meaningful for the waybar-based sessions).
+# Apply the chosen theme. Hyprland gets the full hyprland.conf + waybar
+# stylesheet; Sway shares the waybar stylesheet; i3/Plasma use their own
+# toolkit theming and are left at stock colors.
 case "$SESSION_CHOICE" in
-    hyprland|sway)
+    hyprland)
         TDIR="/usr/share/sigmaos/themes/$THEME_CHOICE"
         if [ -d "$TDIR" ]; then
             mkdir -p "$MNT/home/$USERNAME/.config/hypr" "$MNT/home/$USERNAME/.config/waybar"
@@ -458,38 +459,80 @@ case "$SESSION_CHOICE" in
             chown -R "$USERNAME:$USERNAME" "$MNT/home/$USERNAME/.config" 2>/dev/null || true
             echo "[select] theme '$THEME_CHOICE' applied to $USERNAME"
         fi ;;
+    sway)
+        TDIR="/usr/share/sigmaos/themes/$THEME_CHOICE"
+        mkdir -p "$MNT/home/$USERNAME/.config/waybar"
+        [ -f "$TDIR/style.css" ] && cp -a "$TDIR/style.css" "$MNT/home/$USERNAME/.config/waybar/style.css"
+        chown -R "$USERNAME:$USERNAME" "$MNT/home/$USERNAME/.config" 2>/dev/null || true
+        echo "[select] waybar theme '$THEME_CHOICE' applied to $USERNAME" ;;
 esac
 
-# Session bring-up: plasma uses its display manager; sway/i3 get a
-# per-user launcher written into the home dir; hyprland keeps the
-# skel .bash_profile path used by the live ISO.
+# Per-session .bash_profile: starship + environment + software-rendering
+# fallbacks (required for VMs/llvmpipe), then exec the chosen session on tty1.
+# Mirrors the live ISO's Hyprland profile so every session boots the same way.
+write_session_profile() {
+    # $1 = session binary/launcher, $2 = extra env exports (may be empty)
+    local bin="$1" extra="$2"
+    cat > "$MNT/home/$USERNAME/.bash_profile" <<EOF
+# SigmaOS session — boot straight to the desktop on tty1.
+# Falls back to a normal shell on SSH, other VTs, or if the session exits.
+[[ -f ~/.bashrc ]] && . ~/.bashrc
+
+if command -v starship >/dev/null 2>&1; then
+    eval "\$(starship init bash)"
+fi
+
+export EDITOR="\${EDITOR:-nvim}"
+export VISUAL="\${VISUAL:-nvim}"
+export TERMINAL="\${TERMINAL:-foot}"
+$extra
+
+if [ -z "\${SSH_TTY:-}" ] && [ -z "\${WAYLAND_DISPLAY:-}" ] && [ -z "\${DISPLAY:-}" ] && [ "\${XDG_VTNR:-}" = "1" ]; then
+    command -v $bin >/dev/null 2>&1 && exec $bin
+fi
+EOF
+    chown "$USERNAME:$USERNAME" "$MNT/home/$USERNAME/.bash_profile" 2>/dev/null || true
+}
+
+SWAY_ENV='export WLR_RENDERER="${WLR_RENDERER:-pixman}"
+export WLR_DRM_NO_ATOMIC="${WLR_DRM_NO_ATOMIC:-1}"
+export LIBGL_ALWAYS_SOFTWARE="${LIBGL_ALWAYS_SOFTWARE:-1}"
+export GALLIUM_DRIVER="${GALLIUM_DRIVER:-llvmpipe}"'
+X11_ENV='export LIBGL_ALWAYS_SOFTWARE="${LIBGL_ALWAYS_SOFTWARE:-1}"
+export GALLIUM_DRIVER="${GALLIUM_DRIVER:-llvmpipe}"'
+
+# Session bring-up. Hyprland uses the skel profile/config shipped in the ISO;
+# the others get a profile plus minimal real configs under /usr/share/sigmaos.
 case "$SESSION_CHOICE" in
     plasma)
+        # KDE Plasma is launched by SDDM (display manager) — no tty autologin.
         arch-chroot "$MNT" systemctl enable sddm 2>/dev/null || true
         ;;
     sway)
         mkdir -p "$MNT/home/$USERNAME"
-        printf 'exec sway\n' > "$MNT/home/$USERNAME/.bash_profile"
-        chown "$USERNAME:$USERNAME" "$MNT/home/$USERNAME/.bash_profile" 2>/dev/null || true
+        mkdir -p "$MNT/home/$USERNAME/.config/sway" "$MNT/home/$USERNAME/.config/waybar"
+        cp -a /usr/share/sigmaos/sessions/sway/config "$MNT/home/$USERNAME/.config/sway/config"
+        cp -a /usr/share/sigmaos/sessions/sway/waybar-config "$MNT/home/$USERNAME/.config/waybar/config"
+        write_session_profile sway "$SWAY_ENV"
         ;;
     i3)
         mkdir -p "$MNT/home/$USERNAME"
-        printf 'exec startx\n' > "$MNT/home/$USERNAME/.bash_profile"
         printf 'exec i3\n' > "$MNT/home/$USERNAME/.xinitrc"
-        chown "$USERNAME:$USERNAME" "$MNT/home/$USERNAME/.bash_profile" \
-            "$MNT/home/$USERNAME/.xinitrc" 2>/dev/null || true
+        write_session_profile startx "$X11_ENV"
+        chown "$USERNAME:$USERNAME" "$MNT/home/$USERNAME/.xinitrc" 2>/dev/null || true
         ;;
 esac
 
-# One-step desktop: autologin $USERNAME on tty1 so the installed system boots
-# straight into the selected session (Hyprland via skel .bash_profile, or
-# the per-session launcher written above).
-mkdir -p "$MNT/etc/systemd/system/getty@tty1.service.d"
-cat > "$MNT/etc/systemd/system/getty@tty1.service.d/autologin.conf" <<EOF
+# One-step desktop: autologin $USERNAME on tty1 for the console sessions
+# (Hyprland/Sway/i3). Plasma uses SDDM instead and is excluded.
+if [ "$SESSION_CHOICE" != "plasma" ]; then
+    mkdir -p "$MNT/etc/systemd/system/getty@tty1.service.d"
+    cat > "$MNT/etc/systemd/system/getty@tty1.service.d/autologin.conf" <<EOF
 [Service]
 ExecStart=
 ExecStart=-/sbin/agetty --autologin $USERNAME --noclear %I \$TERM
 EOF
+fi
 
 echo "[9/9] Syncing and finishing..."
 sync

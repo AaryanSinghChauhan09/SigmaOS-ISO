@@ -1,0 +1,19 @@
+# SigmaOS Sway configuration.
+# Inherits the full default keybind/output set shipped by the sway package,
+# then layers SigmaOS defaults (panel, wallpaper, gaps).
+
+include /etc/sway/config
+
+# SigmaOS defaults
+output * bg #1e1e2e solid_color
+output * gaps 5
+
+# Panel
+bar {
+    position top
+    status_command waybar
+    height 36
+    font pango:JetBrainsMono Nerd Font 13
+}
+
+# Launchers / utilities on start

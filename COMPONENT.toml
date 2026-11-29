@@ -1,7 +1,12 @@
+# ---
+# schema: .sigmaos-component JSON schema (see https://example.com/sigmaos-component-spec)
+# ---
+
 [component]
-name = "SigmaOS-ISO"
-description = "Build the SigmaOS live ISO from a manifest"
+name = "sigmaos-iso"
+kind = "tool"
 version = "0.1.0"
+format = "binary"
 tier = 0
 
 [capabilities]
