@@ -69,7 +69,12 @@ choose() { # $1=prompt, $2..=options -> sets SELECT_IDX/SELECT_TXT
 SESSION_CHOICE="${SIGMAOS_SESSION:-hyprland}"
 BOOTLOADER_CHOICE="${SIGMAOS_BOOTLOADER:-grub}"
 SHELL_CHOICE="${SIGMAOS_SHELL:-bash}"
-if [[ -t 0 && -z "${SIGMAOS_NONINTERACTIVE:-}" ]]; then
+# Only prompt on a real VT — serial consoles (ttyS*) are automation/e2e
+# and must never block on select menus; dry-run is a non-interactive
+# preview. SIGMAOS_NONINTERACTIVE=1 forces defaults anywhere.
+TTY_DEV="$(tty 2>/dev/null || true)"
+if [[ $DRY_RUN -eq 0 && -n "$TTY_DEV" && "$TTY_DEV" != /dev/ttyS* \
+      && -z "${SIGMAOS_NONINTERACTIVE:-}" ]]; then
     choose "Desktop session (DE/WM + display server):" \
         "hyprland — Hyprland (Wayland, default)" \
         "sway     — Sway (Wayland, i3-compatible)" \
