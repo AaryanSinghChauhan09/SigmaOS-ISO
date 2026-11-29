@@ -80,6 +80,9 @@ Shortcuts (Hyprland)
   SUPER + S             Remove from local repository
   SUPER + L             Package key management
   SUPER + M             Universal package manager
+  SUPER + P             Package search
+  SUPER + J             Package cache clean
+  SUPER + X             System snapshots
 
 Useful Commands
 ================================================================================
@@ -107,6 +110,15 @@ Useful Commands
   sigmaos-repo-remove     Remove from local repository
   sigmaos-pacman-key      Package key management
   sigmaos-pm              Universal package manager
+  sigmaos-arch-update     System update checker
+  sigmaos-checkupdates    Check for updates
+  sigmaos-debtap          Convert packages between formats
+  sigmaos-paccache        Package cache cleaner
+  sigmaos-pacdiff         Compare installed vs available
+  sigmaos-paclist         List installed packages
+  sigmaos-pacsearch       Search packages interactively
+  sigmaos-pkgstats        Package statistics
+  sigmaos-timeshift       System snapshot manager
   aa-status               Check AppArmor status
   sudo sigmaos-install    Install SigmaOS to disk
   reflector --save /etc/pacman.d/mirrorlist  Update mirrors

@@ -1,0 +1,261 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# sigmaos-paclist - List installed packages by repository
+#
+# Inspired by Arch Linux paclist (pacman-contrib)
+#
+# Usage: sigmaos-paclist [options] [repo]
+#
+# Options:
+#   -r, --repo <name>   List packages from specific repository
+#   -f, --foreign       List foreign (AUR) packages only
+#   -e, --explicit      List explicitly installed packages only
+#   -d, --deps          List dependency packages only
+#   -o, --orphans       List orphaned packages only
+#   -n, --native        List native packages only
+#   -v, --verbose       Verbose output
+#   -h, --help          Show this help
+
+set -euo pipefail
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+MAGENTA='\033[0;35m'
+RESET='\033[0m'
+BOLD='\033[1m'
+
+info()    { echo -e "${CYAN}[paclist]${RESET} $*"; }
+success() { echo -e "${GREEN}[paclist]${RESET} $*"; }
+warn()    { echo -e "${YELLOW}[paclist]${RESET} $*"; }
+err()     { echo -e "${RED}[paclist]${RESET} $*" >&2; }
+
+REPO=""
+FOREIGN=false
+EXPLICIT=false
+DEPS=false
+ORPHANS=false
+NATIVE=false
+VERBOSE=false
+
+usage() {
+    cat <<'EOF'
+sigmaos-paclist — List installed packages by repository
+
+Usage: sigmaos-paclist [options] [repo]
+
+Options:
+  -r, --repo <name>   List packages from specific repository
+  -f, --foreign       List foreign (AUR) packages only
+  -e, --explicit      List explicitly installed packages only
+  -d, --deps          List dependency packages only
+  -o, --orphans       List orphaned packages only
+  -n, --native        List native packages only
+  -v, --verbose       Verbose output
+  -h, --help          Show this help
+
+Examples:
+  sigmaos-paclist                    # List all packages by repo
+  sigmaos-paclist core              # List core packages
+  sigmaos-paclist extra             # List extra packages
+  sigmaos-paclist --foreign         # List AUR packages
+  sigmaos-paclist --explicit        # List explicitly installed
+  sigmaos-paclist --orphans         # List orphaned packages
+  sigmaos-paclist --deps            # List dependency packages
+
+This tool lists installed packages organized by repository,
+similar to Arch's paclist.
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -r|--repo)
+            REPO="$2"
+            shift 2
+            ;;
+        -f|--foreign)
+            FOREIGN=true
+            shift
+            ;;
+        -e|--explicit)
+            EXPLICIT=true
+            shift
+            ;;
+        -d|--deps)
+            DEPS=true
+            shift
+            ;;
+        -o|--orphans)
+            ORPHANS=true
+            shift
+            ;;
+        -n|--native)
+            NATIVE=true
+            shift
+            ;;
+        -v|--verbose)
+            VERBOSE=true
+            shift
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            if [[ -z "$REPO" ]]; then
+                REPO="$1"
+            else
+                err "Unknown option: $1"
+                usage
+                exit 2
+            fi
+            shift
+            ;;
+    esac
+done
+
+# Check if pacman is available
+if ! command -v pacman >/dev/null 2>&1; then
+    err "pacman not found"
+    exit 1
+fi
+
+# Get package repository
+get_repo() {
+    local pkg="$1"
+    pacman -Qi "$pkg" 2>/dev/null | grep "Repository" | cut -d: -f2 | tr -d ' ' || echo "unknown"
+}
+
+# Check if package is foreign (AUR)
+is_foreign() {
+    local pkg="$1"
+    local repo=$(get_repo "$pkg")
+    [[ "$repo" == "aur" || "$repo" == "local" ]]
+}
+
+# Check if package is explicit
+is_explicit() {
+    local pkg="$1"
+    pacman -Qi "$pkg" 2>/dev/null | grep -q "Install Reason.*Explicitly installed"
+}
+
+# Check if package is a dependency
+is_dependency() {
+    local pkg="$1"
+    pacman -Qi "$pkg" 2>/dev/null | grep -q "Install Reason.*Installed as a dependency"
+}
+
+# Check if package is orphaned
+is_orphan() {
+    local pkg="$1"
+    pacman -Qi "$pkg" 2>/dev/null | grep -q "Required By.*None"
+}
+
+# List packages by repository
+list_by_repo() {
+    local repo_filter="${1:-}"
+
+    echo ""
+    info "Packages by repository:"
+    echo "---"
+
+    # Get all packages and group by repo
+    declare -A REPO_PACKAGES
+
+    for pkg in $(pacman -Qq 2>/dev/null); do
+        repo=$(get_repo "$pkg")
+        if [[ -n "$repo_filter" && "$repo" != "$repo_filter" ]]; then
+            continue
+        fi
+
+        # Apply filters
+        if [[ "$FOREIGN" == true ]] && ! is_foreign "$pkg"; then
+            continue
+        fi
+        if [[ "$NATIVE" == true ]] && is_foreign "$pkg"; then
+            continue
+        fi
+        if [[ "$EXPLICIT" == true ]] && ! is_explicit "$pkg"; then
+            continue
+        fi
+        if [[ "$DEPS" == true ]] && ! is_dependency "$pkg"; then
+            continue
+        fi
+        if [[ "$ORPHANS" == true ]] && ! is_orphan "$pkg"; then
+            continue
+        fi
+
+        if [[ -z "${REPO_PACKAGES[$repo]:-}" ]]; then
+            REPO_PACKAGES[$repo]="$pkg"
+        else
+            REPO_PACKAGES[$repo]+="
+$pkg"
+        fi
+    done
+
+    # Display results
+    for repo in "${!REPO_PACKAGES[@]}"; do
+        packages=(${REPO_PACKAGES[$repo]})
+        count=${#packages[@]}
+
+        echo -e "${BOLD}${BLUE}$repo${RESET} ($count packages)"
+        if [[ "$VERBOSE" == true ]]; then
+            printf '%s\n' "${packages[@]}" | sort
+        else
+            # Show first 10 packages
+            printf '%s\n' "${packages[@]}" | sort | head -10
+            if [[ $count -gt 10 ]]; then
+                echo "  ... and $((count - 10)) more"
+            fi
+        fi
+        echo ""
+    done
+}
+
+# List specific repository
+list_specific_repo() {
+    local repo="$1"
+
+    echo ""
+    info "Packages in repository: $repo"
+    echo "---"
+
+    local count=0
+    for pkg in $(pacman -Qq 2>/dev/null); do
+        pkg_repo=$(get_repo "$pkg")
+        if [[ "$pkg_repo" == "$repo" ]]; then
+            # Apply filters
+            if [[ "$FOREIGN" == true ]] && ! is_foreign "$pkg"; then
+                continue
+            fi
+            if [[ "$NATIVE" == true ]] && is_foreign "$pkg"; then
+                continue
+            fi
+            if [[ "$EXPLICIT" == true ]] && ! is_explicit "$pkg"; then
+                continue
+            fi
+            if [[ "$DEPS" == true ]] && ! is_dependency "$pkg"; then
+                continue
+            fi
+            if [[ "$ORPHANS" == true ]] && ! is_orphan "$pkg"; then
+                continue
+            fi
+
+            echo "$pkg"
+            count=$((count + 1))
+        fi
+    done
+
+    echo "---"
+    info "Total: $count packages"
+}
+
+# Main logic
+if [[ -n "$REPO" ]]; then
+    list_specific_repo "$REPO"
+else
+    list_by_repo
+fi

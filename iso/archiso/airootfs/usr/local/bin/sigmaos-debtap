@@ -1,0 +1,349 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# sigmaos-debtap - Dependency analysis and visualization
+#
+# Inspired by Arch Linux debtap and Omarchy dependency tools
+#
+# Usage: sigmaos-debtap <command> [options]
+#
+# Commands:
+#   analyze     Analyze package dependencies
+#   tree        Show dependency tree
+#   circular    Find circular dependencies
+#   orphans     Find orphaned packages
+#   why         Explain why a package is installed
+#   whatif      Show what would happen if package is removed
+
+set -euo pipefail
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+MAGENTA='\033[0;35m'
+RESET='\033[0m'
+BOLD='\033[1m'
+
+info()    { echo -e "${CYAN}[debtap]${RESET} $*"; }
+success() { echo -e "${GREEN}[debtap]${RESET} $*"; }
+warn()    { echo -e "${YELLOW}[debtap]${RESET} $*"; }
+err()     { echo -e "${RED}[debtap]${RESET} $*" >&2; }
+
+usage() {
+    cat <<'EOF'
+sigmaos-debtap — Dependency analysis and visualization
+
+Usage: sigmaos-debtap <command> [options]
+
+Commands:
+  analyze     Analyze package dependencies
+  tree        Show dependency tree
+  circular    Find circular dependencies
+  orphans     Find orphaned packages
+  why         Explain why a package is installed
+  whatif      Show what would happen if package is removed
+  help        Show this help
+
+Examples:
+  sigmaos-debtap analyze firefox
+  sigmaos-debtap tree firefox
+  sigmaos-debtap circular
+  sigmaos-debtap orphans
+  sigmaos-debtap why python
+  sigmaos-debtap whatif firefox
+
+This tool analyzes package dependencies and provides insights
+into the package management system, similar to Arch's debtap.
+EOF
+}
+
+# Get package dependencies
+get_deps() {
+    local pkg="$1"
+    pacman -Qi "$pkg" 2>/dev/null | grep "Depends On" | cut -d: -f2 | tr ',' '\n' | sed 's/^ *//;s/ *$//' | grep -v '^$'
+}
+
+# Get reverse dependencies
+get_reverse_deps() {
+    local pkg="$1"
+    pacman -Qi "$pkg" 2>/dev/null | grep "Required By" | cut -d: -f2 | tr ',' '\n' | sed 's/^ *//;s/ *$//' | grep -v '^$'
+}
+
+# Analyze command
+cmd_analyze() {
+    local pkg="$1"
+
+    if [[ -z "$pkg" ]]; then
+        err "Package name required"
+        usage
+        exit 2
+    fi
+
+    if ! pacman -Q "$pkg" >/dev/null 2>&1; then
+        err "Package not installed: $pkg"
+        exit 1
+    fi
+
+    echo ""
+    info "Analyzing package: $pkg"
+    echo "---"
+
+    # Get package info
+    pacman -Qi "$pkg" 2>/dev/null | head -20
+    echo ""
+
+    # Get dependencies
+    echo -e "${BOLD}Dependencies:${RESET}"
+    deps=$(get_deps "$pkg")
+    if [[ -n "$deps" ]]; then
+        echo "$deps" | while read -r dep; do
+            dep_name=$(echo "$dep" | cut -d' ' -f1)
+            if pacman -Q "$dep_name" >/dev/null 2>&1; then
+                echo "  ✓ $dep"
+            else
+                echo "  ✗ $dep (not installed)"
+            fi
+        done
+    else
+        echo "  (none)"
+    fi
+    echo ""
+
+    # Get reverse dependencies
+    echo -e "${BOLD}Required by:${RESET}"
+    reverse_deps=$(get_reverse_deps "$pkg")
+    if [[ -n "$reverse_deps" ]]; then
+        echo "$reverse_deps" | while read -r rdep; do
+            echo "  → $rdep"
+        done
+    else
+        echo "  (none)"
+    fi
+    echo ""
+
+    # Count total dependencies
+    dep_count=$(echo "$deps" | grep -c . || echo 0)
+    reverse_count=$(echo "$reverse_deps" | grep -c . || echo 0)
+
+    info "Summary: $dep_count dependencies, $reverse_count reverse dependencies"
+}
+
+# Tree command
+cmd_tree() {
+    local pkg="$1"
+    local max_depth="${2:-3}"
+
+    if [[ -z "$pkg" ]]; then
+        err "Package name required"
+        usage
+        exit 2
+    fi
+
+    echo ""
+    info "Dependency tree for: $pkg (max depth: $max_depth)"
+    echo "---"
+
+    show_tree() {
+        local package="$1"
+        local depth="$2"
+        local prefix="$3"
+
+        if [[ $depth -gt $max_depth ]]; then
+            echo "${prefix}... (max depth reached)"
+            return
+        fi
+
+        echo "${prefix}$package"
+
+        # Get dependencies
+        deps=$(get_deps "$package" 2>/dev/null || echo "")
+        if [[ -n "$deps" ]]; then
+            echo "$deps" | while read -r dep; do
+                dep_name=$(echo "$dep" | cut -d' ' -f1)
+                show_tree "$dep_name" $(($depth + 1)) "${prefix}  "
+            done
+        fi
+    }
+
+    show_tree "$pkg" 0 ""
+    echo ""
+}
+
+# Circular dependencies command
+cmd_circular() {
+    info "Checking for circular dependencies..."
+    echo ""
+
+    # Get all installed packages
+    ALL_PACKAGES=$(pacman -Qq 2>/dev/null)
+
+    # Simple circular dependency detection
+    declare -A VISITED
+    declare -A RECURSION_STACK
+    CIRCULAR_FOUND=false
+
+    check_circular() {
+        local pkg="$1"
+        local path="$2"
+
+        if [[ -n "${RECURSION_STACK[$pkg]:-}" ]]; then
+            echo -e "${RED}Circular dependency found:${RESET}"
+            echo "  $path -> $pkg"
+            CIRCULAR_FOUND=true
+            return
+        fi
+
+        if [[ -n "${VISITED[$pkg]:-}" ]]; then
+            return
+        fi
+
+        VISITED[$pkg]=1
+        RECURSION_STACK[$pkg]=1
+
+        deps=$(get_deps "$pkg" 2>/dev/null || echo "")
+        if [[ -n "$deps" ]]; then
+            echo "$deps" | while read -r dep; do
+                dep_name=$(echo "$dep" | cut -d' ' -f1)
+                check_circular "$dep_name" "$path -> $dep_name"
+            done
+        fi
+
+        unset RECURSION_STACK[$pkg]
+    }
+
+    for pkg in $ALL_PACKAGES; do
+        check_circular "$pkg" "$pkg"
+    done
+
+    if [[ "$CIRCULAR_FOUND" == false ]]; then
+        success "No circular dependencies found"
+    fi
+}
+
+# Orphans command
+cmd_orphans() {
+    info "Finding orphaned packages..."
+    echo ""
+
+    # Get all installed packages
+    ALL_PACKAGES=$(pacman -Qq 2>/dev/null)
+
+    # Find packages with no reverse dependencies
+    ORPHANS=()
+    for pkg in $ALL_PACKAGES; do
+        # Skip essential packages
+        if pacman -Qi "$pkg" 2>/dev/null | grep -q "Required By.*None"; then
+            ORPHANS+=("$pkg")
+        fi
+    done
+
+    if [[ ${#ORPHANS[@]} -eq 0 ]]; then
+        success "No orphaned packages found"
+    else
+        warn "Found ${#ORPHANS[@]} orphaned package(s):"
+        echo ""
+        for orphan in "${ORPHANS[@]}"; do
+            size=$(pacman -Qi "$orphan" 2>/dev/null | grep "Installed Size" | cut -d: -f2 | tr -d ' ' || echo "unknown")
+            echo "  $orphan ($size)"
+        done
+        echo ""
+        info "Total size: $(echo "${ORPHANS[@]}" | wc -w) packages"
+    fi
+}
+
+# Why command
+cmd_why() {
+    local pkg="$1"
+
+    if [[ -z "$pkg" ]]; then
+        err "Package name required"
+        usage
+        exit 2
+    fi
+
+    if ! pacman -Q "$pkg" >/dev/null 2>&1; then
+        err "Package not installed: $pkg"
+        exit 1
+    fi
+
+    echo ""
+    info "Why is $pkg installed?"
+    echo "---"
+
+    # Get reverse dependencies
+    reverse_deps=$(get_reverse_deps "$pkg")
+
+    if [[ -z "$reverse_deps" ]]; then
+        warn "$pkg has no reverse dependencies"
+        info "It was likely installed manually or as a dependency of a removed package"
+        exit 0
+    fi
+
+    echo -e "${BOLD}Required by:${RESET}"
+    echo "$reverse_deps" | while read -r rdep; do
+        echo "  → $rdep"
+
+        # Recursively show why the reverse dependency is installed
+        if [[ "$rdep" != "None" ]]; then
+            rdep_name=$(echo "$rdep" | cut -d' ' -f1)
+            if pacman -Q "$rdep_name" >/dev/null 2>&1; then
+                rdep_reverse=$(get_reverse_deps "$rdep_name")
+                if [[ -n "$rdep_reverse" && "$rdep_reverse" != "None" ]]; then
+                    echo "    └─ Required by: $rdep_reverse"
+                fi
+            fi
+        fi
+    done
+    echo ""
+}
+
+# Whatif command
+cmd_whatif() {
+    local pkg="$1"
+
+    if [[ -z "$pkg" ]]; then
+        err "Package name required"
+        usage
+        exit 2
+    fi
+
+    if ! pacman -Q "$pkg" >/dev/null 2>&1; then
+        err "Package not installed: $pkg"
+        exit 1
+    fi
+
+    echo ""
+    info "What happens if $pkg is removed?"
+    echo "---"
+
+    # Get reverse dependencies
+    reverse_deps=$(get_reverse_deps "$pkg")
+
+    if [[ -z "$reverse_deps" || "$reverse_deps" == "None" ]]; then
+        success "Safe to remove - no packages depend on it"
+        exit 0
+    fi
+
+    warn "The following packages depend on $pkg:"
+    echo ""
+    echo "$reverse_deps" | while read -r rdep; do
+        echo "  → $rdep"
+    done
+    echo ""
+
+    err "Removing $pkg will break these packages!"
+    info "Use 'pacman -Rs $pkg' to remove dependencies too"
+}
+
+# Main
+case "${1:-help}" in
+    analyze)   shift; cmd_analyze "$@" ;;
+    tree)      shift; cmd_tree "$@" ;;
+    circular)  cmd_circular ;;
+    orphans)   cmd_orphans ;;
+    why)       shift; cmd_why "$@" ;;
+    whatif)    shift; cmd_whatif "$@" ;;
+    help|--help|-h) usage ;;
+    *) echo "Unknown command: $1" >&2; usage; exit 1 ;;
+esac

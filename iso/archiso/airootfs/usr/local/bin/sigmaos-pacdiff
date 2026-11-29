@@ -1,0 +1,221 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# sigmaos-pacdiff - Compare pacnew/pacsave files with original configs
+#
+# Inspired by Arch Linux pacdiff (pacman-contrib)
+#
+# Usage: sigmaos-pacdiff [options]
+#
+# Options:
+#   -b, --backup       Backup original files before replacing
+#   -o, --overwrite    Overwrite original files with new versions
+#   -n, --no-confirm   Don't ask for confirmation
+#   -d, --diff         Show diff for each file
+#   -v, --verbose      Verbose output
+#   -h, --help         Show this help
+
+set -euo pipefail
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+MAGENTA='\033[0;35m'
+RESET='\033[0m'
+BOLD='\033[1m'
+
+info()    { echo -e "${CYAN}[pacdiff]${RESET} $*"; }
+success() { echo -e "${GREEN}[pacdiff]${RESET} $*"; }
+warn()    { echo -e "${YELLOW}[pacdiff]${RESET} $*"; }
+err()     { echo -e "${RED}[pacdiff]${RESET} $*" >&2; }
+
+BACKUP=false
+OVERWRITE=false
+NO_CONFIRM=false
+SHOW_DIFF=false
+VERBOSE=false
+
+usage() {
+    cat <<'EOF'
+sigmaos-pacdiff — Compare pacnew/pacsave files with original configs
+
+Usage: sigmaos-pacdiff [options]
+
+Options:
+  -b, --backup       Backup original files before replacing
+  -o, --overwrite    Overwrite original files with new versions
+  -n, --no-confirm   Don't ask for confirmation
+  -d, --diff         Show diff for each file
+  -v, --verbose      Verbose output
+  -h, --help         Show this help
+
+Examples:
+  sigmaos-pacdiff
+  sigmaos-pacdiff --diff
+  sigmaos-pacdiff --backup --overwrite
+  sigmaos-pacdiff --no-confirm --overwrite
+
+This tool finds and merges pacnew/pacsave files created during
+package upgrades, similar to Arch's pacdiff.
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -b|--backup)
+            BACKUP=true
+            shift
+            ;;
+        -o|--overwrite)
+            OVERWRITE=true
+            shift
+            ;;
+        -n|--no-confirm)
+            NO_CONFIRM=true
+            shift
+            ;;
+        -d|--diff)
+            SHOW_DIFF=true
+            shift
+            ;;
+        -v|--verbose)
+            VERBOSE=true
+            shift
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            err "Unknown option: $1"
+            usage
+            exit 2
+            ;;
+    esac
+done
+
+# Find pacnew and pacsave files
+find_pac_files() {
+    local pattern="$1"
+    find /etc /usr /var /opt -name "*.pacnew" -o -name "*.pacsave" 2>/dev/null | grep "$pattern" || true
+}
+
+# Show diff between files
+show_diff() {
+    local orig="$1"
+    local new="$2"
+
+    if command -v diff >/dev/null 2>&1; then
+        diff -u "$orig" "$new" 2>/dev/null || true
+    else
+        warn "diff command not found"
+    fi
+}
+
+# Process a single pac file
+process_pac_file() {
+    local pac_file="$1"
+    local orig_file="${pac_file%.pacnew}"
+    orig_file="${orig_file%.pacsave}"
+
+    if [[ ! -f "$orig_file" ]]; then
+        warn "Original file not found: $orig_file"
+        return
+    fi
+
+    echo ""
+    info "Processing: $pac_file"
+    info "Original: $orig_file"
+
+    # Show diff if requested
+    if [[ "$SHOW_DIFF" == true ]]; then
+        echo ""
+        echo -e "${BOLD}Diff:${RESET}"
+        show_diff "$orig_file" "$pac_file"
+        echo ""
+    fi
+
+    # Ask for action
+    if [[ "$NO_CONFIRM" == true ]]; then
+        action="overwrite"
+    else
+        echo "Options:"
+        echo "  [o]verwrite - Replace original with new version"
+        echo "  [b]ackup    - Backup original and replace with new version"
+        echo "  [k]eep      - Keep original, delete pac file"
+        echo "  [d]iff      - Show diff"
+        echo "  [s]kip      - Skip this file"
+        echo "  [q]uit      - Quit"
+        echo ""
+        read -p "Choose action [o/b/k/d/s/q]: " -n 1 -r
+        echo ""
+        action="$REPLY"
+    fi
+
+    case "$action" in
+        o|O)
+            # Overwrite original
+            sudo cp "$pac_file" "$orig_file"
+            sudo rm "$pac_file"
+            success "Replaced $orig_file with new version"
+            ;;
+        b|B)
+            # Backup and overwrite
+            local backup_file="${orig_file}.backup.$(date +%Y%m%d_%H%M%S)"
+            sudo cp "$orig_file" "$backup_file"
+            sudo cp "$pac_file" "$orig_file"
+            sudo rm "$pac_file"
+            success "Backed up to $backup_file and replaced $orig_file"
+            ;;
+        k|K)
+            # Keep original, delete pac file
+            sudo rm "$pac_file"
+            success "Kept original, deleted $pac_file"
+            ;;
+        d|D)
+            # Show diff
+            echo ""
+            show_diff "$orig_file" "$pac_file"
+            echo ""
+            ;;
+        s|S)
+            # Skip
+            info "Skipped $pac_file"
+            ;;
+        q|Q)
+            # Quit
+            info "Quitting..."
+            exit 0
+            ;;
+        *)
+            warn "Invalid choice, skipping"
+            ;;
+    esac
+}
+
+# Main logic
+echo ""
+info "Searching for pacnew/pacsave files..."
+echo ""
+
+# Find all pac files
+PAC_FILES=$(find /etc /usr /var /opt -name "*.pacnew" -o -name "*.pacsave" 2>/dev/null | sort)
+
+if [[ -z "$PAC_FILES" ]]; then
+    success "No pacnew/pacsave files found"
+    exit 0
+fi
+
+# Count files
+FILE_COUNT=$(echo "$PAC_FILES" | wc -l)
+warn "Found $FILE_COUNT pacnew/pacsave file(s)"
+echo ""
+
+# Process each file
+for pac_file in $PAC_FILES; do
+    process_pac_file "$pac_file"
+done
+
+echo ""
+success "Processing complete"

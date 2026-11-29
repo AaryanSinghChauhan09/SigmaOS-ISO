@@ -63,6 +63,11 @@ chmod 0755 /usr/local/bin/sigmaos-* /usr/local/bin/sigma-aur \
           /usr/local/bin/sigmaos-namcap /usr/local/bin/sigmaos-expac \
           /usr/local/bin/sigmaos-repo-add /usr/local/bin/sigmaos-repo-remove \
           /usr/local/bin/sigmaos-pacman-key /usr/local/bin/sigmaos-pm \
+          /usr/local/bin/sigmaos-arch-update /usr/local/bin/sigmaos-checkupdates \
+          /usr/local/bin/sigmaos-debtap /usr/local/bin/sigmaos-paccache \
+          /usr/local/bin/sigmaos-pacdiff /usr/local/bin/sigmaos-paclist \
+          /usr/local/bin/sigmaos-pacsearch /usr/local/bin/sigmaos-pkgstats \
+          /usr/local/bin/sigmaos-timeshift \
           /etc/skel/.config/hypr/autostart.sh 2>/dev/null || true
 
 # Live session user: the shipped /etc/passwd defines liveuser, but nothing

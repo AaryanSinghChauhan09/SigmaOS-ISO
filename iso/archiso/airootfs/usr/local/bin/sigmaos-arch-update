@@ -1,0 +1,199 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# sigmaos-arch-update - Update notifier and management
+#
+# Inspired by Arch Linux arch-update and Omarchy update tools
+#
+# Usage: sigmaos-arch-update [options]
+#
+# Options:
+#   -c, --check       Check for updates without installing
+#   -i, --install     Install available updates
+#   -f, --force       Force update even if not necessary
+#   -v, --verbose     Verbose output
+#   -n, --notify      Send desktop notification
+#   -h, --help        Show this help
+
+set -euo pipefail
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+MAGENTA='\033[0;35m'
+RESET='\033[0m'
+BOLD='\033[1m'
+
+info()    { echo -e "${CYAN}[arch-update]${RESET} $*"; }
+success() { echo -e "${GREEN}[arch-update]${RESET} $*"; }
+warn()    { echo -e "${YELLOW}[arch-update]${RESET} $*"; }
+err()     { echo -e "${RED}[arch-update]${RESET} $*" >&2; }
+
+CHECK_ONLY=false
+INSTALL=false
+FORCE=false
+VERBOSE=false
+NOTIFY=false
+
+usage() {
+    cat <<'EOF'
+sigmaos-arch-update — Update notifier and management
+
+Usage: sigmaos-arch-update [options]
+
+Options:
+  -c, --check       Check for updates without installing
+  -i, --install     Install available updates
+  -f, --force       Force update even if not necessary
+  -v, --verbose     Verbose output
+  -n, --notify      Send desktop notification
+  -h, --help        Show this help
+
+Examples:
+  sigmaos-arch-update --check
+  sigmaos-arch-update --install
+  sigmaos-arch-update --check --notify
+  sigmaos-arch-update --install --verbose
+
+This tool checks for and installs system updates,
+similar to Arch's arch-update.
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -c|--check)
+            CHECK_ONLY=true
+            shift
+            ;;
+        -i|--install)
+            INSTALL=true
+            shift
+            ;;
+        -f|--force)
+            FORCE=true
+            shift
+            ;;
+        -v|--verbose)
+            VERBOSE=true
+            shift
+            ;;
+        -n|--notify)
+            NOTIFY=true
+            shift
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            err "Unknown option: $1"
+            usage
+            exit 2
+            ;;
+    esac
+done
+
+# Check if pacman is available
+if ! command -v pacman >/dev/null 2>&1; then
+    err "pacman not found"
+    exit 1
+fi
+
+# Send notification
+send_notification() {
+    local title="$1"
+    local message="$2"
+    local urgency="${3:-normal}"
+
+    if [[ "$NOTIFY" == true ]] && command -v notify-send >/dev/null 2>&1; then
+        notify-send -u "$urgency" -a "SigmaOS Update" "$title" "$message" 2>/dev/null || true
+    fi
+}
+
+# Check for updates
+check_updates() {
+    info "Checking for system updates..."
+
+    # Sync databases
+    if [[ "$VERBOSE" == true ]]; then
+        info "Syncing package databases..."
+    fi
+
+    sudo pacman -Sy --noconfirm >/dev/null 2>&1 || {
+        err "Failed to sync databases"
+        return 1
+    }
+
+    # Get list of updates
+    UPDATES=$(checkupdates 2>/dev/null || pacman -Qu 2>/dev/null || echo "")
+
+    if [[ -z "$UPDATES" ]]; then
+        success "System is up to date"
+        send_notification "System Update" "System is up to date" "low"
+        return 0
+    fi
+
+    local count=$(echo "$UPDATES" | wc -l)
+    warn "Found $count package(s) with updates"
+
+    if [[ "$VERBOSE" == true ]]; then
+        echo "$UPDATES" | head -20
+        if [[ $count -gt 20 ]]; then
+            echo "... and $((count - 20)) more"
+        fi
+    fi
+
+    echo "$UPDATES"
+    return 0
+}
+
+# Install updates
+install_updates() {
+    info "Installing system updates..."
+
+    # Check for updates first
+    local updates=$(check_updates)
+    if [[ -z "$updates" ]]; then
+        info "No updates to install"
+        return 0
+    fi
+
+    local count=$(echo "$updates" | wc -l)
+    warn "About to install $count package(s)"
+
+    if [[ "$FORCE" != true ]]; then
+        read -p "Continue? [y/N] " -n 1 -r
+        echo ""
+        if [[ ! $REPLY =~ ^[Yy]$ ]]; then
+            info "Update cancelled"
+            return 0
+        fi
+    fi
+
+    # Perform full system update
+    info "Running pacman -Syu..."
+    if sudo pacman -Syu --noconfirm; then
+        success "System update completed"
+        send_notification "System Update" "System update completed successfully" "normal"
+    else
+        err "System update failed"
+        send_notification "System Update" "System update failed" "critical"
+        return 1
+    fi
+}
+
+# Main logic
+if [[ "$CHECK_ONLY" == true ]]; then
+    check_updates
+elif [[ "$INSTALL" == true ]]; then
+    install_updates
+else
+    # Default: check and offer to install
+    updates=$(check_updates)
+    if [[ -n "$updates" ]]; then
+        echo ""
+        warn "Updates available. Run with --install to install them."
+    fi
+fi
