@@ -261,16 +261,21 @@ def m_cmd(c):
 def m_key(k): m_cmd('sendkey ' + k)
 def m_type(t):
     for ch in t: m_key(keyname(ch))
+def m_dump(tag):
+    m_cmd('screendump ' + sys.argv[6] + '-' + tag + '.ppm')
 
 time.sleep(55)
-for _ in range(3): m_key('k')
-time.sleep(0.5)
+m_dump('menu')
+# default selection is already the SigmaOS entry — extra 'k' presses could
+# wrap the selection onto a different entry, so go straight to the editor.
 m_key('e')
 time.sleep(4)
+m_dump('editor')
 m_key('end')
 m_type(' break console=ttyS0')
 time.sleep(0.3)
 m_key('ret')
+m_dump('booted')
 
 # --- serial: kernel+initramfs output now lands here; break shell is typable ---
 s = unix_conn(ser_path)
@@ -308,6 +313,7 @@ if s is not None:
     s.sendall(guest_cmd.encode() + b'\n')
     ser_expect(b'#', 30)
     ser_read_all(2)
+    m_dump('shell')
     if serlog: serlog.close()
 
 # allow marker write, then stop the VM
@@ -317,7 +323,7 @@ PYEOF
 
 run_phase() { # $1=name $2=iso $3=mode(enroll|boot) $4=budget
     qemu_boot "$1" "$2"
-    python3 "$WORK/drive.py" "$MON_SOCK" "$SER_SOCK" "$3" "$4" "$WORK/$1.serial.log" &
+    python3 "$WORK/drive.py" "$MON_SOCK" "$SER_SOCK" "$3" "$4" "$WORK/$1.serial.log" "$WORK/$1" &
     local drv=$!
     # wait for QEMU to exit (quit) or budget+margin
     local waited=0

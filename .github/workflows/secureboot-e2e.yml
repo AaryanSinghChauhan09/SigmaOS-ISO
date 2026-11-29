@@ -78,4 +78,5 @@ jobs:
           path: |
             out/sb-e2e/*.log
             out/sb-e2e/*.qemu.err
+            out/sb-e2e/*.ppm
           if-no-files-found: ignore
