@@ -1,53 +1,291 @@
 #!/usr/bin/env bash
-# SigmaOS aurutils - AUR utilities for package building
+# SPDX-License-Identifier: GPL-3.0-or-later
+# sigmaos-aurutils — SigmaOS AUR utilities for package building
+#
+# Inspired by Arch Linux aurutils for AUR package management.
+#
+# Usage: sigmaos-aurutils <command> [args]
+#
+# Commands:
+#   search <query>     Search AUR packages
+#   install <pkg>      Install AUR package
+#   update             Update all AUR packages
+#   clean              Clean AUR cache
+#   info <pkg>         Show package info
+#   deps <pkg>         Show package dependencies
+#
+# Exit statuses: 0 success, 1 failure, 2 usage error.
 set -euo pipefail
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+CYAN='\033[0;36m'
+RESET='\033[0m'
+
+info()    { echo -e "${CYAN}[aurutils]${RESET} $*"; }
+success() { echo -e "${GREEN}[aurutils]${RESET} $*"; }
+warn()    { echo -e "${YELLOW}[aurutils]${RESET} $*"; }
+err()     { echo -e "${RED}[aurutils]${RESET} $*" >&2; }
 
 AUR_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/sigmaos/aur"
 AUR_SRC="${XDG_CACHE_HOME:-$HOME/.cache}/sigmaos/aur-src"
+AUR_API="https://aur.archlinux.org/rpc/v5"
+AUR_GIT="https://aur.archlinux.org"
 
+usage() {
+    cat <<'EOF'
+sigmaos-aurutils — SigmaOS AUR utilities for package building
+
+Usage: sigmaos-aurutils <command> [args]
+
+Commands:
+  search <query>     Search AUR packages
+  install <pkg>      Install AUR package
+  update             Update all AUR packages
+  clean              Clean AUR cache
+  info <pkg>         Show package info
+  deps <pkg>         Show package dependencies
+  help               Show this help
+
+Examples:
+  sigmaos-aurutils search firefox
+  sigmaos-aurutils install visual-studio-code-bin
+  sigmaos-aurutils update
+  sigmaos-aurutils info google-chrome
+  sigmaos-aurutils deps google-chrome
+
+This tool provides AUR package management utilities,
+similar to Arch's aurutils.
+EOF
+}
+
+# Search AUR packages
 cmd_search() {
-    # Search AUR packages (like aurutils -Ss)
     local query="${1:-}"
     if [[ -z "$query" ]]; then
-        echo "Usage: sigmaos-aurutils search <query>"
+        err "Usage: sigmaos-aurutils search <query>"
         exit 1
     fi
-    echo "Searching AUR for: $query"
-    # Would integrate with AUR RPC API
-    echo "(AUR search would go here)"
+
+    info "Searching AUR for: $query"
+
+    # Use AUR RPC API
+    local response
+    response=$(curl -fsSL "${AUR_API}/search/${query}" 2>/dev/null) || {
+        err "Failed to connect to AUR API"
+        exit 1
+    }
+
+    # Parse JSON response (requires jq)
+    if command -v jq &>/dev/null; then
+        echo "$response" | jq -r '.results[] | "\(.Name) \(.Version) - \(.Description)"' 2>/dev/null || {
+            warn "No results found or parse error"
+        }
+    else
+        # Fallback: use python to parse JSON
+        echo "$response" | python3 -c "
+import sys, json
+data = json.load(sys.stdin)
+for r in data.get('results', []):
+    print(f\"{r['Name']} {r['Version']} - {r['Description']}\")
+" 2>/dev/null || warn "No results found"
+    fi
 }
 
-cmd_install() {
-    # Install AUR package (like aurutils -S)
+# Get package info
+cmd_info() {
     local pkg="${1:-}"
     if [[ -z "$pkg" ]]; then
-        echo "Usage: sigmaos-aurutils install <package>"
+        err "Usage: sigmaos-aurutils info <package>"
         exit 1
     fi
-    echo "Installing AUR package: $pkg"
+
+    info "Package info: $pkg"
+
+    local response
+    response=$(curl -fsSL "${AUR_API}/info/${pkg}" 2>/dev/null) || {
+        err "Failed to connect to AUR API"
+        exit 1
+    }
+
+    if command -v jq &>/dev/null; then
+        echo "$response" | jq -r '.results[0] | "Name: \(.Name)\nVersion: \(.Version)\nDescription: \(.Description)\nURL: \(.URL)\nMaintainer: \(.Maintainer)\nVotes: \(.NumVotes)\nPopularity: \(.Popularity)\nLast Modified: \(.LastModified)"' 2>/dev/null || {
+            warn "Package not found or parse error"
+        }
+    else
+        echo "$response" | python3 -c "
+import sys, json
+data = json.load(sys.stdin)
+if data.get('results'):
+    r = data['results'][0]
+    print(f\"Name: {r['Name']}\")
+    print(f\"Version: {r['Version']}\")
+    print(f\"Description: {r['Description']}\")
+    print(f\"URL: {r['URL']}\")
+    print(f\"Maintainer: {r['Maintainer']}\")
+    print(f\"Votes: {r['NumVotes']}\")
+    print(f\"Popularity: {r['Popularity']}\")
+else:
+    print('Package not found')
+" 2>/dev/null || warn "Package not found"
+    fi
+}
+
+# Get package dependencies
+cmd_deps() {
+    local pkg="${1:-}"
+    if [[ -z "$pkg" ]]; then
+        err "Usage: sigmaos-aurutils deps <package>"
+        exit 1
+    fi
+
+    info "Dependencies for: $pkg"
+
+    local response
+    response=$(curl -fsSL "${AUR_API}/info/${pkg}" 2>/dev/null) || {
+        err "Failed to connect to AUR API"
+        exit 1
+    }
+
+    if command -v jq &>/dev/null; then
+        echo "$response" | jq -r '.results[0] | "Depends: \(.Depends | join(", "))\nMakeDepends: \(.MakeDepends | join(", "))\nCheckDepends: \(.CheckDepends | join(", "))"' 2>/dev/null || {
+            warn "Package not found or parse error"
+        }
+    else
+        echo "$response" | python3 -c "
+import sys, json
+data = json.load(sys.stdin)
+if data.get('results'):
+    r = data['results'][0]
+    print('Depends:', ', '.join(r.get('Depends', [])))
+    print('MakeDepends:', ', '.join(r.get('MakeDepends', [])))
+    print('CheckDepends:', ', '.join(r.get('CheckDepends', [])))
+else:
+    print('Package not found')
+" 2>/dev/null || warn "Package not found"
+    fi
+}
+
+# Install AUR package
+cmd_install() {
+    local pkg="${1:-}"
+    if [[ -z "$pkg" ]]; then
+        err "Usage: sigmaos-aurutils install <package>"
+        exit 1
+    fi
+
+    info "Installing AUR package: $pkg"
+
+    # Check if package exists in AUR
+    local response
+    response=$(curl -fsSL "${AUR_API}/info/${pkg}" 2>/dev/null) || {
+        err "Failed to connect to AUR API"
+        exit 1
+    }
+
+    if ! echo "$response" | grep -q '"results":\[{' ; then
+        err "Package not found in AUR: $pkg"
+        exit 1
+    fi
+
+    # Create directories
     mkdir -p "$AUR_CACHE" "$AUR_SRC"
-    # Would clone PKGBUILD, build with makepkg, install with pacman
-    echo "(AUR install would go here)"
+
+    # Clone PKGBUILD
+    local pkg_src="$AUR_SRC/$pkg"
+    if [[ ! -d "$pkg_src" ]]; then
+        info "Cloning PKGBUILD..."
+        git clone "${AUR_GIT}/${pkg}.git" "$pkg_src" || {
+            err "Failed to clone repository"
+            exit 1
+        }
+    else
+        info "Updating existing clone..."
+        cd "$pkg_src" && git pull || warn "Failed to update, using existing"
+    fi
+
+    # Build package
+    cd "$pkg_src"
+    info "Building package..."
+
+    # Check for dependencies
+    local deps
+    deps=$(grep -E '^(depends|makedepends)=' PKGBUILD | sed 's/^[^=]*=//' | tr -d '()' | tr ',' '\n' | sed 's/^ *//;s/ *$//' | grep -v '^$' || true)
+
+    if [[ -n "$deps" ]]; then
+        info "Installing build dependencies..."
+        for dep in $deps; do
+            # Check if already installed
+            if ! pacman -Q "$dep" &>/dev/null; then
+                info "Installing dependency: $dep"
+                pacman -S --noconfirm "$dep" || warn "Failed to install $dep"
+            fi
+        done
+    fi
+
+    # Build package
+    if makepkg -si --noconfirm; then
+        success "Package installed: $pkg"
+        # Clean up source
+        rm -rf "$pkg_src"
+    else
+        err "Failed to build package: $pkg"
+        exit 1
+    fi
 }
 
+# Update all AUR packages
 cmd_update() {
-    # Update all AUR packages (like aurutils -Su)
-    echo "Updating AUR packages..."
-    # Would check for updates and rebuild
-    echo "(AUR update would go here)"
+    info "Updating AUR packages..."
+
+    if [[ ! -d "$AUR_SRC" ]] || [[ -z "$(ls -A "$AUR_SRC" 2>/dev/null)" ]]; then
+        warn "No AUR packages found to update"
+        exit 0
+    fi
+
+    local updated=0
+    local failed=0
+
+    for pkg_dir in "$AUR_SRC"/*/; do
+        local pkg=$(basename "$pkg_dir")
+        info "Updating: $pkg"
+
+        cd "$pkg_dir" || continue
+        git pull || { warn "Failed to pull $pkg"; ((failed++)); continue; }
+
+        # Check if package needs rebuild
+        if makepkg -si --noconfirm; then
+            success "Updated: $pkg"
+            ((updated++))
+        else
+            warn "Failed to update: $pkg"
+            ((failed++))
+        fi
+    done
+
+    info "Update complete: $updated updated, $failed failed"
 }
 
+# Clean AUR cache
 cmd_clean() {
-    # Clean AUR cache (like aurutils -c)
-    echo "Cleaning AUR cache..."
+    info "Cleaning AUR cache..."
     rm -rf "$AUR_CACHE"/* "$AUR_SRC"/* 2>/dev/null || true
-    echo "AUR cache cleaned"
+    success "AUR cache cleaned"
 }
 
-case "${1:-}" in
-    search) shift; cmd_search "$@" ;;
+# Main command handler
+case "${1:-help}" in
+    search)    shift; cmd_search "$@" ;;
     install|i) shift; cmd_install "$@" ;;
-    update|u) cmd_update ;;
-    clean|c) cmd_clean ;;
-    *) echo "Usage: sigmaos-aurutils {search|install|update|clean}"; exit 1 ;;
+    update|u)  cmd_update ;;
+    clean|c)   cmd_clean ;;
+    info)      shift; cmd_info "$@" ;;
+    deps)      shift; cmd_deps "$@" ;;
+    help|--help|-h) usage ;;
+    *)
+        err "Unknown command: $1"
+        usage
+        exit 2
+        ;;
 esac
