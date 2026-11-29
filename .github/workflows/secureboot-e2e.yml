@@ -5,12 +5,19 @@ name: Secure Boot E2E (QEMU/OVMF)
 #   2. boot the signed ISO — must reach kernel/userspace serial markers,
 #   3. boot the unsigned ISO — must be rejected by firmware.
 #
-# Manual dispatch / weekly — each phase is a full QEMU boot.
+# STATUS: blocked on firmware access. The distro-shipped OVMF
+# *.secboot.fd builds enforce Secure Boot with no reachable setup mode:
+# unsigned CD/ESP media is rejected to a static, input-ignoring no-boot
+# screen; there is no serial console, no debugcon output, and POST-time
+# setup keys do not respond. Enrollment therefore needs a pre-enrolled
+# OVMF_VARS.fd fixture (built offline with the auth-var blobs this script
+# already generates) or a shim-based boot chain. Kept as manual dispatch
+# so it can be exercised once such a fixture exists.
+#
+# Manual dispatch only.
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '0 7 * * 1'   # Mondays 07:00 UTC
 
 jobs:
   secureboot-e2e:
