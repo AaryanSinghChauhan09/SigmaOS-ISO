@@ -24,6 +24,7 @@ while [[ $# -gt 0 ]]; do
             echo "Component selection (single-select on a real VT; env overrides for automation):"
             echo "  SIGMAOS_SESSION    hyprland | sway | i3 | plasma   (default hyprland)"
             echo "  SIGMAOS_BOOTLOADER grub | systemd-boot            (default grub)"
+            echo "  SIGMAOS_KERNEL     linux | linux-lts | linux-zen | linux-hardened (default linux)"
             echo "  SIGMAOS_SHELL      bash | zsh | fish               (default bash)"
             echo "  SIGMAOS_THEME      tokyo-night | catppuccin | gruvbox (waybar sessions)"
             echo "  SIGMAOS_NONINTERACTIVE=1   skip all menus (use env/defaults)"
@@ -76,6 +77,7 @@ choose() { # $1=prompt, $2..=options -> sets SELECT_IDX/SELECT_TXT
 # Non-interactive defaults (env-overridable for automation/e2e).
 SESSION_CHOICE="${SIGMAOS_SESSION:-hyprland}"
 BOOTLOADER_CHOICE="${SIGMAOS_BOOTLOADER:-grub}"
+KERNEL_CHOICE="${SIGMAOS_KERNEL:-linux}"
 SHELL_CHOICE="${SIGMAOS_SHELL:-bash}"
 THEME_CHOICE="${SIGMAOS_THEME:-tokyo-night}"
 # Only prompt on a real VT — serial consoles (ttyS*) are automation/e2e
@@ -94,6 +96,12 @@ if [[ $DRY_RUN -eq 0 && -n "$TTY_DEV" && "$TTY_DEV" != /dev/ttyS* \
         "grub        — GRUB (default)" \
         "systemd-boot — systemd-boot (matches live ISO)"
     BOOTLOADER_CHOICE="$(echo "$SELECT_TXT" | awk '{print $1}')"
+    choose "Kernel:" \
+        "linux         — linux (Arch default, mainline)" \
+        "linux-lts     — linux-lts (long-term support)" \
+        "linux-zen     — linux-zen (performance-oriented)" \
+        "linux-hardened — linux-hardened (hardened usercopy)"
+    KERNEL_CHOICE="$(echo "$SELECT_TXT" | awk '{print $1}')"
     choose "Login shell / dotfile set:" \
         "bash — bash + starship (default)" \
         "zsh  — zsh + starship" \
@@ -111,8 +119,19 @@ if [[ $DRY_RUN -eq 0 && -n "$TTY_DEV" && "$TTY_DEV" != /dev/ttyS* \
     esac
 fi
 
+# Kernel → package + boot-artifact names. Each Arch kernel package ships its
+# own /boot/vmlinuz-<flavor>, initramfs-<flavor>.img and mkinitcpio preset;
+# these names must match what pacstrap + mkinitcpio -P produce.
+case "$KERNEL_CHOICE" in
+    linux)          K_PKG="linux";           K_HEADERS="linux-headers";           K_VMLINUZ="vmlinuz-linux";          K_INITRD="initramfs-linux.img";          K_PRESET="linux" ;;
+    linux-lts)      K_PKG="linux-lts";       K_HEADERS="linux-lts-headers";       K_VMLINUZ="vmlinuz-linux-lts";      K_INITRD="initramfs-linux-lts.img";      K_PRESET="linux-lts" ;;
+    linux-zen)      K_PKG="linux-zen";       K_HEADERS="linux-zen-headers";       K_VMLINUZ="vmlinuz-linux-zen";      K_INITRD="initramfs-linux-zen.img";      K_PRESET="linux-zen" ;;
+    linux-hardened) K_PKG="linux-hardened";  K_HEADERS="linux-hardened-headers";  K_VMLINUZ="vmlinuz-linux-hardened"; K_INITRD="initramfs-linux-hardened.img"; K_PRESET="linux-hardened" ;;
+    *) echo "Error: unknown kernel '$KERNEL_CHOICE'" >&2; exit 1 ;;
+esac
+
 # Base set: always installed regardless of session/bootloader/shell.
-BASE_PKGS="base base-devel linux linux-firmware linux-headers intel-ucode amd-ucode \
+BASE_PKGS="base base-devel $K_PKG linux-firmware $K_HEADERS intel-ucode amd-ucode \
 systemd systemd-sysvcompat sudo btrfs-progs e2fsprogs dosfstools xfsprogs ntfs-3g \
 exfatprogs parted smartmontools efibootmgr grub os-prober gptfdisk \
 pacman-contrib arch-install-scripts sbctl \
@@ -184,7 +203,7 @@ case "$THEME_CHOICE" in
 esac
 PKGS="$BASE_PKGS $SESSION_PKGS"
 
-echo "[select] session=$SESSION_NAME ds=$DS_NAME bootloader=$BOOTLOADER shell=$SHELL_NAME theme=$THEME_CHOICE"
+echo "[select] session=$SESSION_NAME ds=$DS_NAME bootloader=$BOOTLOADER kernel=$KERNEL_CHOICE shell=$SHELL_NAME theme=$THEME_CHOICE"
 
 if [[ $DRY_RUN -eq 1 ]]; then
     cat <<EOF
@@ -194,6 +213,7 @@ if [[ $DRY_RUN -eq 1 ]]; then
 [PLAN]   p2: rest   Btrfs   -> /       subvols: @ @home @snapshots @var_log @var_tmp
 [PLAN] FS:          btrfs compress=zstd:3,noatime (+ SSD optimizations if detected)
 [PLAN] Bootloader:  $BOOTLOADER
+[PLAN] Kernel:      $KERNEL_CHOICE
 [PLAN] Session:     $SESSION_NAME (display server: $DS_NAME)
 [PLAN] Shell:       $SHELL_NAME
 [PLAN] Theme:       $THEME_CHOICE
@@ -364,12 +384,15 @@ done
 [[ -f /etc/sudoers.d/wheel ]] && cp -a /etc/sudoers.d/wheel "$MNT/etc/sudoers.d/"
 
 echo "[7/9] Configuring bootloader ($BOOTLOADER) + initramfs..."
+# Kernel artifact names are consumed inside the single-quoted arch-chroot
+# shells below; export so the inner bash inherits them.
+export K_VMLINUZ K_INITRD K_PRESET
 if [[ "$BOOTLOADER_CHOICE" == "systemd-boot" ]]; then
     arch-chroot "$MNT" bash -c '
         set -e
-        [[ -e /boot/vmlinuz-linux ]] || cp /usr/lib/modules/*/vmlinuz /boot/vmlinuz-linux
+        [[ -e "/boot/$K_VMLINUZ" ]] || cp /usr/lib/modules/*/vmlinuz "/boot/$K_VMLINUZ"
         if ! compgen -G "/etc/mkinitcpio.d/*.preset" >/dev/null; then
-            printf "PRESETS=(\"default\" \"fallback\")\n" > /etc/mkinitcpio.d/linux.preset
+            printf "PRESETS=(\"default\" \"fallback\")\n" > "/etc/mkinitcpio.d/$K_PRESET.preset"
         fi
         mkinitcpio -P
         # systemd-boot on the ESP: fallback loader + loader.conf + entry.
@@ -380,11 +403,10 @@ if [[ "$BOOTLOADER_CHOICE" == "systemd-boot" ]]; then
 timeout 3
 editor no
 LDR
-        KVER="$(ls /usr/lib/modules | head -1)"
         cat > /boot/loader/entries/sigmaos.conf <<ENT
         title   SigmaOS
-        linux   /vmlinuz-linux
-        initrd  /initramfs-linux.img
+        linux   /$K_VMLINUZ
+        initrd  /$K_INITRD
         options root=LABEL=SIGMAOS_ROOT rootflags=subvol=@ rw quiet splash
 ENT
         bootctl install 2>/dev/null || true
@@ -394,14 +416,14 @@ else
 arch-chroot "$MNT" bash -c '
     set -e
     # Ensure the kernel + initramfs exist, then build all presets.
-    [[ -e /boot/vmlinuz-linux ]] || cp /usr/lib/modules/*/vmlinuz /boot/vmlinuz-linux
+    [[ -e "/boot/$K_VMLINUZ" ]] || cp /usr/lib/modules/*/vmlinuz "/boot/$K_VMLINUZ"
     # Newer kernel packaging has shipped without /etc/mkinitcpio.d/*.preset;
     # mkinitcpio -P then aborts with "No presets found". Emit a preset
     # ourselves when none exists — /etc/mkinitcpio.conf still supplies HOOKS.
     if ! compgen -G "/etc/mkinitcpio.d/*.preset" >/dev/null; then
-        echo "[7/9] no mkinitcpio presets found — writing linux.preset"
+        echo "[7/9] no mkinitcpio presets found — writing $K_PRESET.preset"
         ls -la /etc/mkinitcpio.d/ || true
-        printf "PRESETS=(\"default\" \"fallback\")\n" > /etc/mkinitcpio.d/linux.preset
+        printf "PRESETS=(\"default\" \"fallback\")\n" > "/etc/mkinitcpio.d/$K_PRESET.preset"
     fi
     mkinitcpio -P
     # Install GRUB for UEFI into the ESP mounted at /boot. Some VMs and
