@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# sigmaos-install: SigmaOS installer — Btrfs + GRUB + Hyprland.
+# sigmaos-install: SigmaOS installer — Btrfs + selectable session/bootloader/shell/theme.
 # DEFENSIVE SAFETY: defaults to DRY_RUN. A real install requires BOTH
 # --destructive AND --confirm-disk <DEV>, run as root.
 set -euo pipefail
@@ -20,13 +20,21 @@ while [[ $# -gt 0 ]]; do
             echo "  -d, --dry-run          Simulate only (DEFAULT — writes nothing)"
             echo "  --destructive          Allow destructive partitioning"
             echo "  --confirm-disk DEV     Must equal the target disk to proceed"
+            echo ""
+            echo "Component selection (single-select on a real VT; env overrides for automation):"
+            echo "  SIGMAOS_SESSION    hyprland | sway | i3 | plasma   (default hyprland)"
+            echo "  SIGMAOS_BOOTLOADER grub | systemd-boot            (default grub)"
+            echo "  SIGMAOS_SHELL      bash | zsh | fish               (default bash)"
+            echo "  SIGMAOS_THEME      tokyo-night | catppuccin | gruvbox (waybar sessions)"
+            echo "  SIGMAOS_NONINTERACTIVE=1   skip all menus (use env/defaults)"
+            echo "  Init=systemd and package manager=pacman are fixed."
             exit 0 ;;
         *) [[ -z "$TARGET_DEV" ]] && TARGET_DEV="$1"; shift ;;
     esac
 done
 
 echo "=========================================================="
-echo "  SigmaOS Installer — Btrfs + GRUB + Hyprland"
+echo "  SigmaOS Installer — Btrfs + selectable desktop stack"
 echo "=========================================================="
 
 if [[ -z "$TARGET_DEV" ]]; then
