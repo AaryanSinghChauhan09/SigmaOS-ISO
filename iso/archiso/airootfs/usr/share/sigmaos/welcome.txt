@@ -95,6 +95,10 @@ Useful Commands
   sigmaos-pkgfile         File-to-package lookup
   sigmaos-downgrade       Package downgrade tool
   sigmaos-omarchy-menu    Application launcher menu
+  sigmaos-pacman-contrib  pacman-contrib utilities
+  sigmaos-aurutils        AUR helper utilities
+  sigmaos-namcap          Package checker
+  sigmaos-expac           Package query tool
   aa-status               Check AppArmor status
   sudo sigmaos-install    Install SigmaOS to disk
   reflector --save /etc/pacman.d/mirrorlist  Update mirrors
