@@ -102,6 +102,23 @@ update_theme() {
     return 0
   fi
   if command -v wallust >/dev/null 2>&1; then
+    # Detect session: Hyprland (Wayland), Sway (Wayland), i3 (X11), Plasma (Wayland)
+    local session=""
+    if pgrep -x hyprland >/dev/null 2>&1; then
+      session="hyprland"
+    elif pgrep -x sway >/dev/null 2>&1; then
+      session="sway"
+    elif pgrep -x i3 >/dev/null 2>&1; then
+      session="i3"
+    elif pgrep -x plasmashell >/dev/null 2>&1; then
+      session="plasma"
+    fi
+    # Theme re-application only applies to Wayland sessions (Hyprland/Sway) where
+    # wallust works. i3 (X11) and Plasma have their own theming mechanisms.
+    if [[ "$session" != "hyprland" && "$session" != "sway" ]]; then
+      warn "Session is $session; wallust theme only applies to Hyprland/Sway (skipping)"
+      return 0
+    fi
     # Re-derive the palette from the current wallpaper and re-render the
     # Hyprland/Waybar templates. The systemd timer runs as root, so theme
     # the first real user's config rather than /root's.
@@ -121,7 +138,7 @@ update_theme() {
       else
         wallust run "$wp" || ok=0
       fi
-      [ "$ok" = "1" ] && success "Theme re-applied from $wp" || warn "wallust run failed"
+      [ "$ok" = "1" ] && success "Theme re-applied from $wp ($session)" || warn "wallust run failed"
     else
       warn "wallpaper not found at $wp; skipping theme step"
     fi

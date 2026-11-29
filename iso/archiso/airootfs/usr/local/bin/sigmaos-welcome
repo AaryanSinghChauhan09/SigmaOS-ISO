@@ -20,6 +20,17 @@ if command -v notify-send >/dev/null 2>&1; then
         "Welcome! Press SUPER+D and type 'welcome' or run: sigmaos-welcome --force" 2>/dev/null || true
 fi
 
-if [ -n "${WAYLAND_DISPLAY:-}" ] && command -v foot >/dev/null 2>&1; then
-    foot --title "SigmaOS Welcome" bash -c 'cat /usr/share/sigmaos/welcome.txt; echo; read -p "Press Enter to close..."' >/dev/null 2>&1 &
+# Use the first available terminal (foot, alacritty, konsole)
+term_cmd=""
+if command -v foot >/dev/null 2>&1; then
+    term_cmd="foot"
+elif command -v alacritty >/dev/null 2>&1; then
+    term_cmd="alacritty"
+elif command -v konsole >/dev/null 2>&1; then
+    term_cmd="konsole"
+fi
+if [ -n "$term_cmd" ]; then
+    mkdir -p "$(dirname "$MARKER")"
+    touch "$MARKER"
+    $term_cmd --title "SigmaOS Welcome" bash -c 'cat /usr/share/sigmaos/welcome.txt; echo; read -p "Press Enter to close..."' >/dev/null 2>&1 &
 fi
