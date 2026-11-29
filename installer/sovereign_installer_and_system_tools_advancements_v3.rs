@@ -1147,12 +1147,10 @@ mod tests {
         assert_eq!(ansible.execute_async_parallel_playbook().unwrap(), 3);
 
         let mut puppet = PuppetRalCatalogCompilerEngineV3::new();
-        assert!(
-            puppet
-                .hiera_lookup("system::ntp_servers")
-                .unwrap()
-                .contains("0.pool.ntp.org")
-        );
+        assert!(puppet
+            .hiera_lookup("system::ntp_servers")
+            .unwrap()
+            .contains("0.pool.ntp.org"));
         assert_eq!(puppet.sort_dag_and_enforce_catalog().unwrap(), 3);
 
         let mut chef = ChefRecipeConvergenceEngineV3::new();
