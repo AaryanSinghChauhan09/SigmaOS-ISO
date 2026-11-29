@@ -87,7 +87,31 @@ list_cached_versions() {
     fi
 }
 
+# Arch Linux Archive directory for a package name.
+# Names >= 4 chars use the first letter; shorter names use 1/2/3 dirs.
+arch_archive_url() {
+    local pkg="$1"
+    local len=${#pkg}
+    if (( len >= 4 )); then
+        echo "https://archive.archlinux.org/packages/${pkg:0:1}/$pkg/"
+    elif (( len == 3 )); then
+        echo "https://archive.archlinux.org/packages/3/$pkg/"
+    elif (( len == 2 )); then
+        echo "https://archive.archlinux.org/packages/2/$pkg/"
+    else
+        echo "https://archive.archlinux.org/packages/1/$pkg/"
+    fi
+}
+
+# Find a cached .pkg.tar.* file matching name-version(-release)-arch.
+find_cached_pkgfile() {
+    local pkg="$1" version="$2" arch="$3"
+    find "$PKG_CACHE" -maxdepth 1 -type f \
+        -name "${pkg}-${version}-*${arch}.pkg.tar.*" 2>/dev/null | sort -V | head -1
+}
+
 # Download specific version
+# $cache_only is read from the caller's scope (bash dynamic scoping).
 download_version() {
     local pkg="$1"
     local version="$2"
@@ -95,10 +119,50 @@ download_version() {
 
     # Try different package managers
     if command -v pacman &>/dev/null; then
-        # Arch: try to find in archive
-        local url="https://archive.archlinux.org/packages/"
-        # This is simplified - real implementation would parse package databases
-        log_warn "Arch archive lookup not implemented, trying cache..."
+        # 1. Local package cache
+        local cached
+        cached=$(find_cached_pkgfile "$pkg" "$version" "$arch")
+        if [[ -n "$cached" && -f "$cached" ]]; then
+            log_info "Installing $pkg-$version from package cache: $(basename "$cached")"
+            sudo pacman -U --noconfirm "$cached"
+            return 0
+        fi
+
+        if [[ "${cache_only:-false}" == true ]]; then
+            log_error "$pkg-$version not found in cache (cache-only mode)"
+            return 1
+        fi
+
+        # 2. Arch Linux Archive
+        local base listing file="" tmpdir
+        base="$(arch_archive_url "$pkg")"
+        log_info "Querying Arch Linux Archive for $pkg-$version..."
+        if ! listing=$(curl -fsSL --max-time 30 "$base" 2>/dev/null); then
+            log_error "Failed to reach Arch Linux Archive: $base"
+            return 1
+        fi
+        while IFS= read -r f; do
+            if [[ "$f" == "${pkg}-${version}-"*"${arch}.pkg.tar."* ]]; then
+                file="$f"
+                break
+            fi
+        done < <(printf '%s' "$listing" | grep -oE 'href="[^"]+\.pkg\.tar\.[a-z0-9]+"' | sed 's/href="//;s/"$//')
+
+        if [[ -z "$file" ]]; then
+            log_error "Version $version for $pkg ($arch) not found in archive"
+            return 1
+        fi
+
+        tmpdir=$(mktemp -d)
+        log_info "Downloading $file"
+        if ! curl -fsSL --max-time 300 -o "$tmpdir/$file" "$base$file"; then
+            rm -rf "$tmpdir"
+            log_error "Download failed: $base$file"
+            return 1
+        fi
+        sudo pacman -U --noconfirm "$tmpdir/$file"
+        rm -rf "$tmpdir"
+        return 0
     elif command -v apt-get &>/dev/null; then
         # Debian: use apt-get install pkg=version
         log_info "Installing $pkg=$version via apt..."
@@ -137,11 +201,16 @@ restore_from_snapshot() {
         log_info "Restoring $pkg from snapshot $snapshot"
         # Extract and reinstall
         local tmpdir=$(mktemp -d)
-        tar -xzf "$pkg_backup" -C "$tmpdir"
-        # Reinstall based on package format
-        if [[ -f "$tmpdir/PKGINFO" ]]; then
-            # pacman package
-            sudo pacman -U "$tmpdir"/*.pkg.tar.* 2>/dev/null || true
+        tar -xf "$pkg_backup" -C "$tmpdir"
+        # The backup tar should contain a pacman package archive
+        local pkgfile
+        pkgfile=$(find "$tmpdir" -type f -name '*.pkg.tar.*' | head -1)
+        if [[ -n "$pkgfile" ]]; then
+            sudo pacman -U --noconfirm "$pkgfile"
+        else
+            log_error "No .pkg.tar.* archive found in snapshot backup"
+            rm -rf "$tmpdir"
+            return 1
         fi
         rm -rf "$tmpdir"
     else
