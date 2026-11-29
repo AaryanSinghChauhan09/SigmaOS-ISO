@@ -76,6 +76,9 @@ Shortcuts (Hyprland)
   SUPER + C             AUR utilities
   SUPER + R             Package namcap
   SUPER + T             Package expac
+  SUPER + A             Add to local repository
+  SUPER + S             Remove from local repository
+  SUPER + L             Package key management
 
 Useful Commands
 ================================================================================
@@ -99,6 +102,9 @@ Useful Commands
   sigmaos-aurutils        AUR helper utilities
   sigmaos-namcap          Package checker
   sigmaos-expac           Package query tool
+  sigmaos-repo-add        Add to local repository
+  sigmaos-repo-remove     Remove from local repository
+  sigmaos-pacman-key      Package key management
   aa-status               Check AppArmor status
   sudo sigmaos-install    Install SigmaOS to disk
   reflector --save /etc/pacman.d/mirrorlist  Update mirrors

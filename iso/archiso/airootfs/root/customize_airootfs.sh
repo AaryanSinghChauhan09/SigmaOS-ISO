@@ -61,6 +61,8 @@ chmod 0755 /usr/local/bin/sigmaos-* /usr/local/bin/sigma-aur \
           /usr/local/bin/sigmaos-downgrade /usr/local/bin/sigmaos-omarchy-menu \
           /usr/local/bin/sigmaos-pacman-contrib /usr/local/bin/sigmaos-aurutils \
           /usr/local/bin/sigmaos-namcap /usr/local/bin/sigmaos-expac \
+          /usr/local/bin/sigmaos-repo-add /usr/local/bin/sigmaos-repo-remove \
+          /usr/local/bin/sigmaos-pacman-key \
           /etc/skel/.config/hypr/autostart.sh 2>/dev/null || true
 
 # Live session user: the shipped /etc/passwd defines liveuser, but nothing
