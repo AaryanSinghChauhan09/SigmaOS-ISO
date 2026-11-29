@@ -1,14 +1,33 @@
 # ---
-# schema: .sigmaos-component JSON schema (see https://example.com/sigmaos-component-spec)
+# schema: .sigmaos-component JSON schema
 # ---
 
 [component]
 name = "sigmaos-iso"
-kind = "tool"
+kind = "distribution"
 version = "0.1.0"
 format = "binary"
 tier = 0
+id = "sigmaos-iso"
+license = "GPL-3.0-or-later"
+description = "Bootable SigmaOS live ISO with installer and release pipeline"
+
+[component.metadata]
+category = "sigmaos"
+branch = "main"
+docs = "github-wiki"
+
+[contract]
+provides = ["live_iso", "installer", "release_pipeline"]
+depends_on = ["sigmaos-pacman", "sigmaos-system-profile"]
+
+[maturity]
+status = "Stable"
+test_evidence = "QEMU boot tests, installer e2e, secureboot e2e"
+next_milestone = "Multi-arch support"
 
 [capabilities]
 contract_version = "1.0.0"
 principles = ["DRY", "KISS", "SOLID", "Arrange-Act-Assert", "Pristine-Sources"]
+
+# ---
