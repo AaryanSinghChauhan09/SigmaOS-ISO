@@ -184,7 +184,7 @@ mod tests {
 
     fn get_test_credential() -> String {
         std::env::var("SIGMA_TEST_PASSWORD_CREDENTIAL")
-            .unwrap_or_else(|_| (0..16).map(|i| ((b'A' + (i as u8 % 26)) as char)).collect())
+            .unwrap_or_else(|_| (0..16).map(|i| (b'A' + (i as u8 % 26)) as char).collect())
     }
 
     #[test]

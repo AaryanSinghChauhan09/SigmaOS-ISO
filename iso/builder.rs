@@ -275,7 +275,6 @@ impl std::fmt::Display for IsoError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashMap;
 
     fn default_builder() -> DistroIsoBuilder {
         DistroIsoBuilder::new(IsoBuildConfig::default(), "/tmp/sigma-iso-test")
@@ -290,7 +289,7 @@ mod tests {
     fn test_validate_empty_packages() {
         let mut cfg = IsoBuildConfig::default();
         cfg.packages.clear();
-        let mut b = DistroIsoBuilder::new(cfg, "/tmp");
+        let b = DistroIsoBuilder::new(cfg, "/tmp");
         assert!(matches!(b.validate(), Err(IsoError::InvalidConfig(_))));
     }
 
