@@ -1,0 +1,364 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# sigmaos-yay — SigmaOS enhanced AUR helper
+#
+# Inspired by yay/paru for Arch Linux, provides comprehensive AUR package management.
+#
+# Usage:
+#   sigmaos-yay -Ss <query>     Search AUR
+#   sigmaos-yay -Si <pkg>       Show package info
+#   sigmaos-yay -S <pkg>        Install package
+#   sigmaos-yay -Syu            Update system and AUR
+#   sigmaos-yay -Sua            Update AUR packages only
+#   sigmaos-yay -R <pkg>        Remove package
+#   sigmaos-yay -Qtd            Remove unneeded dependencies
+#
+# Exit statuses: 0 success, 1 failure, 2 usage error.
+set -euo pipefail
+
+RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'
+BOLD='\033[1m'; RESET='\033[0m'
+info()    { echo -e "${CYAN}[yay]${RESET} $*"; }
+success() { echo -e "${GREEN}[yay]${RESET} $*"; }
+warn()    { echo -e "${YELLOW}[yay]${RESET} $*"; }
+err()     { echo -e "${RED}[yay]${RESET} $*" >&2; }
+
+AUR_API="https://aur.archlinux.org/rpc/v5"
+AUR_GIT="https://aur.archlinux.org"
+WORK_DIR="${TMPDIR:-/tmp}/sigmaos-yay.$$"
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/sigmaos"
+CONFIG_FILE="$CONFIG_DIR/yay.conf"
+
+# Default configuration
+OPERATION=""
+SEARCH_QUERY=""
+PACKAGE=""
+SORT_BY="votes"
+FILTER=""
+VERBOSE=0
+NOCONFIRM=0
+NEEDED=0
+DEVEL=0
+CLEANDEPS=0
+
+cleanup() {
+    [[ -d "$WORK_DIR" ]] && rm -rf "$WORK_DIR"
+}
+trap cleanup EXIT
+
+usage() {
+    cat <<'EOF'
+sigmaos-yay — SigmaOS AUR helper
+
+Usage: sigmaos-yay [options] <command> [args...]
+
+Options:
+  -S, --sync              Install packages
+  -R, --remove            Remove packages
+  -Ss                     Search AUR
+  -Si                     Show package info
+  -Syu                    Update system and AUR
+  -Sua                    Update AUR packages only
+  -Qtd                    Remove unneeded dependencies
+  --sort <field>          Sort search results (votes, popularity, modified)
+  --needed                Only install if not already installed
+  --noconfirm             Skip confirmation prompts
+  --devel                 Include devel packages in updates
+  --clean-deps            Remove unneeded dependencies after install
+  -v, --verbose           Verbose output
+  -h, --help              Show this help
+
+Examples:
+  sigmaos-yay -Ss firefox
+  sigmaos-yay -Si visual-studio-code-bin
+  sigmaos-yay -S google-chrome
+  sigmaos-yay -Syu
+  sigmaos-yay -Sua --devel
+  sigmaos-yay -R visual-studio-code-bin
+  sigmaos-yay -Qtd
+EOF
+    exit "${1:-2}"
+}
+
+load_config() {
+    [[ -f "$CONFIG_FILE" ]] || return 0
+    # Simple config parsing
+    while IFS='=' read -r key value; do
+        [[ "$key" =~ ^[[:space:]]*# ]] && continue
+        case "$key" in
+            sort) SORT_BY="$value" ;;
+            verbose) VERBOSE="$value" ;;
+            noconfirm) NOCONFIRM="$value" ;;
+        esac
+    done < "$CONFIG_FILE"
+}
+
+check_deps() {
+    local missing=()
+    for cmd in curl jq git makepkg pacman; do
+        command -v "$cmd" &>/dev/null || missing+=("$cmd")
+    done
+    if [[ ${#missing[@]} -gt 0 ]]; then
+        err "Missing required tools: ${missing[*]}"
+        err "Install with: sudo pacman -S ${missing[*]}"
+        exit 1
+    fi
+}
+
+# Search AUR packages
+cmd_search() {
+    local query="${1:?search requires a query}"
+    info "Searching AUR for: $query"
+
+    local results
+    results=$(curl -sf "$AUR_API/search/$query" | jq -r --arg sort "$SORT_BY" '
+        .results | sort_by(.[$sort] // 0) | reverse | .[] |
+        "\(.Name)\t\(.Version)\t[+\(.NumVotes)]\t\(.Popularity)\t\(.Description)"
+    ')
+
+    if [[ -z "$results" ]]; then
+        warn "No packages found matching '$query'"
+        return 0
+    fi
+
+    printf "%-40s %-20s %-12s %-10s %s\n" "NAME" "VERSION" "VOTES" "POPULARITY" "DESCRIPTION"
+    printf "%.0s-" {1..120}; echo
+    echo "$results" | while IFS=$'\t' read -r name ver votes pop desc; do
+        printf "%-40s %-20s %-12s %-10s %s\n" "$name" "$ver" "$votes" "$pop" "${desc:0:50}"
+    done
+}
+
+# Show package info
+cmd_info() {
+    local pkg="${1:?info requires a package name}"
+    info "Fetching info for: $pkg"
+
+    local data
+    data=$(curl -sf "$AUR_API/info/$pkg")
+
+    if ! echo "$data" | jq -e '.results[0]' &>/dev/null; then
+        err "Package '$pkg' not found in AUR"
+        exit 1
+    fi
+
+    echo "$data" | jq -r '.results[0] | "
+\033[1mName:\033[0m            \(.Name)
+\033[1mVersion:\033[0m         \(.Version)
+\033[1mDescription:\033[0m      \(.Description)
+\033[1mURL:\033[0m             \(.URL)
+\033[1mVotes:\033[0m           \(.NumVotes)
+\033[1mPopularity:\033[0m      \(.Popularity)
+\033[1mOut-of-date:\033[0m     \(.OutOfDate | if . == 0 then "No" else (. | tonumber | strftime("%Y-%m-%d")) end)
+\033[1mMaintainer:\033[0m      \(.Maintainer)
+\033[1mLast Modified:\033[0m   \(.LastModified | tonumber | strftime("%Y-%m-%d %H:%M:%S"))
+\033[1mLicense:\033[0m         \(.License | join(", "))
+\033[1mDepends:\033[0m         \(.Depends | join(", "))
+\033[1mMake Deps:\033[0m       \(.MakeDepends | join(", "))
+\033[1mCheck Deps:\033[0m      \(.CheckDepends | join(", "))
+\033[1mConflicts:\033[0m       \(.Conflicts | join(", "))
+\033[1mProvides:\033[0m        \(.Provides | join(", "))
+\033[1mReplaces:\033[0m        \(.Replaces | join(", "))
+\033[1mGroups:\033[0m          \(.Groups | join(", "))
+"'
+}
+
+# Install package from AUR
+cmd_install() {
+    local pkg="${1:?install requires a package name}"
+
+    # Check if already installed
+    if [[ "$NEEDED" -eq 1 ]] && pacman -Qi "$pkg" &>/dev/null; then
+        info "$pkg is already installed"
+        return 0
+    fi
+
+    mkdir -p "$WORK_DIR"
+    cd "$WORK_DIR"
+
+    info "Cloning AUR repository for: $pkg"
+    if ! git clone --depth 1 "$AUR_GIT/$pkg.git" "$WORK_DIR/$pkg" 2>/dev/null; then
+        err "Failed to clone $pkg from AUR"
+        err "Package may not exist or repository is unavailable"
+        exit 1
+    fi
+
+    cd "$WORK_DIR/$pkg"
+
+    # Check if PKGBUILD exists
+    if [[ ! -f PKGBUILD ]]; then
+        err "PKGBUILD not found in $pkg"
+        exit 1
+    fi
+
+    # Build package
+    info "Building and installing: $pkg"
+    if ! makepkg -si --noconfirm; then
+        err "Failed to build/install $pkg"
+        err "Check the output above for details"
+        exit 1
+    fi
+
+    success "Installed $pkg successfully"
+
+    # Track in SigmaOS solver DB if available
+    if command -v sigmaos-pkg-solver &>/dev/null; then
+        echo "{\"name\":\"$pkg\",\"version\":\"aur\",\"arch\":\"$(uname -m)\",\"description\":\"Installed from AUR\",\"depends\":[],\"provides\":[],\"conflicts\":[],\"installed\":true}" | \
+        sigmaos-pkg-solver add --stdin 2>/dev/null || true
+    fi
+
+    # Clean dependencies if requested
+    if [[ "$CLEANDEPS" -eq 1 ]]; then
+        cmd_clean_deps
+    fi
+}
+
+# Update packages
+cmd_update() {
+    local mode="${1:-all}"
+
+    case "$mode" in
+        system)
+            # Update system packages only
+            info "Updating system packages..."
+            sudo pacman -Syu --noconfirm
+            ;;
+        aur)
+            # Update AUR packages only
+            info "Updating AUR packages..."
+            update_aur_packages
+            ;;
+        all|*)
+            # Update system and AUR
+            info "Updating system packages..."
+            sudo pacman -Syu --noconfirm
+            info "Updating AUR packages..."
+            update_aur_packages
+            ;;
+    esac
+
+    success "Update complete"
+}
+
+update_aur_packages() {
+    # Get list of installed AUR packages
+    local aur_pkgs=()
+    while IFS= read -r p; do
+        aur_pkgs+=("$p")
+    done < <(pacman -Qq | while read -r p; do
+        if pacman -Qi "$p" 2>/dev/null | grep -q "AUR"; then
+            echo "$p"
+        fi
+    done)
+
+    if [[ ${#aur_pkgs[@]} -eq 0 ]]; then
+        info "No AUR packages installed"
+        return 0
+    fi
+
+    for p in "${aur_pkgs[@]}"; do
+        if [[ "$DEVEL" -eq 1 ]]; then
+            # Check if package is marked as devel
+            if curl -sf "$AUR_API/info/$p" | jq -e '.results[0].PackageBase' &>/dev/null; then
+                info "Updating devel package: $p"
+            fi
+        fi
+        info "Updating: $p"
+        cmd_install "$p" || warn "Failed to update $p"
+    done
+}
+
+# Remove package
+cmd_remove() {
+    local pkg="${1:?remove requires a package name}"
+
+    if ! pacman -Qi "$pkg" &>/dev/null; then
+        err "Package '$pkg' is not installed"
+        exit 1
+    fi
+
+    info "Removing: $pkg"
+    if ! sudo pacman -Rns "$pkg" --noconfirm; then
+        err "Failed to remove $pkg"
+        exit 1
+    fi
+
+    success "Removed $pkg"
+
+    # Remove from SigmaOS solver DB if available
+    if command -v sigmaos-pkg-solver &>/dev/null; then
+        sigmaos-pkg-solver remove "$pkg" 2>/dev/null || true
+    fi
+}
+
+# Clean unneeded dependencies
+cmd_clean_deps() {
+    info "Removing unneeded dependencies..."
+
+    # Get list of orphans
+    local orphans
+    orphans=$(pacman -Qtdq 2>/dev/null || true)
+
+    if [[ -z "$orphans" ]]; then
+        info "No unneeded dependencies found"
+        return 0
+    fi
+
+    echo "$orphans" | while read -r pkg; do
+        warn "Removing orphaned dependency: $pkg"
+        sudo pacman -Rns "$pkg" --noconfirm 2>/dev/null || true
+    done
+
+    success "Dependencies cleaned"
+}
+
+# Vote on package
+cmd_vote() {
+    local pkg="${1:?vote requires a package name}"
+    info "Voting for: $pkg"
+
+    # This would require AUR authentication
+    # For now, just show a message
+    warn "Voting requires AUR account authentication"
+    warn "Use the AUR website to vote: https://aur.archlinux.org/packages/$pkg"
+}
+
+# Main dispatch
+main() {
+    load_config
+    check_deps
+
+    local args=()
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            -S) OPERATION="install" ;;
+            -R) OPERATION="remove" ;;
+            -Ss) OPERATION="search" ;;
+            -Si) OPERATION="info" ;;
+            -Syu) OPERATION="update_system" ;;
+            -Sua) OPERATION="update_aur" ;;
+            -Qtd) OPERATION="clean_deps" ;;
+            --sort) SORT_BY="$2"; shift ;;
+            --needed) NEEDED=1 ;;
+            --noconfirm) NOCONFIRM=1 ;;
+            --devel) DEVEL=1 ;;
+            --clean-deps) CLEANDEPS=1 ;;
+            -v|--verbose) VERBOSE=1 ;;
+            -h|--help) usage 0 ;;
+            *) args+=("$1") ;;
+        esac
+        shift
+    done
+
+    case "$OPERATION" in
+        search) cmd_search "${args[0]:-}" ;;
+        info) cmd_info "${args[0]:-}" ;;
+        install) cmd_install "${args[@]}" ;;
+        update_system) cmd_update "system" ;;
+        update_aur) cmd_update "aur" ;;
+        remove) cmd_remove "${args[0]:-}" ;;
+        clean_deps) cmd_clean_deps ;;
+        *) usage ;;
+    esac
+}
+
+main "$@"

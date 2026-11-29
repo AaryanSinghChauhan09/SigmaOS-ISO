@@ -1,0 +1,324 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# sigmaos-flatpak — SigmaOS Flatpak package manager
+#
+# Provides tools for managing Flatpak applications on SigmaOS.
+#
+# Usage:
+#   sigmaos-flatpak install <app>     Install Flatpak application
+#   sigmaos-flatpak remove <app>      Remove Flatpak application
+#   sigmaos-flatpak update            Update Flatpak applications
+#   sigmaos-flatpak list              List installed applications
+#   sigmaos-flatpak search <query>    Search Flathub
+#   sigmaos-flatpak info <app>        Show application info
+#   sigmaos-flatpak permissions <app> Manage permissions
+#   sigmaos-flatpak runtimes          List runtimes
+#
+# Exit statuses: 0 success, 1 failure, 2 usage error.
+set -euo pipefail
+
+RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'
+BOLD='\033[1m'; RESET='\033[0m'
+info()    { echo -e "${CYAN}[flatpak]${RESET} $*"; }
+success() { echo -e "${GREEN}[flatpak]${RESET} $*"; }
+warn()    { echo -e "${YELLOW}[flatpak]${RESET} $*"; }
+err()     { echo -e "${RED}[flatpak]${RESET} $*" >&2; }
+
+FLATHUB_REPO="flathub"
+
+usage() {
+    cat <<'EOF'
+sigmaos-flatpak — SigmaOS Flatpak package manager
+
+Usage: sigmaos-flatpak <command> [args...]
+
+Commands:
+  install <app>           Install Flatpak application
+  remove <app>            Remove Flatpak application
+  update [app]            Update Flatpak applications (all if no app)
+  list                    List installed applications
+  search <query>          Search Flathub
+  info <app>              Show application info
+  permissions <app>       Manage application permissions
+  runtimes                List installed runtimes
+  remotes                 List configured remotes
+  add-remote <url>        Add Flatpak remote
+  remove-remote <name>    Remove Flatpak remote
+  repair                  Repair Flatpak installation
+  uninstall-unused        Remove unused runtimes
+
+Options:
+  --user                  Install for user only (not system-wide)
+  --system                Install system-wide (default)
+  --help, -h              Show this help
+
+Examples:
+  sigmaos-flatpak install org.mozilla.firefox
+  sigmaos-flatpak search firefox
+  sigmaos-flatpak list
+  sigmaos-flatpak update
+  sigmaos-flatpak permissions org.mozilla.firefox
+EOF
+    exit "${1:-2}"
+}
+
+check_flatpak() {
+    if ! command -v flatpak &>/dev/null; then
+        err "flatpak is not installed"
+        err "Install with: sudo pacman -S flatpak"
+        exit 1
+    fi
+}
+
+# Install application
+cmd_install() {
+    local app="${1:?install requires an application ID}"
+    shift || true
+
+    local scope="--system"
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --user) scope="--user" ;;
+            --system) scope="--system" ;;
+            *) err "Unknown option: $1"; exit 2 ;;
+        esac
+        shift
+    done
+
+    info "Installing $app ($scope)..."
+
+    if flatpak install "$scope" -y "$FLATHUB_REPO" "$app"; then
+        success "Installed $app"
+
+        # Track in SigmaOS solver DB if available
+        if command -v sigmaos-pkg-solver &>/dev/null; then
+            echo "{\"name\":\"$app\",\"version\":\"flatpak\",\"arch\":\"$(uname -m)\",\"description\":\"Installed from Flatpak\",\"depends\":[],\"provides\":[],\"conflicts\":[],\"installed\":true}" | \
+            sigmaos-pkg-solver add --stdin 2>/dev/null || true
+        fi
+    else
+        err "Failed to install $app"
+        exit 1
+    fi
+}
+
+# Remove application
+cmd_remove() {
+    local app="${1:?remove requires an application ID}"
+    shift || true
+
+    local scope="--system"
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --user) scope="--user" ;;
+            --system) scope="--system" ;;
+            *) err "Unknown option: $1"; exit 2 ;;
+        esac
+        shift
+    done
+
+    info "Removing $app ($scope)..."
+
+    if flatpak uninstall "$scope" -y "$app"; then
+        success "Removed $app"
+
+        # Remove from SigmaOS solver DB if available
+        if command -v sigmaos-pkg-solver &>/dev/null; then
+            sigmaos-pkg-solver remove "$app" 2>/dev/null || true
+        fi
+    else
+        err "Failed to remove $app"
+        exit 1
+    fi
+}
+
+# Update applications
+cmd_update() {
+    local app="${1:-}"
+    shift || true
+
+    if [[ -n "$app" ]]; then
+        info "Updating $app..."
+        if flatpak update -y "$app"; then
+            success "Updated $app"
+        else
+            err "Failed to update $app"
+            exit 1
+        fi
+    else
+        info "Updating all Flatpak applications..."
+        if flatpak update -y; then
+            success "All applications updated"
+        else
+            err "Failed to update applications"
+            exit 1
+        fi
+    fi
+}
+
+# List installed applications
+cmd_list() {
+    info "Installed Flatpak applications:"
+    echo ""
+
+    flatpak list --app --columns=application,version,origin 2>/dev/null | \
+    while IFS=$'\t' read -r app ver origin; do
+        printf "%-40s %-15s %-15s\n" "$app" "$ver" "$origin"
+    done
+
+    echo ""
+    local count
+    count=$(flatpak list --app 2>/dev/null | wc -l)
+    info "Total applications: $count"
+}
+
+# Search Flathub
+cmd_search() {
+    local query="${1:?search requires a query}"
+
+    info "Searching Flathub for: $query"
+
+    flatpak search "$query" --columns=application,version,origin,description 2>/dev/null | \
+    while IFS=$'\t' read -r app ver origin desc; do
+        printf "%-40s %-15s %-15s %s\n" "$app" "$ver" "$origin" "${desc:0:50}"
+    done
+}
+
+# Show application info
+cmd_info() {
+    local app="${1:?info requires an application ID}"
+
+    info "Application info: $app"
+    echo ""
+
+    flatpak info "$app" 2>/dev/null || {
+        err "Application not found: $app"
+        exit 1
+    }
+}
+
+# Manage permissions
+cmd_permissions() {
+    local app="${1:?permissions requires an application ID}"
+
+    info "Permissions for: $app"
+    echo ""
+
+    flatpak permissions "$app" 2>/dev/null || {
+        err "Application not found: $app"
+        exit 1
+    }
+}
+
+# List runtimes
+cmd_runtimes() {
+    info "Installed Flatpak runtimes:"
+    echo ""
+
+    flatpak list --runtime --columns=runtime,version,origin 2>/dev/null | \
+    while IFS=$'\t' read -r runtime ver origin; do
+        printf "%-40s %-15s %-15s\n" "$runtime" "$ver" "$origin"
+    done
+
+    echo ""
+    local count
+    count=$(flatpak list --runtime 2>/dev/null | wc -l)
+    info "Total runtimes: $count"
+}
+
+# List remotes
+cmd_remotes() {
+    info "Configured Flatpak remotes:"
+    echo ""
+
+    flatpak remotes --columns=name,url,options 2>/dev/null | \
+    while IFS=$'\t' read -r name url options; do
+        printf "%-20s %-50s %s\n" "$name" "$url" "$options"
+    done
+}
+
+# Add remote
+cmd_add_remote() {
+    local url="${1:?add-remote requires a URL}"
+    local name="${2:-}"
+
+    if [[ -z "$name" ]]; then
+        # Extract name from URL
+        name=$(basename "$url" | sed 's/\.git$//' | sed 's/[^a-zA-Z0-9]/-/g')
+    fi
+
+    info "Adding Flatpak remote: $name ($url)"
+
+    if flatpak remote-add --if-not-exists "$name" "$url"; then
+        success "Added remote: $name"
+    else
+        err "Failed to add remote"
+        exit 1
+    fi
+}
+
+# Remove remote
+cmd_remove_remote() {
+    local name="${1:?remove-remote requires a name}"
+
+    info "Removing Flatpak remote: $name"
+
+    if flatpak remote-delete "$name"; then
+        success "Removed remote: $name"
+    else
+        err "Failed to remove remote"
+        exit 1
+    fi
+}
+
+# Repair Flatpak installation
+cmd_repair() {
+    info "Repairing Flatpak installation..."
+
+    if flatpak repair --user -y 2>/dev/null; then
+        success "User installation repaired"
+    fi
+
+    if flatpak repair --system -y 2>/dev/null; then
+        success "System installation repaired"
+    fi
+
+    success "Repair complete"
+}
+
+# Uninstall unused runtimes
+cmd_uninstall_unused() {
+    info "Removing unused runtimes..."
+
+    if flatpak uninstall --unused -y; then
+        success "Unused runtimes removed"
+    else
+        err "Failed to remove unused runtimes"
+        exit 1
+    fi
+}
+
+# Main dispatch
+main() {
+    local action="${1:-help}"
+    shift || true
+
+    case "$action" in
+        install) check_flatpak; cmd_install "$@" ;;
+        remove) check_flatpak; cmd_remove "$@" ;;
+        update) check_flatpak; cmd_update "$@" ;;
+        list) check_flatpak; cmd_list ;;
+        search) check_flatpak; cmd_search "$@" ;;
+        info) check_flatpak; cmd_info "$@" ;;
+        permissions) check_flatpak; cmd_permissions "$@" ;;
+        runtimes) check_flatpak; cmd_runtimes ;;
+        remotes) check_flatpak; cmd_remotes ;;
+        add-remote) check_flatpak; cmd_add_remote "$@" ;;
+        remove-remote) check_flatpak; cmd_remove_remote "$@" ;;
+        repair) check_flatpak; cmd_repair ;;
+        uninstall-unused) check_flatpak; cmd_uninstall_unused ;;
+        help|--help|-h) usage 0 ;;
+        *) err "Unknown command: $action"; usage ;;
+    esac
+}
+
+main "$@"

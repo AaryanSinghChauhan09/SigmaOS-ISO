@@ -1,0 +1,292 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# sigmaos-reflector — SigmaOS mirror reflector service
+#
+# Automatically finds and ranks the fastest Arch Linux mirrors based on
+# latency and throughput. Inspired by the reflector tool used in Arch Linux.
+#
+# Usage:
+#   sigmaos-reflector --update      Update mirror list
+#   sigmaos-reflector --list        Show current mirrors
+#   sigmaos-reflector --test        Test mirror speeds
+#   sigmaos-reflector --interactive Interactive mirror selection
+#
+# Exit statuses: 0 success, 1 failure, 2 usage error.
+set -euo pipefail
+
+RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'
+BOLD='\033[1m'; RESET='\033[0m'
+info()    { echo -e "${CYAN}[reflector]${RESET} $*"; }
+success() { echo -e "${GREEN}[reflector]${RESET} $*"; }
+warn()    { echo -e "${YELLOW}[reflector]${RESET} $*"; }
+err()     { echo -e "${RED}[reflector]${RESET} $*" >&2; }
+
+MIRRORLIST="${MIRRORLIST:-/etc/pacman.d/mirrorlist}"
+CONFIG_FILE="${CONFIG_FILE:-/etc/sigmaos/reflector.conf}"
+STATE_FILE="${STATE_FILE:-/var/lib/sigmaos/reflector-state.json}"
+
+# Default configuration
+PROTOCOL="https"
+COUNTRY=""
+SORT_BY="rate"
+KEEP=5
+UPDATE_INTERVAL=24
+VERBOSE=0
+
+# Parse command line arguments
+parse_args() {
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --update|-u) ACTION="update" ;;
+            --list|-l) ACTION="list" ;;
+            --test|-t) ACTION="test" ;;
+            --interactive|-i) ACTION="interactive" ;;
+            --protocol) PROTOCOL="$2"; shift ;;
+            --country) COUNTRY="$2"; shift ;;
+            --sort) SORT_BY="$2"; shift ;;
+            --keep) KEEP="$2"; shift ;;
+            --verbose|-v) VERBOSE=1 ;;
+            --help|-h) usage 0 ;;
+            *) err "Unknown option: $1"; usage ;;
+        esac
+        shift
+    done
+    ACTION="${ACTION:-update}"
+}
+
+usage() {
+    cat <<'EOF'
+sigmaos-reflector — SigmaOS mirror reflector service
+
+Usage: sigmaos-reflector [options] [command]
+
+Commands:
+  --update, -u       Update mirror list (default)
+  --list, -l         Show current mirror list
+  --test, -t         Test mirror speeds
+  --interactive, -i  Interactive mirror selection
+
+Options:
+  --protocol <proto>  Protocol to use (https, http, rsync) [default: https]
+  --country <code>    Country code for geoIP filtering (e.g., US, DE)
+  --sort <method>     Sort method (rate, latency, combined) [default: rate]
+  --keep <num>        Number of mirrors to keep [default: 5]
+  --verbose, -v       Verbose output
+  --help, -h          Show this help
+
+Examples:
+  sigmaos-reflector --update
+  sigmaos-reflector --country US --protocol https --sort rate
+  sigmaos-reflector --list
+  sigmaos-reflector --test
+EOF
+    exit "${1:-2}"
+}
+
+load_config() {
+    [[ -f "$CONFIG_FILE" ]] || return 0
+    while IFS='=' read -r key value; do
+        [[ "$key" =~ ^[[:space:]]*# ]] && continue
+        case "$key" in
+            protocol) PROTOCOL="$value" ;;
+            country) COUNTRY="$value" ;;
+            sort) SORT_BY="$value" ;;
+            keep) KEEP="$value" ;;
+            update_interval) UPDATE_INTERVAL="$value" ;;
+        esac
+    done < "$CONFIG_FILE"
+}
+
+# Check if reflector is installed
+check_reflector() {
+    if ! command -v reflector &>/dev/null; then
+        err "reflector is not installed"
+        err "Install with: sudo pacman -S reflector"
+        exit 1
+    fi
+}
+
+# Build reflector command
+build_reflector_cmd() {
+    local cmd="reflector --protocol $PROTOCOL --sort $SORT_BY --latest $KEEP"
+
+    if [[ -n "$COUNTRY" ]]; then
+        cmd="$cmd --country $COUNTRY"
+    fi
+
+    if [[ "$VERBOSE" -eq 1 ]]; then
+        cmd="$cmd --verbose"
+    fi
+
+    echo "$cmd"
+}
+
+# Update mirror list
+cmd_update() {
+    info "Updating mirror list..."
+    info "Protocol: $PROTOCOL, Sort: $SORT_BY, Keep: $KEEP"
+    [[ -n "$COUNTRY" ]] && info "Country: $COUNTRY"
+
+    check_reflector
+
+    local cmd
+    cmd=$(build_reflector_cmd)
+
+    # Backup existing mirrorlist
+    if [[ -f "$MIRRORLIST" ]]; then
+        cp "$MIRRORLIST" "$MIRRORLIST.backup.$(date +%s)"
+        info "Backed up existing mirrorlist"
+    fi
+
+    # Run reflector
+    if $cmd --save "$MIRRORLIST"; then
+        success "Mirror list updated successfully"
+        info "Saved to: $MIRRORLIST"
+
+        # Update state file
+        mkdir -p "$(dirname "$STATE_FILE")"
+        cat > "$STATE_FILE" <<EOF
+{
+    "last_update": $(date +%s),
+    "protocol": "$PROTOCOL",
+    "country": "$COUNTRY",
+    "sort": "$SORT_BY",
+    "keep": $KEEP
+}
+EOF
+    else
+        err "Failed to update mirror list"
+        # Restore backup if exists
+        if [[ -f "$MIRRORLIST.backup."* ]]; then
+            latest_backup=$(ls -t "$MIRRORLIST.backup."* | head -1)
+            mv "$latest_backup" "$MIRRORLIST"
+            warn "Restored backup mirrorlist"
+        fi
+        exit 1
+    fi
+}
+
+# List current mirrors
+cmd_list() {
+    if [[ ! -f "$MIRRORLIST" ]]; then
+        err "Mirrorlist not found: $MIRRORLIST"
+        exit 1
+    fi
+
+    info "Current mirror list:"
+    echo ""
+    cat "$MIRRORLIST"
+    echo ""
+
+    # Show stats
+    local count
+    count=$(grep -c "^Server" "$MIRRORLIST" || echo 0)
+    info "Total mirrors: $count"
+
+    # Show last update time if available
+    if [[ -f "$STATE_FILE" ]]; then
+        local last_update
+        last_update=$(jq -r '.last_update' "$STATE_FILE" 2>/dev/null || echo "unknown")
+        if [[ "$last_update" != "unknown" ]]; then
+            info "Last updated: $(date -d "@$last_update" '+%Y-%m-%d %H:%M:%S' 2>/dev/null || echo "unknown")"
+        fi
+    fi
+}
+
+# Test mirror speeds
+cmd_test() {
+    if [[ ! -f "$MIRRORLIST" ]]; then
+        err "Mirrorlist not found: $MIRRORLIST"
+        exit 1
+    fi
+
+    info "Testing mirror speeds..."
+
+    local i=0
+    while IFS= read -r line; do
+        [[ "$line" =~ ^Server[[:space:]]*=[[:space:]]*(.+)$ ]] || continue
+        local mirror="${BASH_REMATCH[1]}"
+        i=$((i + 1))
+
+        # Test mirror latency
+        local url
+        url=$(echo "$mirror" | sed 's|\$repo|core|g' | sed 's|\$arch|x86_64|g')
+
+        info "Testing $i: $mirror"
+        local start end elapsed
+        start=$(date +%s%N)
+        if curl -s -o /dev/null -w "%{http_code}" --max-time 10 "$url" &>/dev/null; then
+            end=$(date +%s%N)
+            elapsed=$(( (end - start) / 1000000 ))
+            success "  ${elapsed}ms - OK"
+        else
+            err "  FAILED"
+        fi
+    done < "$MIRRORLIST"
+}
+
+# Interactive mirror selection
+cmd_interactive() {
+    info "Interactive mirror selection"
+    info "This will show available mirrors and let you choose"
+
+    check_reflector
+
+    # Get list of mirrors
+    local mirrors
+    mirrors=$(reflector --protocol "$PROTOCOL" --sort "$SORT_BY" --latest 20 --country "$COUNTRY" 2>/dev/null || true)
+
+    if [[ -z "$mirrors" ]]; then
+        err "No mirrors found"
+        exit 1
+    fi
+
+    # Display mirrors with numbers
+    echo ""
+    echo "Available mirrors:"
+    echo ""
+    local i=0
+    while IFS= read -r mirror; do
+        i=$((i + 1))
+        echo "  $i) $mirror"
+    done <<< "$mirrors"
+
+    echo ""
+    read -rp "Select mirror number (or 'q' to quit): " choice
+
+    if [[ "$choice" == "q" || "$choice" == "Q" ]]; then
+        info "Cancelled"
+        exit 0
+    fi
+
+    # Validate selection
+    if [[ "$choice" =~ ^[0-9]+$ ]] && [[ $choice -ge 1 && $choice -le $i ]]; then
+        local selected
+        selected=$(echo "$mirrors" | sed -n "${choice}p")
+        success "Selected: $selected"
+
+        # Save to mirrorlist
+        mkdir -p "$(dirname "$MIRRORLIST")"
+        echo "Server = $selected" > "$MIRRORLIST"
+        success "Saved to: $MIRRORLIST"
+    else
+        err "Invalid selection"
+        exit 1
+    fi
+}
+
+# Main
+main() {
+    parse_args "$@"
+    load_config
+
+    case "$ACTION" in
+        update) cmd_update ;;
+        list) cmd_list ;;
+        test) cmd_test ;;
+        interactive) cmd_interactive ;;
+        *) usage ;;
+    esac
+}
+
+main "$@"

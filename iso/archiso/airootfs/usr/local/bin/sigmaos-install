@@ -394,7 +394,8 @@ cp -a /etc/skel/. "$MNT/etc/skel/" 2>/dev/null || true
 mkdir -p "$MNT/usr/local/bin"
 for tool in sigmaos-update sigmaos-snapshot sigmaos-secureboot sigmaos-provision-owner \
             sigmaos-install sigmaos-doctor sigmaos-theme sigmaos-theme-picker \
-            sigma-aur sigmaos-welcome choose-mirror Installation_guide; do
+            sigma-aur sigmaos-yay sigmaos-flatpak sigmaos-luks sigmaos-tpm \
+            sigmaos-bootctl sigmaos-reflector sigmaos-welcome choose-mirror Installation_guide; do
     [[ -x "/usr/local/bin/$tool" ]] && cp -a "/usr/local/bin/$tool" "$MNT/usr/local/bin/"
 done
 # Ship the shared SigmaOS data — color themes and per-session configs that

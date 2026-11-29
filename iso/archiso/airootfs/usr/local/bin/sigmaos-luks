@@ -1,0 +1,376 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# sigmaos-luks — SigmaOS LUKS disk encryption helper
+#
+# Provides tools for managing LUKS disk encryption.
+#
+# Usage:
+#   sigmaos-luks format <device>     Format device with LUKS
+#   sigmaos-luks open <device> <name> Open encrypted volume
+#   sigmaos-luks close <name>         Close encrypted volume
+#   sigmaos-luks add-key <device>     Add encryption key
+#   sigmaos-luks remove-key <device>  Remove encryption key
+#   sigmaos-luks change-pass <device> Change passphrase
+#   sigmaos-luks backup-header <dev>  Backup LUKS header
+#   sigmaos-luks restore-header <dev> Restore LUKS header
+#   sigmaos-luks status <device>      Show encryption status
+#   sigmaos-luks benchmark            Benchmark encryption
+#
+# Exit statuses: 0 success, 1 failure, 2 usage error.
+set -euo pipefail
+
+RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'
+BOLD='\033[1m'; RESET='\033[0m'
+info()    { echo -e "${CYAN}[luks]${RESET} $*"; }
+success() { echo -e "${GREEN}[luks]${RESET} $*"; }
+warn()    { echo -e "${YELLOW}[luks]${RESET} $*"; }
+err()     { echo -e "${RED}[luks]${RESET} $*" >&2; }
+
+DEFAULT_CIPHER="aes-xts-plain64"
+DEFAULT_KEY_SIZE="512"
+DEFAULT_HASH="sha512"
+DEFAULT_ITERATIONS="100000"
+
+usage() {
+    cat <<'EOF'
+sigmaos-luks — SigmaOS LUKS disk encryption helper
+
+Usage: sigmaos-luks <command> [args...]
+
+Commands:
+  format <device>           Format device with LUKS encryption
+  open <device> <name>      Open encrypted volume
+  close <name>              Close encrypted volume
+  add-key <device>          Add encryption key
+  remove-key <device>       Remove encryption key
+  change-pass <device>      Change passphrase
+  backup-header <device>    Backup LUKS header
+  restore-header <dev> <img> Restore LUKS header
+  status <device>           Show encryption status
+  benchmark                 Benchmark encryption performance
+  is-luks <device>          Check if device is LUKS encrypted
+
+Options:
+  --cipher <cipher>         Encryption cipher [default: aes-xts-plain64]
+  --key-size <size>         Key size in bits [default: 512]
+  --hash <hash>             Hash algorithm [default: sha512]
+  --iterations <num>        PBKDF2 iterations [default: 100000]
+  --help, -h                Show this help
+
+Examples:
+  sigmaos-luks format /dev/sda2
+  sigmaos-luks open /dev/sda2 mydata
+  sigmaos-luks close mydata
+  sigmaos-luks add-key /dev/sda2
+  sigmaos-luks status /dev/sda2
+EOF
+    exit "${1:-2}"
+}
+
+check_cryptsetup() {
+    if ! command -v cryptsetup &>/dev/null; then
+        err "cryptsetup is not installed"
+        err "Install with: sudo pacman -S cryptsetup"
+        exit 1
+    fi
+}
+
+# Check if device is LUKS encrypted
+is_luks() {
+    local device="$1"
+    cryptsetup isLuks "$device" 2>/dev/null
+}
+
+# Format device with LUKS
+cmd_format() {
+    local device="${1:?format requires a device}"
+    shift || true
+
+    if [[ ! -b "$device" ]]; then
+        err "$device is not a block device"
+        exit 1
+    fi
+
+    if is_luks "$device"; then
+        err "$device is already LUKS encrypted"
+        exit 1
+    fi
+
+    info "Formatting $device with LUKS encryption"
+    info "Cipher: $DEFAULT_CIPHER, Key size: $DEFAULT_KEY_SIZE bits"
+
+    # Confirm destructive operation
+    echo -e "${RED}${BOLD}WARNING:${RESET} This will erase all data on $device"
+    read -rp "Are you sure? (yes/no): " confirm
+    if [[ "$confirm" != "yes" ]]; then
+        info "Cancelled"
+        exit 0
+    fi
+
+    if cryptsetup luksFormat \
+        --cipher "$DEFAULT_CIPHER" \
+        --key-size "$DEFAULT_KEY_SIZE" \
+        --hash "$DEFAULT_HASH" \
+        --iter-time 2000 \
+        "$device"; then
+        success "Formatted $device with LUKS"
+    else
+        err "Failed to format $device"
+        exit 1
+    fi
+}
+
+# Open encrypted volume
+cmd_open() {
+    local device="${1:?open requires a device}"
+    local name="${2:?open requires a name}"
+
+    if [[ ! -b "$device" ]]; then
+        err "$device is not a block device"
+        exit 1
+    fi
+
+    if ! is_luks "$device"; then
+        err "$device is not LUKS encrypted"
+        exit 1
+    fi
+
+    info "Opening $device as $name"
+
+    if sudo cryptsetup open "$device" "$name"; then
+        success "Opened $device as $name"
+        info "Device available at: /dev/mapper/$name"
+    else
+        err "Failed to open $device"
+        exit 1
+    fi
+}
+
+# Close encrypted volume
+cmd_close() {
+    local name="${1:?close requires a name}"
+
+    if [[ ! -e "/dev/mapper/$name" ]]; then
+        err "Volume $name is not open"
+        exit 1
+    fi
+
+    info "Closing $name"
+
+    if sudo cryptsetup close "$name"; then
+        success "Closed $name"
+    else
+        err "Failed to close $name"
+        exit 1
+    fi
+}
+
+# Add key
+cmd_add_key() {
+    local device="${1:?add-key requires a device}"
+
+    if [[ ! -b "$device" ]]; then
+        err "$device is not a block device"
+        exit 1
+    fi
+
+    if ! is_luks "$device"; then
+        err "$device is not LUKS encrypted"
+        exit 1
+    fi
+
+    info "Adding key to $device"
+
+    if sudo cryptsetup luksAddKey "$device"; then
+        success "Key added to $device"
+    else
+        err "Failed to add key"
+        exit 1
+    fi
+}
+
+# Remove key
+cmd_remove_key() {
+    local device="${1:?remove-key requires a device}"
+
+    if [[ ! -b "$device" ]]; then
+        err "$device is not a block device"
+        exit 1
+    fi
+
+    if ! is_luks "$device"; then
+        err "$device is not LUKS encrypted"
+        exit 1
+    fi
+
+    info "Removing key from $device"
+
+    if sudo cryptsetup luksRemoveKey "$device"; then
+        success "Key removed from $device"
+    else
+        err "Failed to remove key"
+        exit 1
+    fi
+}
+
+# Change passphrase
+cmd_change_pass() {
+    local device="${1:?change-pass requires a device}"
+
+    if [[ ! -b "$device" ]]; then
+        err "$device is not a block device"
+        exit 1
+    fi
+
+    if ! is_luks "$device"; then
+        err "$device is not LUKS encrypted"
+        exit 1
+    fi
+
+    info "Changing passphrase for $device"
+
+    if sudo cryptsetup luksChangeKey "$device"; then
+        success "Passphrase changed for $device"
+    else
+        err "Failed to change passphrase"
+        exit 1
+    fi
+}
+
+# Backup header
+cmd_backup_header() {
+    local device="${1:?backup-header requires a device}"
+    local backup="${2:-$device.header.bak}"
+
+    if [[ ! -b "$device" ]]; then
+        err "$device is not a block device"
+        exit 1
+    fi
+
+    if ! is_luks "$device"; then
+        err "$device is not LUKS encrypted"
+        exit 1
+    fi
+
+    info "Backing up LUKS header from $device to $backup"
+
+    if sudo cryptsetup luksHeaderBackup "$device" --header-backup-file "$backup"; then
+        success "Header backed up to $backup"
+        warn "Store this backup securely - it contains encryption keys"
+    else
+        err "Failed to backup header"
+        exit 1
+    fi
+}
+
+# Restore header
+cmd_restore_header() {
+    local device="${1:?restore-header requires a device}"
+    local backup="${2:?restore-header requires a backup file}"
+
+    if [[ ! -b "$device" ]]; then
+        err "$device is not a block device"
+        exit 1
+    fi
+
+    if [[ ! -f "$backup" ]]; then
+        err "Backup file not found: $backup"
+        exit 1
+    fi
+
+    info "Restoring LUKS header to $device from $backup"
+    warn "This will overwrite the existing header"
+
+    # Confirm destructive operation
+    read -rp "Are you sure? (yes/no): " confirm
+    if [[ "$confirm" != "yes" ]]; then
+        info "Cancelled"
+        exit 0
+    fi
+
+    if sudo cryptsetup luksHeaderRestore "$device" --header-backup-file "$backup"; then
+        success "Header restored to $device"
+    else
+        err "Failed to restore header"
+        exit 1
+    fi
+}
+
+# Show status
+cmd_status() {
+    local device="${1:?status requires a device}"
+
+    if [[ ! -b "$device" ]]; then
+        err "$device is not a block device"
+        exit 1
+    fi
+
+    if ! is_luks "$device"; then
+        warn "$device is not LUKS encrypted"
+        exit 0
+    fi
+
+    info "LUKS status for $device:"
+    echo ""
+    sudo cryptsetup status "$device" 2>/dev/null || true
+    echo ""
+
+    # Show additional info
+    info "LUKS header information:"
+    sudo cryptsetup luksDump "$device" 2>/dev/null | head -20 || true
+}
+
+# Benchmark encryption
+cmd_benchmark() {
+    info "Benchmarking LUKS encryption..."
+    echo ""
+
+    if command -v cryptsetup &>/dev/null; then
+        sudo cryptsetup benchmark
+    else
+        err "cryptsetup not available"
+        exit 1
+    fi
+}
+
+# Check if device is LUKS
+cmd_is_luks() {
+    local device="${1:?is-luks requires a device}"
+
+    if [[ ! -b "$device" ]]; then
+        err "$device is not a block device"
+        exit 1
+    fi
+
+    if is_luks "$device"; then
+        success "$device is LUKS encrypted"
+        exit 0
+    else
+        info "$device is not LUKS encrypted"
+        exit 1
+    fi
+}
+
+# Main dispatch
+main() {
+    local action="${1:-help}"
+    shift || true
+
+    case "$action" in
+        format) check_cryptsetup; cmd_format "$@" ;;
+        open) check_cryptsetup; cmd_open "$@" ;;
+        close) check_cryptsetup; cmd_close "$@" ;;
+        add-key) check_cryptsetup; cmd_add_key "$@" ;;
+        remove-key) check_cryptsetup; cmd_remove_key "$@" ;;
+        change-pass) check_cryptsetup; cmd_change_pass "$@" ;;
+        backup-header) check_cryptsetup; cmd_backup_header "$@" ;;
+        restore-header) check_cryptsetup; cmd_restore_header "$@" ;;
+        status) check_cryptsetup; cmd_status "$@" ;;
+        benchmark) check_cryptsetup; cmd_benchmark ;;
+        is-luks) check_cryptsetup; cmd_is_luks "$@" ;;
+        help|--help|-h) usage 0 ;;
+        *) err "Unknown command: $action"; usage ;;
+    esac
+}
+
+main "$@"

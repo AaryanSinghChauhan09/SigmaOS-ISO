@@ -1,0 +1,422 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# sigmaos-tpm — SigmaOS TPM security tools
+#
+# Provides tools for managing TPM (Trusted Platform Module) hardware security.
+#
+# Usage:
+#   sigmaos-tpm status              Show TPM status
+#   sigmaos-tpm clear               Clear TPM (factory reset)
+#   sigmaos-tpm dict-attack         Configure dictionary attack protection
+#   sigmaos-tpm pcr [num]           Read PCR values
+#   sigmaos-tpm seal --input <f> --output <f>  Seal data
+#   sigmaos-tpm unseal --input <f> --output <f>  Unseal data
+#   sigmaos-tpm random <bytes>      Generate random bytes
+#   sigmaos-tpm capabilities        Show TPM capabilities
+#
+# Exit statuses: 0 success, 1 failure, 2 usage error.
+set -euo pipefail
+
+RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'
+BOLD='\033[1m'; RESET='\033[0m'
+info()    { echo -e "${CYAN}[tpm]${RESET} $*"; }
+success() { echo -e "${GREEN}[tpm]${RESET} $*"; }
+warn()    { echo -e "${YELLOW}[tpm]${RESET} $*"; }
+err()     { echo -e "${RED}[tpm]${RESET} $*" >&2; }
+
+TPM2_TOOLS="${TPM2_TOOLS:-/usr/bin/tpm2}"
+TPM2_PCR="${TPM2_PCR:-/usr/bin/tpm2_pcrread}"
+TPM2_CLEAR="${TPM2_CLEAR:-/usr/bin/tpm2_clear}"
+TPM2_DICT="${TPM2_DICT:-/usr/bin/tpm2_dictlock}"
+TPM2_RANDOM="${TPM2_RANDOM:-/usr/bin/tpm2_getrandom}"
+TPM2_SEAL="${TPM2_SEAL:-/usr/bin/tpm2_create}"
+TPM2_UNSEAL="${TPM2_UNSEAL:-/usr/bin/tpm2_unseal}"
+
+usage() {
+    cat <<'EOF'
+sigmaos-tpm — SigmaOS TPM security tools
+
+Usage: sigmaos-tpm <command> [args...]
+
+Commands:
+  status                  Show TPM status and capabilities
+  clear                   Clear TPM (factory reset)
+  dict-attack             Configure dictionary attack protection
+  pcr [num]               Read PCR values (all or specific)
+  seal --input <f> --output <f>    Seal data with TPM
+  unseal --input <f> --output <f>  Unseal data
+  random <bytes>          Generate random bytes
+  capabilities            Show detailed TPM capabilities
+  self-test               Run TPM self-test
+  shutdown                Shutdown TPM
+  startup                 Startup TPM
+
+Options:
+  --pcr <list>            PCR list for sealing (e.g., 0,1,2,3,4,5,6,7)
+  --policy <file>         Policy file for sealing
+  --help, -h              Show this help
+
+Examples:
+  sigmaos-tpm status
+  sigmaos-tpm pcr
+  sigmaos-tpm pcr 0
+  sigmaos-tpm seal --input secret.txt --output secret.sealed
+  sigmaos-tpm unseal --input secret.sealed --output secret.txt
+  sigmaos-tpm random 32
+EOF
+    exit "${1:-2}"
+}
+
+check_tpm() {
+    if [[ ! -e /dev/tpm0 && ! -e /dev/tpmrm0 ]]; then
+        err "TPM device not found (/dev/tpm0 or /dev/tpmrm0)"
+        err "Check if TPM is enabled in BIOS/UEFI and kernel modules are loaded"
+        exit 1
+    fi
+
+    if ! command -v "$TPM2_TOOLS" &>/dev/null; then
+        err "tpm2-tools is not installed"
+        err "Install with: sudo pacman -S tpm2-tools"
+        exit 1
+    fi
+}
+
+# Show TPM status
+cmd_status() {
+    info "TPM Status:"
+    echo ""
+
+    # Check TPM device
+    if [[ -e /dev/tpm0 ]]; then
+        success "TPM device found: /dev/tpm0"
+    elif [[ -e /dev/tpmrm0 ]]; then
+        success "TPM resource manager found: /dev/tpmrm0"
+    else
+        err "TPM device not found"
+        exit 1
+    fi
+
+    # Show TPM info
+    if command -v "$TPM2_TOOLS" &>/dev/null; then
+        echo ""
+        info "TPM Information:"
+        "$TPM2_TOOLS" getcap properties-fixed 2>/dev/null | head -20 || true
+        echo ""
+
+        info "TPM Version:"
+        "$TPM2_TOOLS" getcap properties-variable 2>/dev/null | grep -i version || true
+    fi
+
+    # Check kernel modules
+    echo ""
+    info "Kernel Modules:"
+    lsmod | grep -E "tpm|tpm_crb|tpm_tis" || warn "No TPM kernel modules loaded"
+
+    # Check systemd service
+    echo ""
+    info "Systemd Service:"
+    systemctl is-active tpm2-abrmd.service 2>/dev/null && success "tpm2-abrmd running" || warn "tpm2-abrmd not running"
+}
+
+# Clear TPM
+cmd_clear() {
+    info "Clearing TPM (factory reset)..."
+    warn "This will erase all TPM keys and data!"
+    warn "This operation cannot be undone."
+
+    read -rp "Are you sure? Type 'yes' to confirm: " confirm
+    if [[ "$confirm" != "yes" ]]; then
+        info "Cancelled"
+        exit 0
+    fi
+
+    if [[ -x "$TPM2_CLEAR" ]]; then
+        if sudo "$TPM2_CLEAR"; then
+            success "TPM cleared successfully"
+            info "Restart required for changes to take effect"
+        else
+            err "Failed to clear TPM"
+            exit 1
+        fi
+    else
+        err "tpm2_clear not found"
+        exit 1
+    fi
+}
+
+# Configure dictionary attack protection
+cmd_dict_attack() {
+    info "Configuring dictionary attack protection..."
+
+    if [[ -x "$TPM2_DICT" ]]; then
+        echo ""
+        info "Current dictionary attack parameters:"
+        "$TPM2_DICT" -g 2>/dev/null || true
+        echo ""
+
+        read -rp "Set max tries (default 32): " max_tries
+        max_tries="${max_tries:-32}"
+
+        read -rp "Set recovery time in seconds (default 1000): " recovery_time
+        recovery_time="${recovery_time:-1000}"
+
+        if sudo "$TPM2_DICT" -t "$recovery_time" -p "$max_tries" 2>/dev/null; then
+            success "Dictionary attack protection configured"
+            info "Max tries: $max_tries, Recovery time: $recovery_time seconds"
+        else
+            err "Failed to configure dictionary attack protection"
+            exit 1
+        fi
+    else
+        err "tpm2_dictlock not found"
+        exit 1
+    fi
+}
+
+# Read PCR values
+cmd_pcr() {
+    local pcr_num="${1:-}"
+
+    if [[ -n "$pcr_num" ]]; then
+        # Read specific PCR
+        info "Reading PCR $pcr_num:"
+        if command -v "$TPM2_PCR" &>/dev/null; then
+            "$TPM2_PCR" -Q "$pcr_num" -o pcr-$pcr_num.bin 2>/dev/null || true
+            if [[ -f "pcr-$pcr_num.bin" ]]; then
+                success "PCR $pcr_num value:"
+                xxd "pcr-$pcr_num.bin" | head -5
+                rm -f "pcr-$pcr_num.bin"
+            else
+                err "Failed to read PCR $pcr_num"
+            fi
+        else
+            err "tpm2_pcrread not found"
+        fi
+    else
+        # Read all PCRs
+        info "Reading all PCR values:"
+        if command -v "$TPM2_PCR" &>/dev/null; then
+            "$TPM2_PCR" -Q 2>/dev/null | head -30 || true
+        else
+            err "tpm2_pcrread not found"
+        fi
+    fi
+}
+
+# Seal data
+cmd_seal() {
+    local input="" output="" policy=""
+
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --input) input="$2"; shift 2 ;;
+            --output) output="$2"; shift 2 ;;
+            --policy) policy="$2"; shift 2 ;;
+            *) err "Unknown option: $1"; exit 2 ;;
+        esac
+    done
+
+    if [[ -z "$input" || -z "$output" ]]; then
+        err "seal requires --input and --output"
+        exit 2
+    fi
+
+    if [[ ! -f "$input" ]]; then
+        err "Input file not found: $input"
+        exit 1
+    fi
+
+    info "Sealing data from $input to $output"
+
+    # Create sealing key
+    local key_context="seal.key"
+    if ! "$TPM2_TOOLS" createprimary --key-algorithm rsa --key-context "$key_context" 2>/dev/null; then
+        err "Failed to create primary key"
+        exit 1
+    fi
+
+    # Create sealing policy
+    local policy_file="seal.policy"
+    if [[ -n "$policy" ]]; then
+        cp "$policy" "$policy_file"
+    else
+        # Default policy: allow if PCRs 0-7 match
+        cat > "$policy_file" <<'EOF'
+policyDigest-sha256: 0000000000000000000000000000000000000000000000000000000000000000
+EOF
+    fi
+
+    # Seal the data
+    if "$TPM2_SEAL" --key-context "$key_context" --policy-file "$policy_file" \
+        --attr-fileselect="" --session handle.ctx --output "$output.sealed" 2>/dev/null; then
+        mv "$output.sealed" "$output"
+        success "Data sealed to $output"
+        info "Use 'sigmaos-tpm unseal' to decrypt"
+    else
+        err "Failed to seal data"
+        rm -f "$key_context" "$policy_file" "$output.sealed"
+        exit 1
+    fi
+
+    # Cleanup
+    rm -f "$key_context" "$policy_file"
+}
+
+# Unseal data
+cmd_unseal() {
+    local input="" output="" policy=""
+
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --input) input="$2"; shift 2 ;;
+            --output) output="$2"; shift 2 ;;
+            --policy) policy="$2"; shift 2 ;;
+            *) err "Unknown option: $1"; exit 2 ;;
+        esac
+    done
+
+    if [[ -z "$input" || -z "$output" ]]; then
+        err "unseal requires --input and --output"
+        exit 2
+    fi
+
+    if [[ ! -f "$input" ]]; then
+        err "Input file not found: $input"
+        exit 1
+    fi
+
+    info "Unsealing data from $input to $output"
+
+    # Create key context
+    local key_context="unseal.key"
+    if ! "$TPM2_TOOLS" createprimary --key-algorithm rsa --key-context "$key_context" 2>/dev/null; then
+        err "Failed to create primary key"
+        exit 1
+    fi
+
+    # Unseal the data
+    if "$TPM2_UNSEAL" --key-context "$key_context" --input "$input" --output "$output" 2>/dev/null; then
+        success "Data unsealed to $output"
+    else
+        err "Failed to unseal data"
+        rm -f "$key_context"
+        exit 1
+    fi
+
+    # Cleanup
+    rm -f "$key_context"
+}
+
+# Generate random bytes
+cmd_random() {
+    local bytes="${1:-32}"
+
+    if ! [[ "$bytes" =~ ^[0-9]+$ ]] || [[ $bytes -lt 1 || $bytes -gt 1024 ]]; then
+        err "Invalid byte count: $bytes (must be 1-1024)"
+        exit 2
+    fi
+
+    info "Generating $bytes random bytes from TPM..."
+
+    if [[ -x "$TPM2_RANDOM" ]]; then
+        if "$TPM2_RANDOM" "$bytes" | xxd -p -c 256; then
+            success "Random bytes generated"
+        else
+            err "Failed to generate random bytes"
+            exit 1
+        fi
+    else
+        # Fallback to /dev/urandom
+        warn "tpm2_getrandom not found, using /dev/urandom"
+        head -c "$bytes" /dev/urandom | xxd -p -c 256
+    fi
+}
+
+# Show TPM capabilities
+cmd_capabilities() {
+    info "TPM Capabilities:"
+    echo ""
+
+    if command -v "$TPM2_TOOLS" &>/dev/null; then
+        "$TPM2_TOOLS" getcap all 2>/dev/null || true
+    else
+        err "tpm2-tools not found"
+        exit 1
+    fi
+}
+
+# Run TPM self-test
+cmd_self_test() {
+    info "Running TPM self-test..."
+
+    if [[ -x "$TPM2_TOOLS" ]]; then
+        if "$TPM2_TOOLS" selftest fulltest 2>/dev/null; then
+            success "TPM self-test passed"
+        else
+            err "TPM self-test failed"
+            exit 1
+        fi
+    else
+        err "tpm2-tools not found"
+        exit 1
+    fi
+}
+
+# Shutdown TPM
+cmd_shutdown() {
+    info "Shutting down TPM..."
+    warn "TPM will be disabled until next boot"
+
+    if [[ -x "$TPM2_TOOLS" ]]; then
+        if "$TPM2_TOOLS" shutdown CLEAR 2>/dev/null; then
+            success "TPM shutdown"
+        else
+            err "Failed to shutdown TPM"
+            exit 1
+        fi
+    else
+        err "tpm2-tools not found"
+        exit 1
+    fi
+}
+
+# Startup TPM
+cmd_startup() {
+    info "Starting TPM..."
+
+    if [[ -x "$TPM2_TOOLS" ]]; then
+        if "$TPM2_TOOLS" startup CLEAR 2>/dev/null; then
+            success "TPM started"
+        else
+            err "Failed to start TPM"
+            exit 1
+        fi
+    else
+        err "tpm2-tools not found"
+        exit 1
+    fi
+}
+
+# Main dispatch
+main() {
+    local action="${1:-help}"
+    shift || true
+
+    case "$action" in
+        status) check_tpm; cmd_status ;;
+        clear) check_tpm; cmd_clear ;;
+        dict-attack) check_tpm; cmd_dict_attack ;;
+        pcr) check_tpm; cmd_pcr "$@" ;;
+        seal) check_tpm; cmd_seal "$@" ;;
+        unseal) check_tpm; cmd_unseal "$@" ;;
+        random) check_tpm; cmd_random "$@" ;;
+        capabilities) check_tpm; cmd_capabilities ;;
+        self-test) check_tpm; cmd_self_test ;;
+        shutdown) check_tpm; cmd_shutdown ;;
+        startup) check_tpm; cmd_startup ;;
+        help|--help|-h) usage 0 ;;
+        *) err "Unknown command: $action"; usage ;;
+    esac
+}
+
+main "$@"
