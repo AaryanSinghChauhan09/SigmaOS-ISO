@@ -244,7 +244,7 @@ mod tests {
 
     #[test]
     fn test_mint_migration_install_pipeline() {
-        let mut config = MigrationInstallerConfig {
+        let config = MigrationInstallerConfig {
             install_path: MigrationInstallPath::MigrateFromLinuxMint,
             theme_preset: DesktopThemePreset::MintFamiliarGreen,
             ..Default::default()
@@ -265,7 +265,7 @@ mod tests {
 
     #[test]
     fn test_omarchy_migration_install_pipeline() {
-        let mut config = MigrationInstallerConfig {
+        let config = MigrationInstallerConfig {
             install_path: MigrationInstallPath::MigrateFromOmarchy,
             theme_preset: DesktopThemePreset::OmarchyCatppuccinMocha,
             package_profile: PackageProfilePreset::ExOmarchyPower,
