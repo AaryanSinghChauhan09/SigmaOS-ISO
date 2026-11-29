@@ -14,9 +14,11 @@
 #   3. NEGATIVE — boot the UNSIGNED iso with the same enforced vars; the
 #      firmware must refuse it, so no marker ever appears.
 #
-# No serial console is required: the OVMF *.secboot.fd builds shipped by
-# some distros lack one. Host<->guest signalling is via files on the FAT
-# payload image and keystrokes via the QEMU monitor.
+# The OVMF *.secboot.fd builds shipped by some distros have no firmware
+# serial console, but the kernel cmdline is extended with console=ttyS0 so
+# once the kernel boots, all output lands on the QEMU serial socket and the
+# initramfs break shell is reachable there. Host<->guest signalling is via
+# files on the FAT payload image; keystrokes go through the QEMU monitor.
 #
 # Usage: qemu_secureboot_e2e.sh <secureboot.iso> <unsigned.iso> <ca.crt> <workdir> [timeout-sec]
 # Requires: qemu-system-x86_64, OVMF (secboot build preferred), mtools,
@@ -198,11 +200,14 @@ MON="unix:$WORK/monitor.sock,server=on,wait=off"
 
 qemu_boot() { # $1=name $2=iso
     QEMU_LOG="$WORK/$1.log"; : > "$QEMU_LOG"
-    local monsock; monsock="$WORK/monitor-$1.sock"; rm -f "$monsock"
+    local monsock sersock; monsock="$WORK/monitor-$1.sock"; rm -f "$monsock"
+    sersock="$WORK/serial-$1.sock"; rm -f "$sersock"
     qemu-system-x86_64 \
         -m 4096 -smp 4 \
         -display none \
         -monitor "unix:$monsock,server=on,wait=off" \
+        -chardev "socket,id=ser0,path=$sersock,server=on,wait=off" \
+        -serial chardev:ser0 \
         -drive "if=pflash,format=raw,readonly=on,file=$OVMF_CODE" \
         -drive "if=pflash,format=raw,file=$VARS_IMG" \
         -global "driver=cfi.pflash01,property=secure,value=on" \
@@ -212,6 +217,7 @@ qemu_boot() { # $1=name $2=iso
         -no-reboot 2>"$WORK/$1.qemu.err" &
     QEMU_PID=$!
     MON_SOCK="$monsock"
+    SER_SOCK="$sersock"
 }
 
 # --- QEMU monitor driver ------------------------------------------------------
@@ -225,66 +231,93 @@ qemu_boot() { # $1=name $2=iso
 cat > "$WORK/drive.py" <<'PYEOF'
 import socket, sys, time
 
-sock_path, mode, budget = sys.argv[1], sys.argv[2], int(sys.argv[3])
+mon_path, ser_path, mode, budget = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
 
 KEYMAP = {' ': 'spc', '/': 'slash', '.': 'dot', ';': 'semicolon',
           '-': 'minus', '_': 'shift-minus', '=': 'equal', ',': 'comma'}
-
 def keyname(ch): return KEYMAP.get(ch, ch)
 
-s = None
-for _ in range(400):
-    try:
-        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        s.connect(sock_path); s.settimeout(0.3); break
-    except OSError:
-        time.sleep(0.25)
-if s is None: raise SystemExit('monitor connect timeout')
+def unix_conn(path, tries=400, delay=0.25):
+    for _ in range(tries):
+        try:
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            s.connect(path); return s
+        except OSError:
+            time.sleep(delay)
+    return None
 
-def drain():
+# --- monitor: drive systemd-boot editor to append ' break console=ttyS0' ---
+m = unix_conn(mon_path)
+if m is None: raise SystemExit('monitor connect timeout')
+m.settimeout(0.3)
+def m_drain():
     try:
-        while s.recv(65536): pass
+        while m.recv(65536): pass
     except Exception: pass
-
-def cmd(c):
+def m_cmd(c):
     try:
-        s.sendall(c.encode() + b'\n'); time.sleep(0.15); drain()
+        m.sendall(c.encode() + b'\n'); time.sleep(0.15); m_drain()
     except OSError: pass
+def m_key(k): m_cmd('sendkey ' + k)
+def m_type(t):
+    for ch in t: m_key(keyname(ch))
 
-def sendkey(k): cmd('sendkey ' + k)
-def type_str(t):
-    for ch in t:
-        sendkey(keyname(ch))
-
-if mode == 'enroll':
-    guest_cmd = 'mkdir /mnt/enr;mount /dev/vda /mnt/enr;sh /mnt/enr/enroll.sh'
-else:
-    guest_cmd = 'mkdir /mnt/enr;mount /dev/vda /mnt/enr;touch /mnt/enr/DONEBOOT;sync'
-
-# menu -> top entry -> editor -> append ' break' -> boot edited entry
 time.sleep(55)
-for _ in range(3): sendkey('k')
+for _ in range(3): m_key('k')
 time.sleep(0.5)
-sendkey('e')
+m_key('e')
 time.sleep(4)
-sendkey('end')
-type_str(' break')
+m_key('end')
+m_type(' break console=ttyS0')
 time.sleep(0.3)
-sendkey('ret')
+m_key('ret')
 
-# initramfs break shell -> guest command
-time.sleep(55)
-type_str(guest_cmd)
-sendkey('ret')
+# --- serial: kernel+initramfs output now lands here; break shell is typable ---
+s = unix_conn(ser_path)
+serlog = open(sys.argv[5], 'wb') if len(sys.argv) > 5 else None
+def ser_read_all(idle=0.5, cap=8.0):
+    # Read until `idle` seconds pass with no data or `cap` seconds total —
+    # a hard per-recv timeout alone spins forever on a streaming console.
+    out = b''; s.settimeout(idle); end = time.time() + cap
+    while time.time() < end:
+        try:
+            c = s.recv(65536)
+            if not c: break
+            out += c
+        except Exception:
+            break
+    return out
+
+def ser_expect(token, timeout):
+    buf = b''; end = time.time() + timeout
+    while time.time() < end:
+        chunk = ser_read_all(0.5)
+        if chunk:
+            buf += chunk
+            if serlog: serlog.write(chunk); serlog.flush()
+            if token in buf: return True
+    return token in buf
+
+if s is not None:
+    # wait for the initramfs break shell (busybox prompt on ttyS0)
+    ser_expect(b'#', 90)
+    time.sleep(3)  # let the prompt settle so input isn't eaten mid-boot
+    guest_cmd = ('mkdir /mnt/enr;mount /dev/vda /mnt/enr;'
+                 + ('sh /mnt/enr/enroll.sh' if mode == 'enroll'
+                    else 'touch /mnt/enr/DONEBOOT;sync'))
+    s.sendall(guest_cmd.encode() + b'\n')
+    ser_expect(b'#', 30)
+    ser_read_all(2)
+    if serlog: serlog.close()
 
 # allow marker write, then stop the VM
-time.sleep(45)
-cmd('system_powerdown'); time.sleep(3); cmd('quit')
+time.sleep(30)
+m_cmd('system_powerdown'); time.sleep(3); m_cmd('quit')
 PYEOF
 
 run_phase() { # $1=name $2=iso $3=mode(enroll|boot) $4=budget
     qemu_boot "$1" "$2"
-    python3 "$WORK/drive.py" "$MON_SOCK" "$3" "$4" &
+    python3 "$WORK/drive.py" "$MON_SOCK" "$SER_SOCK" "$3" "$4" "$WORK/$1.serial.log" &
     local drv=$!
     # wait for QEMU to exit (quit) or budget+margin
     local waited=0
