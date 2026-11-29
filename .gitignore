@@ -30,3 +30,4 @@ out/
 work/
 
 build/
+!AGENTS.md
