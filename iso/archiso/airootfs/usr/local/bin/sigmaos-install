@@ -580,6 +580,30 @@ case "$SESSION_CHOICE" in
         ;;
 esac
 
+# Software-rendering fallbacks for graphical sessions launched by a display
+# manager. SDDM does not read .bash_profile, so the env must live in
+# systemd's environment.d — this is what lets sway/i3/hyprland boot on
+# VMs/llvmpipe regardless of how the session is started.
+mkdir -p "$MNT/home/$USERNAME/.config/environment.d"
+case "$SESSION_CHOICE" in
+    hyprland|sway)
+        cat > "$MNT/home/$USERNAME/.config/environment.d/90-sigmaos.conf" <<'ENV'
+WLR_RENDERER=pixman
+WLR_DRM_NO_ATOMIC=1
+LIBGL_ALWAYS_SOFTWARE=1
+GALLIUM_DRIVER=llvmpipe
+ENV
+        ;;
+    *)
+        # i3 (X11) and Plasma (KWin — not wlroots, so no WLR_* vars).
+        cat > "$MNT/home/$USERNAME/.config/environment.d/90-sigmaos.conf" <<'ENV'
+LIBGL_ALWAYS_SOFTWARE=1
+GALLIUM_DRIVER=llvmpipe
+ENV
+        ;;
+esac
+chown -R "$USERNAME:$USERNAME" "$MNT/home/$USERNAME/.config/environment.d" 2>/dev/null || true
+
 # Display manager bring-up. SDDM is used by Plasma (always) and by console
 # sessions when selected; it auto-detects session .desktop files. Sway/i3/
 # Plasma ship their own via packages — only Hyprland needs one written.
