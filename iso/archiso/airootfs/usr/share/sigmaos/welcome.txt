@@ -73,6 +73,12 @@ Useful Commands
   sigmaos-snapshot list   List available snapshots
   sigmaos-snapshot rollback <snapshot>  Rollback to snapshot
   sigmaos-update          System update
+  sigmaos-yay             AUR helper (yay/paru-style)
+  sigmaos-flatpak         Flatpak wrapper
+  sigmaos-luks            LUKS disk encryption
+  sigmaos-tpm             TPM 2.0 utility
+  sigmaos-bootctl         systemd-boot utility
+  sigmaos-reflector       Mirrorlist optimizer
   aa-status               Check AppArmor status
   sudo sigmaos-install    Install SigmaOS to disk
   reflector --save /etc/pacman.d/mirrorlist  Update mirrors
