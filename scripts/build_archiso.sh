@@ -98,6 +98,12 @@ validate_profile() {
     "$PROFILE_DIR/airootfs/usr/local/bin/sigmaos-install"
     "$PROFILE_DIR/airootfs/etc/hostname"
     "$PROFILE_DIR/airootfs/etc/locale.conf"
+    "$PROFILE_DIR/airootfs/usr/local/bin/sigmaos-yay"
+    "$PROFILE_DIR/airootfs/usr/local/bin/sigmaos-flatpak"
+    "$PROFILE_DIR/airootfs/usr/local/bin/sigmaos-luks"
+    "$PROFILE_DIR/airootfs/usr/local/bin/sigmaos-tpm"
+    "$PROFILE_DIR/airootfs/usr/local/bin/sigmaos-bootctl"
+    "$PROFILE_DIR/airootfs/usr/local/bin/sigmaos-reflector"
   )
 
   for f in "${required_files[@]}"; do
