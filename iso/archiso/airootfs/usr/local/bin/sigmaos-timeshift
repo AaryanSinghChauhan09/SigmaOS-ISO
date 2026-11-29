@@ -28,8 +28,8 @@ success() { echo -e "${GREEN}[timeshift]${RESET} $*"; }
 warn()    { echo -e "${YELLOW}[timeshift]${RESET} $*"; }
 err()     { echo -e "${RED}[timeshift]${RESET} $*" >&2; }
 
-SNAPSHOT_DIR="/var/lib/sigmaos/snapshots"
-CONFIG_FILE="$HOME/.config/sigmaos/timeshift.conf"
+SNAPSHOT_DIR="${SIGMAOS_SNAPSHOT_DIR:-/var/lib/sigmaos/snapshots}"
+CONFIG_FILE="${SIGMAOS_TIMESHIFT_CONFIG:-$HOME/.config/sigmaos/timeshift.conf}"
 
 # Default configuration
 DEFAULT_CONFIG='{
@@ -71,8 +71,8 @@ EOF
 # Ensure snapshot directory exists
 ensure_snapshot_dir() {
     if [[ ! -d "$SNAPSHOT_DIR" ]]; then
-        sudo mkdir -p "$SNAPSHOT_DIR"
-        sudo chown "$USER:$USER" "$SNAPSHOT_DIR"
+        mkdir -p "$SNAPSHOT_DIR" 2>/dev/null \
+            || { sudo mkdir -p "$SNAPSHOT_DIR" && sudo chown "$USER:$USER" "$SNAPSHOT_DIR"; }
     fi
 }
 
@@ -84,6 +84,50 @@ load_config() {
         CONFIG="$DEFAULT_CONFIG"
         mkdir -p "$(dirname "$CONFIG_FILE")"
         echo "$CONFIG" > "$CONFIG_FILE"
+    fi
+}
+
+# Read a JSON config value (empty when unavailable).
+cfg_get() {
+    local key="$1" default="${2:-}"
+    if command -v jq >/dev/null 2>&1; then
+        jq -r --arg k "$key" --arg d "$default" \
+            '.[$k] // $d' <<< "$CONFIG" 2>/dev/null || echo "$default"
+    else
+        echo "$default"
+    fi
+}
+
+# Backup one directory tree into the snapshot, honoring excludes.
+# Prefer rsync; fall back to cp -a.
+backup_dir() {
+    local src="$1" dest="$2"
+    [[ -d "$src" ]] || return 0
+    mkdir -p "$dest"
+    local excludes=()
+    local pat
+    while IFS= read -r pat; do
+        [[ -n "$pat" ]] && excludes+=(--exclude "$pat")
+    done < <(cfg_get exclude_patterns "" | jq -r '.[]?' 2>/dev/null || true)
+    if command -v rsync >/dev/null 2>&1; then
+        sudo rsync -a "${excludes[@]}" "$src/" "$dest/" 2>/dev/null \
+            || warn "  rsync failed for $src (continuing)"
+    else
+        # cp fallback: no exclude support, copy whole tree
+        sudo cp -a "$src/." "$dest/" 2>/dev/null \
+            || warn "  copy failed for $src (continuing)"
+    fi
+}
+
+# Directories backed up by `create` (relative to /).
+snapshot_sources() {
+    # Always: /etc, /boot, pacman local DB (package state for restore).
+    echo "/etc"
+    echo "/boot"
+    echo "/var/lib/pacman/local"
+    # Optionally user home.
+    if [[ "$(cfg_get include_home false)" == "true" ]]; then
+        echo "$HOME"
     fi
 }
 
@@ -100,10 +144,8 @@ cmd_create() {
     info "Creating snapshot: $snapshot_name"
     info "Description: $description"
 
-    # Create snapshot directory
     mkdir -p "$snapshot_path"
 
-    # Save system information
     cat > "$snapshot_path/info.txt" <<EOF
 Snapshot: $snapshot_name
 Description: $description
@@ -113,20 +155,22 @@ Kernel: $(uname -r)
 User: $USER
 EOF
 
-    # Create system backup (simplified - in real implementation would use rsync/btrfs)
     info "Backing up system files..."
+    local src rel manifest="["
+    local first=1
+    while IFS= read -r src; do
+        [[ -d "$src" ]] || { warn "  skipping missing $src"; continue; }
+        rel="${src#/}"
+        rel="${rel//\//_}"
+        info "  Backing up $src..."
+        backup_dir "$src" "$snapshot_path/$rel"
+        [[ $first -eq 0 ]] && manifest+=","
+        manifest+="{\"src\":\"$src\",\"dir\":\"$rel\"}"
+        first=0
+    done < <(snapshot_sources)
+    manifest+="]"
+    echo "$manifest" > "$snapshot_path/manifest.json"
 
-    # Backup critical directories
-    for dir in /etc /boot /usr/lib/modules; do
-        if [[ -d "$dir" ]]; then
-            info "  Backing up $dir..."
-            # In real implementation: rsync -a --delete "$dir" "$snapshot_path/$(basename $dir)/"
-            # For now, just create placeholder
-            mkdir -p "$snapshot_path/$(basename $dir)"
-        fi
-    done
-
-    # Create metadata
     cat > "$snapshot_path/metadata.json" <<EOF
 {
   "name": "$snapshot_name",
@@ -200,13 +244,37 @@ cmd_restore() {
 
     info "Restoring system from snapshot..."
 
-    # In real implementation: restore files from snapshot
-    # For now, just show what would be restored
-    info "Restoring /etc..."
-    info "Restoring /boot..."
-    info "Restoring /usr/lib/modules..."
+    # Restore each recorded source from its snapshot directory.
+    local restored=0 failed=0
+    if command -v jq >/dev/null 2>&1 && [[ -f "$snapshot_path/manifest.json" ]]; then
+        while IFS=$'\t' read -r src dir; do
+            local sdir="$snapshot_path/$dir"
+            [[ -d "$sdir" ]] || { warn "  missing backup dir for $src"; failed=$((failed+1)); continue; }
+            info "Restoring $src..."
+            if command -v rsync >/dev/null 2>&1; then
+                sudo rsync -a --delete "$sdir/" "$src/" || { warn "  rsync restore failed for $src"; failed=$((failed+1)); continue; }
+            else
+                sudo mkdir -p "$src" && sudo cp -a "$sdir/." "$src/" || { warn "  copy restore failed for $src"; failed=$((failed+1)); continue; }
+            fi
+            restored=$((restored+1))
+        done < <(jq -r '.[] | "\(.src)\t\(.dir)"' "$snapshot_path/manifest.json")
+    else
+        # Legacy snapshots without manifest: restore known dirs by name.
+        for pair in "etc:etc" "boot:boot" "var_lib_pacman_local:var/lib/pacman/local"; do
+            local dir="${pair%%:*}" target="${pair##*:}"
+            local sdir="$snapshot_path/$dir"
+            [[ -d "$sdir" ]] || continue
+            info "Restoring $target..."
+            sudo mkdir -p "$target"
+            sudo cp -a "$sdir/." "$target/" && restored=$((restored+1)) || failed=$((failed+1))
+        done
+    fi
 
-    success "System restored from snapshot: $snapshot_name"
+    if [[ $failed -gt 0 ]]; then
+        err "Restore finished with $failed failure(s) ($restored restored)"
+        exit 1
+    fi
+    success "System restored from snapshot: $snapshot_name ($restored source(s))"
     warn "Please reboot to complete the restore"
 }
 
