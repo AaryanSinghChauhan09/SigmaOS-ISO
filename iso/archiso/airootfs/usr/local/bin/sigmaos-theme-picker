@@ -1,6 +1,21 @@
 #!/bin/bash
-# sigmaos-theme-picker — interactive theme chooser via rofi/dmenu.
+# sigmaos-theme-picker — interactive theme chooser via the session's launcher.
+# Uses rofi on Hyprland/i3, wofi on Sway; refuses on sessions without a
+# supported panel theme (Plasma/i3 use their own toolkit styling).
 set -euo pipefail
 
-choice=$(sigmaos-theme list | tail -n +2 | rofi -dmenu -i -p "SigmaOS theme:" -mesg "Pick a theme, Enter to apply" 2>/dev/null || true)
+# Pick the dmenu-style launcher the running session actually ships.
+dmenu_cmd() {
+  if pgrep -x sway >/dev/null 2>&1 || [ -n "${SWAYSOCK:-}" ]; then
+    command -v wofi >/dev/null 2>&1 && { echo "wofi --dmenu"; return; }
+  fi
+  command -v rofi >/dev/null 2>&1 && { echo "rofi -dmenu -i"; return; }
+  command -v dmenu >/dev/null 2>&1 && { echo "dmenu -i"; return; }
+  return 1
+}
+
+DMENU="$(dmenu_cmd)" || { echo "sigmaos-theme-picker: no launcher (rofi/wofi/dmenu) found" >&2; exit 1; }
+
+# shellcheck disable=SC2086
+choice=$(sigmaos-theme list | tail -n +2 | $DMENU 2>/dev/null || true)
 [ -n "$choice" ] && sigmaos-theme "$choice"

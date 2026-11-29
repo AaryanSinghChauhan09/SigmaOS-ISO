@@ -26,21 +26,42 @@ backup() {
   echo "Backup saved to $BACKUP_DIR"
 }
 
+# Detect the running desktop session so we only touch configs that session
+# actually reads. Mirrors sigmaos-doctor's session detection.
+detect_session() {
+  if pgrep -x Hyprland >/dev/null 2>&1 || [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then echo hyprland
+  elif pgrep -x sway >/dev/null 2>&1 || [ -n "${SWAYSOCK:-}" ]; then echo sway
+  elif pgrep -x i3 >/dev/null 2>&1; then echo i3
+  elif pgrep -x plasmashell >/dev/null 2>&1 || pgrep -x kwin_wayland >/dev/null 2>&1; then echo plasma
+  else echo ""; fi
+}
+
 apply() {
   local name="$1"
   [ -d "$THEMES_DIR/$name" ] || die "unknown theme '$name' (try: sigmaos-theme list)"
+  local session; session="$(detect_session)"
+  case "$session" in
+    hyprland|sway) ;;
+    plasma|i3) die "theme '$name' targets the waybar/hyprland sessions; $session uses its own toolkit theming" ;;
+    *) die "no supported desktop session detected (Hyprland/Sway required)" ;;
+  esac
   backup
   mkdir -p "$HOME/.config/hypr" "$HOME/.config/waybar"
-  cp "$THEMES_DIR/$name/hyprland.conf" "$HYPR_CONF"
+  if [ "$session" = hyprland ]; then
+    cp "$THEMES_DIR/$name/hyprland.conf" "$HYPR_CONF"
+  fi
+  # Both Hyprland and Sway read the waybar stylesheet.
   cp "$THEMES_DIR/$name/style.css" "$WAYBAR_CSS"
-  # Reload waybar if running; hyprland picks up colors on next reload
+  # Reload the panel + compositor if running.
   if pgrep -x waybar >/dev/null 2>&1; then
     pkill -x waybar; sleep 0.5; waybar >/dev/null 2>&1 &
   fi
-  if command -v hyprctl >/dev/null 2>&1; then
+  if [ "$session" = hyprland ] && command -v hyprctl >/dev/null 2>&1; then
     hyprctl reload >/dev/null 2>&1 || true
+  elif [ "$session" = sway ] && command -v swaymsg >/dev/null 2>&1; then
+    swaymsg reload >/dev/null 2>&1 || true
   fi
-  echo "Theme '$name' applied. Restart apps to see full effect."
+  echo "Theme '$name' applied ($session). Restart apps to see full effect."
 }
 
 reset() {
@@ -48,11 +69,16 @@ reset() {
   local latest
   latest=$(ls -1dt "$HOME/.config/sigmaos-backups"/*/ 2>/dev/null | head -1 || true)
   [ -n "$latest" ] || die "no backups found"
-  cp -a "$latest/hyprland.conf" "$HYPR_CONF" 2>/dev/null || true
+  local session; session="$(detect_session)"
+  [ "$session" = hyprland ] && cp -a "$latest/hyprland.conf" "$HYPR_CONF" 2>/dev/null || true
   cp -a "$latest/style.css" "$WAYBAR_CSS" 2>/dev/null || true
-  [ -f "$HYPR_CONF" ] || cp /etc/skel/.config/hypr/hyprland.conf "$HYPR_CONF" 2>/dev/null || true
+  if [ "$session" = hyprland ]; then
+    [ -f "$HYPR_CONF" ] || cp /etc/skel/.config/hypr/hyprland.conf "$HYPR_CONF" 2>/dev/null || true
+  fi
   [ -f "$WAYBAR_CSS" ] || cp /etc/skel/.config/waybar/style.css "$WAYBAR_CSS" 2>/dev/null || true
-  pkill -x waybar 2>/dev/null; sleep 0.5; waybar >/dev/null 2>&1 &
+  if pgrep -x waybar >/dev/null 2>&1; then
+    pkill -x waybar 2>/dev/null; sleep 0.5; waybar >/dev/null 2>&1 &
+  fi
   echo "Config restored from $latest"
 }
 
