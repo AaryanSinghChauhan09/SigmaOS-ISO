@@ -52,6 +52,110 @@ if [[ $DESTRUCTIVE_AUTH -eq 1 && "$CONFIRM_DISK_MATCH" == "$TARGET_DEV" ]]; then
     DRY_RUN=0
 fi
 
+# --- Component selection -----------------------------------------------------
+# Single-select per subsystem. Only options backed by real Arch packages
+# are offered; init (systemd) and package manager (pacman) are fixed by
+# the distribution design and intentionally not selectable.
+choose() { # $1=prompt, $2..=options -> sets SELECT_IDX/SELECT_TXT
+    local prompt="$1"; shift
+    echo "$prompt"
+    select SELECT_TXT in "$@"; do
+        [[ -n "$SELECT_TXT" ]] && { SELECT_IDX=$REPLY; return 0; }
+        echo "Invalid selection."
+    done
+}
+
+# Non-interactive defaults (env-overridable for automation/e2e).
+SESSION_CHOICE="${SIGMAOS_SESSION:-hyprland}"
+BOOTLOADER_CHOICE="${SIGMAOS_BOOTLOADER:-grub}"
+SHELL_CHOICE="${SIGMAOS_SHELL:-bash}"
+if [[ -t 0 && -z "${SIGMAOS_NONINTERACTIVE:-}" ]]; then
+    choose "Desktop session (DE/WM + display server):" \
+        "hyprland — Hyprland (Wayland, default)" \
+        "sway     — Sway (Wayland, i3-compatible)" \
+        "i3       — i3 (X11)" \
+        "plasma   — KDE Plasma (Wayland)"
+    SESSION_CHOICE="$(echo "$SELECT_TXT" | awk '{print $1}')"
+    choose "Bootloader:" \
+        "grub        — GRUB (default)" \
+        "systemd-boot — systemd-boot (matches live ISO)"
+    BOOTLOADER_CHOICE="$(echo "$SELECT_TXT" | awk '{print $1}')"
+    choose "Login shell / dotfile set:" \
+        "bash — bash + starship (default)" \
+        "zsh  — zsh + starship" \
+        "fish — fish + starship"
+    SHELL_CHOICE="$(echo "$SELECT_TXT" | awk '{print $1}')"
+fi
+
+# Base set: always installed regardless of session/bootloader/shell.
+BASE_PKGS="base base-devel linux linux-firmware linux-headers intel-ucode amd-ucode \
+systemd systemd-sysvcompat sudo btrfs-progs e2fsprogs dosfstools xfsprogs ntfs-3g \
+exfatprogs parted smartmontools efibootmgr grub os-prober gptfdisk \
+pacman-contrib arch-install-scripts sbctl \
+xdg-utils xdg-user-dirs \
+noto-fonts ttf-jetbrains-mono ttf-font-awesome papirus-icon-theme adw-gtk-theme \
+gnome-themes-extra qt5ct qt6ct kvantum nwg-look \
+thunar thunar-volman thunar-archive-plugin file-roller p7zip unzip zip tar gzip bzip2 xz zstd \
+gvfs gvfs-mtp gvfs-smb gvfs-afc \
+neovim bash zsh fish starship tmux lazygit \
+btop htop fastfetch tree fzf ripgrep fd bat jq eza zoxide duf procs dust \
+hyperfine gping doggo sd python python-pip \
+accountsservice upower power-profiles-daemon \
+gamemode mangohud mesa vulkan-icd-loader lib32-mesa lib32-vulkan-icd-loader \
+chromium tpm2-tools \
+networkmanager network-manager-applet nm-connection-editor iwd bluez bluez-utils blueman \
+curl wget git openssh rsync"
+
+# Per-session package sets (display server is implied by the session).
+case "$SESSION_CHOICE" in
+    hyprland)
+        SESSION_NAME="Hyprland"; DS_NAME="Wayland"
+        SESSION_PKGS="hyprland hyprpaper hypridle hyprlock waybar foot rofi-wayland dunst \
+grim slurp swappy wl-clipboard cliphist wtype \
+xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xdg-desktop-portal-wlr \
+xorg-xwayland polkit-gnome brightnessctl playerctl \
+kanshi wlr-randr hyprsunset hyprpicker wayvnc wf-recorder kooha \
+pipewire pipewire-pulse pipewire-alsa pipewire-jack wireplumber pavucontrol \
+mpv imv mesa-utils libva-utils hyprshot"
+        ;;
+    sway)
+        SESSION_NAME="Sway"; DS_NAME="Wayland"
+        SESSION_PKGS="sway swaybg waybar foot wofi dunst \
+grim slurp wl-clipboard wtype \
+xdg-desktop-portal-wlr xdg-desktop-portal-gtk \
+xorg-xwayland polkit-gnome brightnessctl playerctl \
+pipewire pipewire-pulse pipewire-alsa pipewire-jack wireplumber pavucontrol \
+mpv imv mesa-utils libva-utils"
+        ;;
+    i3)
+        SESSION_NAME="i3"; DS_NAME="X11"
+        SESSION_PKGS="i3 i3status i3blocks dmenu rofi polkit-gnome \
+xorg-server xorg-xinit xorg-xrandr xorg-xbacklight nitrogen st \
+alacritty scrot maim pipewire pipewire-pulse pipewire-alsa wireplumber pavucontrol \
+mpv imv mesa-utils libva-utils"
+        ;;
+    plasma)
+        SESSION_NAME="KDE Plasma"; DS_NAME="Wayland"
+        SESSION_PKGS="plasma-meta plasma-workspace plasma-desktop sddm \
+kde-gtk-config kvantum breeze-icons qt5ct qt6ct \
+dolphin konsole kate ark gwenview okular spectacle \
+pipewire pipewire-pulse pipewire-alsa wireplumber pavucontrol \
+mpv imv mesa-utils libva-utils xorg-xwayland"
+        ;;
+    *) echo "Error: unknown session '$SESSION_CHOICE'" >&2; exit 1 ;;
+esac
+
+case "$BOOTLOADER_CHOICE" in
+    grub)          BOOTLOADER="GRUB" ;;
+    systemd-boot)  BOOTLOADER="systemd-boot" ;;
+    *) echo "Error: unknown bootloader '$BOOTLOADER_CHOICE'" >&2; exit 1 ;;
+esac
+
+SHELL_NAME="${SHELL_CHOICE}"
+PKGS="$BASE_PKGS $SESSION_PKGS"
+
+echo "[select] session=$SESSION_NAME ds=$DS_NAME bootloader=$BOOTLOADER shell=$SHELL_NAME"
+
 if [[ $DRY_RUN -eq 1 ]]; then
     cat <<EOF
 [WARN] DRY RUN — nothing will be written.
@@ -59,8 +163,10 @@ if [[ $DRY_RUN -eq 1 ]]; then
 [PLAN]   p1: 1 GiB  FAT32   -> /boot   (EFI System Partition)
 [PLAN]   p2: rest   Btrfs   -> /       subvols: @ @home @snapshots @var_log @var_tmp
 [PLAN] FS:          btrfs compress=zstd:3,noatime (+ SSD optimizations if detected)
-[PLAN] Bootloader:  GRUB (UEFI)
-[PLAN] Desktop:     Hyprland + waybar + foot + thunar + pipewire
+[PLAN] Bootloader:  $BOOTLOADER
+[PLAN] Session:     $SESSION_NAME (display server: $DS_NAME)
+[PLAN] Shell:       $SHELL_NAME
+[PLAN] Init:        systemd (fixed — package manager: pacman, fixed)
 [PLAN] Packages:    desktop-parity set (see pacstrap below)
 To execute: sigmaos-install --destructive --confirm-disk $TARGET_DEV
 EOF
@@ -70,29 +176,7 @@ fi
 [[ $EUID -eq 0 ]] || { echo "Error: destructive install must run as root." >&2; exit 1; }
 
 MNT=/mnt/sigmaos-target
-PKGS="base base-devel linux linux-firmware linux-headers intel-ucode amd-ucode \
-systemd systemd-sysvcompat sudo btrfs-progs e2fsprogs dosfstools xfsprogs ntfs-3g \
-exfatprogs parted smartmontools efibootmgr grub os-prober gptfdisk \
-pacman-contrib arch-install-scripts sbctl \
-hyprland hyprpaper hypridle hyprlock waybar foot rofi-wayland dunst \
-grim slurp swappy wl-clipboard cliphist wtype \
-xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xdg-desktop-portal-wlr \
-xorg-xwayland polkit-gnome brightnessctl playerctl \
-kanshi wlr-randr hyprsunset hyprpicker wayvnc wf-recorder kooha \
-pipewire pipewire-pulse pipewire-alsa pipewire-jack wireplumber pavucontrol \
-mpv imv mesa-utils libva-utils \
-networkmanager network-manager-applet nm-connection-editor iwd bluez bluez-utils blueman \
-curl wget git openssh rsync xdg-utils xdg-user-dirs \
-noto-fonts ttf-jetbrains-mono ttf-font-awesome papirus-icon-theme adw-gtk-theme \
-gnome-themes-extra qt5ct qt6ct kvantum nwg-look \
-thunar thunar-volman thunar-archive-plugin file-roller p7zip unzip zip tar gzip bzip2 xz zstd \
-gvfs gvfs-mtp gvfs-smb gvfs-afc \
-neovim bash zsh starship tmux lazygit \
-btop htop fastfetch tree fzf ripgrep fd bat jq eza zoxide duf procs dust \
-hyperfine gping doggo sd python python-pip \
-accountsservice upower power-profiles-daemon \
-gamemode mangohud mesa vulkan-icd-loader lib32-mesa lib32-vulkan-icd-loader \
-chromium hyprshot tpm2-tools"
+
 
 echo "[1/9] Partitioning $TARGET_DEV (GPT)..."
 sgdisk --zap-all "$TARGET_DEV"
@@ -248,7 +332,34 @@ for hook in /etc/pacman.d/hooks/*sigmaos*.hook /etc/pacman.d/hooks/clean_package
 done
 [[ -f /etc/sudoers.d/wheel ]] && cp -a /etc/sudoers.d/wheel "$MNT/etc/sudoers.d/"
 
-echo "[7/9] Configuring bootloader (GRUB) + initramfs..."
+echo "[7/9] Configuring bootloader ($BOOTLOADER) + initramfs..."
+if [[ "$BOOTLOADER_CHOICE" == "systemd-boot" ]]; then
+    arch-chroot "$MNT" bash -c '
+        set -e
+        [[ -e /boot/vmlinuz-linux ]] || cp /usr/lib/modules/*/vmlinuz /boot/vmlinuz-linux
+        if ! compgen -G "/etc/mkinitcpio.d/*.preset" >/dev/null; then
+            printf "PRESETS=(\"default\" \"fallback\")\n" > /etc/mkinitcpio.d/linux.preset
+        fi
+        mkinitcpio -P
+        # systemd-boot on the ESP: fallback loader + loader.conf + entry.
+        mkdir -p /boot/EFI/BOOT /boot/loader/entries
+        cp /usr/lib/systemd/boot/efi/systemd-bootx64.efi /boot/EFI/BOOT/BOOTX64.EFI
+        cat > /boot/loader/loader.conf <<LDR
+        default sigmaos.conf
+timeout 3
+editor no
+LDR
+        KVER="$(ls /usr/lib/modules | head -1)"
+        cat > /boot/loader/entries/sigmaos.conf <<ENT
+        title   SigmaOS
+        linux   /vmlinuz-linux
+        initrd  /initramfs-linux.img
+        options root=LABEL=SIGMAOS_ROOT rootflags=subvol=@ rw quiet splash
+ENT
+        bootctl install 2>/dev/null || true
+        systemctl enable NetworkManager bluetoothd fstrim.timer 2>/dev/null || true
+    '
+else
 arch-chroot "$MNT" bash -c '
     set -e
     # Ensure the kernel + initramfs exist, then build all presets.
@@ -280,6 +391,7 @@ arch-chroot "$MNT" bash -c '
     done
     systemctl enable NetworkManager bluetoothd fstrim.timer 2>/dev/null || true
 '
+fi
 
 echo "[8/9] First-boot configuration..."
 read -rsp "Root password (leave empty to set later): " ROOT_PW || true
@@ -300,7 +412,7 @@ while :; do
     echo "Passwords do not match — try again." >&2
 done
 arch-chroot "$MNT" bash -c "
-    useradd -m -G wheel,audio,video,storage,input -s /bin/bash '$USERNAME' 2>/dev/null || true
+    useradd -m -G wheel,audio,video,storage,input -s /bin/$SHELL_CHOICE '$USERNAME' 2>/dev/null || true
     echo '$USERNAME ALL=(ALL) ALL' > /etc/sudoers.d/$USERNAME
     chmod 440 /etc/sudoers.d/$USERNAME
     echo 'en_US.UTF-8 UTF-8' > /etc/locale.gen
@@ -311,8 +423,30 @@ arch-chroot "$MNT" bash -c "
 printf '%s:%s\n' "$USERNAME" "$USER_PW" | arch-chroot "$MNT" chpasswd
 unset USER_PW USER_PW2 ROOT_PW
 
+# Session bring-up: plasma uses its display manager; sway/i3 get a
+# per-user launcher written into the home dir; hyprland keeps the
+# skel .bash_profile path used by the live ISO.
+case "$SESSION_CHOICE" in
+    plasma)
+        arch-chroot "$MNT" systemctl enable sddm 2>/dev/null || true
+        ;;
+    sway)
+        mkdir -p "$MNT/home/$USERNAME"
+        printf 'exec sway\n' > "$MNT/home/$USERNAME/.bash_profile"
+        chown "$USERNAME:$USERNAME" "$MNT/home/$USERNAME/.bash_profile" 2>/dev/null || true
+        ;;
+    i3)
+        mkdir -p "$MNT/home/$USERNAME"
+        printf 'exec startx\n' > "$MNT/home/$USERNAME/.bash_profile"
+        printf 'exec i3\n' > "$MNT/home/$USERNAME/.xinitrc"
+        chown "$USERNAME:$USERNAME" "$MNT/home/$USERNAME/.bash_profile" \
+            "$MNT/home/$USERNAME/.xinitrc" 2>/dev/null || true
+        ;;
+esac
+
 # One-step desktop: autologin $USERNAME on tty1 so the installed system boots
-# straight into Hyprland via the skel .bash_profile (same as the live ISO).
+# straight into the selected session (Hyprland via skel .bash_profile, or
+# the per-session launcher written above).
 mkdir -p "$MNT/etc/systemd/system/getty@tty1.service.d"
 cat > "$MNT/etc/systemd/system/getty@tty1.service.d/autologin.conf" <<EOF
 [Service]
