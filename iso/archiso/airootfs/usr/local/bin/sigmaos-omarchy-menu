@@ -81,6 +81,18 @@ get_apps() {
         "SigmaOS Bootctl|sigmaos-bootctl|preferences-system"
         "SigmaOS Reflector|sigmaos-reflector|network-server"
         "SigmaOS Update|sigmaos-update|software-update-available"
+        "Calculator|omacalc|accessories-calculator"
+        "Terminal|omaterm|utilities-terminal"
+        "Files|omaview|folder"
+        "Text Editor|omawrite|accessories-text-editor"
+        "Video Player|omareel|multimedia-video-player"
+        "Pager|omapager|text-x-generic"
+        "Screenshot|omasnap|camera-photo"
+        "Media Cutter|omacut|video-x-generic"
+        "Network|omacon|network-workgroup"
+        "Cheatsheet|omachee|help-browser"
+        "Packages|omarchs|package-x-generic"
+        "Dotfiles|omadots|folder-templates"
     )
 
     apps+=("${sigmaos_tools[@]}")
