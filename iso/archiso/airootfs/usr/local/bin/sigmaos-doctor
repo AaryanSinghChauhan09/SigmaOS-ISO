@@ -42,19 +42,32 @@ systemctl is-system-running 2>/dev/null | grep -qE '^(running|degraded)$' \
   || warn "system state: $(systemctl is-system-running 2>/dev/null) (degraded units may need attention)"
 
 section "Display / Desktop"
+# Session-aware: the installer offers Hyprland/Sway (Wayland), i3 (X11),
+# and KDE Plasma — detect whichever display stack is actually active.
 if [ -n "${WAYLAND_DISPLAY:-}" ]; then
   ok "Wayland session active ($WAYLAND_DISPLAY)"
+elif [ -n "${DISPLAY:-}" ]; then
+  ok "X11 session active ($DISPLAY)"
 else
-  warn "No Wayland session — are you in a graphical session?"
+  warn "No graphical session — are you in a desktop session?"
 fi
-if pgrep -x Hyprland >/dev/null 2>&1; then
-  ok "Hyprland compositor running"
-else
-  warn "Hyprland not detected (fine on TTY; needed for desktop)"
-fi
-for app in waybar foot rofi; do
-  if pgrep -x "$app" >/dev/null 2>&1; then ok "$app running"; else warn "$app not running"; fi
+SESSION_PROC=""
+for p in Hyprland sway i3 kwin_x11 kwin_wayland plasmashell; do
+  pgrep -x "$p" >/dev/null 2>&1 && { SESSION_PROC="$p"; break; }
 done
+if [ -n "$SESSION_PROC" ]; then
+  ok "Session process running: $SESSION_PROC"
+else
+  warn "No desktop session process detected (fine on TTY)"
+fi
+# Panel/launcher checks only apply to the Hyprland/Sway sessions that ship
+# waybar+foot; other sessions have their own panels.
+case "$SESSION_PROC" in
+  Hyprland|sway)
+    for app in waybar foot rofi; do
+      pgrep -x "$app" >/dev/null 2>&1 && ok "$app running" || warn "$app not running"
+    done ;;
+esac
 
 section "Network"
 if systemctl is-active --quiet NetworkManager 2>/dev/null; then
