@@ -14,7 +14,13 @@ kernel and official Arch packages (`pacman`).
 - 3 tested themes: catppuccin, tokyo-night, gruvbox (`sigmaos-theme`)
 - `sigmaos-doctor` — one-command health check (session, network, audio, disk, updates)
 - `sigmaos-welcome` — first-login cheatsheet
-- `sigmaos-install` — installer (dry-run by default; destructive steps are guarded)
+- `sigmaos-install` — installer (dry-run by default; destructive steps are guarded).
+  Interactive installs offer single-select choices for session/DE+WM
+  (Hyprland, Sway, i3, KDE Plasma), bootloader (GRUB, systemd-boot),
+  login shell/dotfiles (bash, zsh, fish), and color theme
+  (tokyo-night, catppuccin, gruvbox). Serial/automation runs use
+  `SIGMAOS_SESSION`/`SIGMAOS_BOOTLOADER`/`SIGMAOS_SHELL`/`SIGMAOS_THEME`
+  env overrides or defaults.
 - Boots via BIOS (syslinux) **and** UEFI (systemd-boot)
 
 ## Live session credentials
