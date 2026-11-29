@@ -1,24 +1,233 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# sigma-aur: Lightweight Arch User Repository (AUR) helper
+# sigma-aur — SigmaOS AUR (Arch User Repository) helper
+#
+# Lightweight AUR helper inspired by yay/paru for SigmaOS.
+# Provides search, install, info, and update operations for AUR packages.
+#
+# Usage:
+#   sigma-aur search <query>    Search AUR packages
+#   sigma-aur info <pkg>        Show package details
+#   sigma-aur install <pkg>     Install package from AUR
+#   sigma-aur update [pkg]      Update AUR packages
+#   sigma-aur remove <pkg>      Remove installed AUR package
+#
+# Exit statuses: 0 success, 1 failure, 2 usage error.
 set -euo pipefail
 
-ACTION="${1:-}"
-PKGNAME="${2:-}"
+RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'
+BOLD='\033[1m'; RESET='\033[0m'
+info()    { echo -e "${CYAN}[aur]${RESET} $*"; }
+success() { echo -e "${GREEN}[aur]${RESET} $*"; }
+warn()    { echo -e "${YELLOW}[aur]${RESET} $*"; }
+err()     { echo -e "${RED}[aur]${RESET} $*" >&2; }
 
-case "$ACTION" in
-    search|-Ss)
-        echo "Searching AUR for: $PKGNAME"
-        curl -s "https://aur.archlinux.org/rpc/v5/search/$PKGNAME" | jq -r '.results[] | "\(.Name) (\(.Version)) [+\(.NumVotes)]\n    \(.Description)"'
-        ;;
-    install|-S)
-        echo "Fetching AUR PKGBUILD for: $PKGNAME"
-        TMPDIR=$(mktemp -d "/tmp/aur-$PKGNAME-XXXXXX")
-        git clone --depth 1 "https://aur.archlinux.org/$PKGNAME.git" "$TMPDIR"
-        (cd "$TMPDIR" && makepkg -si --noconfirm)
-        rm -rf "$TMPDIR"
-        ;;
-    *)
-        echo "Usage: sigma-aur search <pkg> | install <pkg>"
-        ;;
-esac
+AUR_API="https://aur.archlinux.org/rpc/v5"
+AUR_GIT="https://aur.archlinux.org"
+WORK_DIR="${TMPDIR:-/tmp}/sigmaos-aur.$$"
+
+cleanup() {
+    [[ -d "$WORK_DIR" ]] && rm -rf "$WORK_DIR"
+}
+trap cleanup EXIT
+
+usage() {
+    cat <<'EOF'
+sigma-aur — SigmaOS AUR helper
+
+Usage: sigma-aur <command> [args...]
+
+Commands:
+  search <query>    Search AUR for packages matching query
+  info <pkg>        Show detailed package information
+  install <pkg>     Clone and build package from AUR
+  update [pkg]      Update AUR packages (all if no pkg specified)
+  remove <pkg>      Remove installed AUR package
+
+Examples:
+  sigma-aur search firefox
+  sigma-aur info visual-studio-code-bin
+  sigma-aur install google-chrome
+  sigma-aur update
+  sigma-aur remove visual-studio-code-bin
+EOF
+    exit "${1:-2}"
+}
+
+check_deps() {
+    local missing=()
+    for cmd in curl jq git makepkg; do
+        command -v "$cmd" &>/dev/null || missing+=("$cmd")
+    done
+    if [[ ${#missing[@]} -gt 0 ]]; then
+        err "Missing required tools: ${missing[*]}"
+        err "Install with: sudo pacman -S ${missing[*]}"
+        exit 1
+    fi
+}
+
+# Search AUR packages
+cmd_search() {
+    local query="${1:?search requires a query}"
+    info "Searching AUR for: $query"
+
+    local results
+    results=$(curl -sf "$AUR_API/search/$query" | jq -r '
+        .results[] | "\(.Name)\t\(.Version)\t[+\(.NumVotes)]\t\(.Description)"
+    ')
+
+    if [[ -z "$results" ]]; then
+        warn "No packages found matching '$query'"
+        return 0
+    fi
+
+    printf "%-40s %-20s %-10s %s\n" "NAME" "VERSION" "VOTES" "DESCRIPTION"
+    printf "%.0s-" {1..100}; echo
+    echo "$results" | while IFS=$'\t' read -r name ver votes desc; do
+        printf "%-40s %-20s %-10s %s\n" "$name" "$ver" "$votes" "${desc:0:40}"
+    done
+}
+
+# Show package info
+cmd_info() {
+    local pkg="${1:?info requires a package name}"
+    info "Fetching info for: $pkg"
+
+    local data
+    data=$(curl -sf "$AUR_API/info/$pkg")
+
+    if ! echo "$data" | jq -e '.results[0]' &>/dev/null; then
+        err "Package '$pkg' not found in AUR"
+        exit 1
+    fi
+
+    echo "$data" | jq -r '.results[0] | "
+\033[1mName:\033[0m        \(.Name)
+\033[1mVersion:\033[0m     \(.Version)
+\033[1mDescription:\033[0m  \(.Description)
+\033[1mURL:\033[0m         \(.URL)
+\033[1mVotes:\033[0m       \(.NumVotes)
+\033[1mPopularity:\033[0m  \(.Popularity)
+\033[1mMaintainer:\033[0m  \(.Maintainer)
+\033[1mLast Modified:\033[0m \(.LastModified | tonumber | strftime("%Y-%m-%d %H:%M:%S"))
+\033[1mLicense:\033[0m     \(.License | join(", "))
+\033[1mDepends:\033[0m     \(.Depends | join(", "))
+\033[1mMake Deps:\033[0m   \(.MakeDepends | join(", "))
+\033[1mCheck Deps:\033[0m  \(.CheckDepends | join(", "))
+\033[1mConflicts:\033[0m   \(.Conflicts | join(", "))
+\033[1mProvides:\033[0m    \(.Provides | join(", "))
+\033[1mReplaces:\033[0m    \(.Replaces | join(", "))
+"'
+}
+
+# Install package from AUR
+cmd_install() {
+    local pkg="${1:?install requires a package name}"
+    mkdir -p "$WORK_DIR"
+    cd "$WORK_DIR"
+
+    info "Cloning AUR repository for: $pkg"
+    if ! git clone --depth 1 "$AUR_GIT/$pkg.git" "$WORK_DIR/$pkg" 2>/dev/null; then
+        err "Failed to clone $pkg from AUR"
+        err "Package may not exist or repository is unavailable"
+        exit 1
+    fi
+
+    cd "$WORK_DIR/$pkg"
+
+    # Check if PKGBUILD exists
+    if [[ ! -f PKGBUILD ]]; then
+        err "PKGBUILD not found in $pkg"
+        exit 1
+    fi
+
+    info "Building and installing: $pkg"
+    if ! makepkg -si --noconfirm; then
+        err "Failed to build/install $pkg"
+        err "Check the output above for details"
+        exit 1
+    fi
+
+    success "Installed $pkg successfully"
+
+    # Track in SigmaOS solver DB if available
+    if command -v sigmaos-pkg-solver &>/dev/null; then
+        echo "{\"name\":\"$pkg\",\"version\":\"aur\",\"arch\":\"$(uname -m)\",\"description\":\"Installed from AUR\",\"depends\":[],\"provides\":[],\"conflicts\":[],\"installed\":true}" | \
+        sigmaos-pkg-solver add --stdin 2>/dev/null || true
+    fi
+}
+
+# Update AUR packages
+cmd_update() {
+    local pkg="${1:-}"
+
+    if [[ -n "$pkg" ]]; then
+        # Update specific package
+        info "Updating AUR package: $pkg"
+        cmd_install "$pkg"
+    else
+        # Update all AUR packages
+        info "Updating all AUR packages..."
+
+        # Get list of installed AUR packages
+        local aur_pkgs
+        aur_pkgs=$(pacman -Qq | while read -r p; do
+            if pacman -Qi "$p" 2>/dev/null | grep -q "AUR"; then
+                echo "$p"
+            fi
+        done)
+
+        if [[ -z "$aur_pkgs" ]]; then
+            info "No AUR packages installed"
+            return 0
+        fi
+
+        while IFS= read -r p; do
+            info "Updating: $p"
+            cmd_install "$p" || warn "Failed to update $p"
+        done <<< "$aur_pkgs"
+
+        success "AUR packages updated"
+    fi
+}
+
+# Remove package
+cmd_remove() {
+    local pkg="${1:?remove requires a package name}"
+
+    if ! pacman -Qi "$pkg" &>/dev/null; then
+        err "Package '$pkg' is not installed"
+        exit 1
+    fi
+
+    info "Removing: $pkg"
+    if ! sudo pacman -Rns "$pkg" --noconfirm; then
+        err "Failed to remove $pkg"
+        exit 1
+    fi
+
+    success "Removed $pkg"
+
+    # Remove from SigmaOS solver DB if available
+    if command -v sigmaos-pkg-solver &>/dev/null; then
+        sigmaos-pkg-solver remove "$pkg" 2>/dev/null || true
+    fi
+}
+
+# Main dispatch
+main() {
+    local action="${1:-help}"
+    shift || true
+
+    case "$action" in
+        search|-Ss)  cmd_search "$@" ;;
+        info|-Si)    cmd_info "$@" ;;
+        install|-S)  check_deps; cmd_install "$@" ;;
+        update|-Syu) cmd_update "$@" ;;
+        remove|-R)   cmd_remove "$@" ;;
+        help|--help|-h) usage 0 ;;
+        *) err "Unknown command: $action"; usage ;;
+    esac
+}
+
+main "$@"
