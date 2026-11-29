@@ -205,6 +205,8 @@ chromium
 hyprshot
 tpm2-tools
 sbctl
+cups
+system-config-printer
 
 # ── SigmaOS Native Distro Integration ─────────────────────────────────────────
 # (Overlay components installed via airootfs and sigmaos-install)
