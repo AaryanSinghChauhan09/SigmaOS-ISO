@@ -64,6 +64,14 @@ Shortcuts (Hyprland)
   SUPER + Shift + Space Cycle through windows
   SUPER + E             Open file manager (Thunar)
   SUPER + V             Toggle clipboard history
+  SUPER + N             Package builder (makepkg)
+  SUPER + G             Package downgrade
+  SUPER + O             Omarchy menu (launcher)
+  SUPER + K             File-to-package lookup
+  SUPER + U             TPM utility
+  SUPER + I             Bootctl utility
+  SUPER + Y             Mirror optimizer
+  SUPER + H             Flatpak wrapper
 
 Useful Commands
 ================================================================================
@@ -79,6 +87,10 @@ Useful Commands
   sigmaos-tpm             TPM 2.0 utility
   sigmaos-bootctl         systemd-boot utility
   sigmaos-reflector       Mirrorlist optimizer
+  sigmaos-makepkg         Package builder (PKGBUILD)
+  sigmaos-pkgfile         File-to-package lookup
+  sigmaos-downgrade       Package downgrade tool
+  sigmaos-omarchy-menu    Application launcher menu
   aa-status               Check AppArmor status
   sudo sigmaos-install    Install SigmaOS to disk
   reflector --save /etc/pacman.d/mirrorlist  Update mirrors
