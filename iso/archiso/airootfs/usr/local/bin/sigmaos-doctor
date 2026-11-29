@@ -15,6 +15,14 @@ info() { printf '        %s\n' "$1"; }
 
 section() { printf '\n== %s ==\n' "$1"; }
 
+case "${1:-}" in
+  -h|--help|help)
+    sed -n '2,5p' "$0"
+    echo "Usage: sigmaos-doctor [-h|--help]"
+    echo "Runs all diagnostics checks. Exit 0=pass, 1=warnings, 2=failures."
+    exit 0 ;;
+esac
+
 section "Identity"
 if [ -r /etc/os-release ]; then
   . /etc/os-release
@@ -134,7 +142,7 @@ else
   printf '  \033[31mFailures found — review [FAIL] items above.\033[0m\n'
   printf '  Logs: journalctl -b -p err\n'
 fi
-printf '  Docs: https://aaryansinghchauhan09.github.io/Sigma/download.html\n\n'
+printf '  Docs: https://github.com/AaryanSinghChauhan09/sigmaos-wiki-staging/wiki\n\n'
 [ "$FAIL" -eq 1 ] && exit 2
 [ "$WARN" -eq 1 ] && exit 1
 exit 0
