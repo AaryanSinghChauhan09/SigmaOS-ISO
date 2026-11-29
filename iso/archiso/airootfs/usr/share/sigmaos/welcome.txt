@@ -79,6 +79,7 @@ Shortcuts (Hyprland)
   SUPER + A             Add to local repository
   SUPER + S             Remove from local repository
   SUPER + L             Package key management
+  SUPER + M             Universal package manager
 
 Useful Commands
 ================================================================================
@@ -105,6 +106,7 @@ Useful Commands
   sigmaos-repo-add        Add to local repository
   sigmaos-repo-remove     Remove from local repository
   sigmaos-pacman-key      Package key management
+  sigmaos-pm              Universal package manager
   aa-status               Check AppArmor status
   sudo sigmaos-install    Install SigmaOS to disk
   reflector --save /etc/pacman.d/mirrorlist  Update mirrors

@@ -52,6 +52,7 @@ file_permissions=(
   ["/usr/local/bin/sigmaos-repo-add"]="0:0:755"
   ["/usr/local/bin/sigmaos-repo-remove"]="0:0:755"
   ["/usr/local/bin/sigmaos-pacman-key"]="0:0:755"
+  ["/usr/local/bin/sigmaos-pm"]="0:0:755"
   ["/etc/skel/.config/hypr/autostart.sh"]="0:0:755"
   ["/etc/systemd/system/apparmor-enforce.service"]="0:0:644"
   ["/etc/systemd/system/sysinit.target.wants/apparmor-enforce.service"]="0:0:777"

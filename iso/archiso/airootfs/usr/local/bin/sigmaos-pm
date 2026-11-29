@@ -1,0 +1,214 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SigmaOS universal package manager dispatcher.
+# Detects the host package manager and delegates commands to it,
+# while tracking installs in the SigmaOS solver DB.
+
+set -euo pipefail
+
+SIGMA_PM_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/sigmaos/pm"
+SIGMA_PM_DB="$SIGMA_PM_DIR/installed.json"
+SIGMA_PKG_SOLVER="${SIGMA_PKG_SOLVER:-sigmaos-pkg-solver}"
+
+mkdir -p "$SIGMA_PM_DIR"
+
+# Detect available package managers (priority order inspired by Arch/Omarchy)
+detect_pm() {
+    local pms=("pacman" "apt-get" "dnf" "zypper" "xbps-install" "pkg_add" "emerge")
+    for pm in "${pms[@]}"; do
+        if command -v "$pm" &>/dev/null; then
+            echo "$pm"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Map SigmaOS commands to native package manager commands
+map_command() {
+    local cmd="$1"
+    local pm="$2"
+    shift 2
+    
+    case "$pm" in
+        pacman)
+            case "$cmd" in
+                install) echo "sudo pacman -S --needed $*" ;;
+                remove) echo "sudo pacman -Rns $*" ;;
+                update) echo "sudo pacman -Syu" ;;
+                search) echo "pacman -Ss $*" ;;
+                info) echo "pacman -Si $*" ;;
+                *) echo "pacman $cmd $*" ;;
+            esac
+            ;;
+        apt-get)
+            case "$cmd" in
+                install) echo "sudo apt-get install -y $*" ;;
+                remove) echo "sudo apt-get remove -y $*" ;;
+                update) echo "sudo apt-get update && sudo apt-get upgrade -y" ;;
+                search) echo "apt-cache search $*" ;;
+                info) echo "apt-cache show $*" ;;
+                *) echo "apt-get $cmd $*" ;;
+            esac
+            ;;
+        dnf)
+            case "$cmd" in
+                install) echo "sudo dnf install -y $*" ;;
+                remove) echo "sudo dnf remove -y $*" ;;
+                update) echo "sudo dnf upgrade -y" ;;
+                search) echo "dnf search $*" ;;
+                info) echo "dnf info $*" ;;
+                *) echo "dnf $cmd $*" ;;
+            esac
+            ;;
+        zypper)
+            case "$cmd" in
+                install) echo "sudo zypper install -y $*" ;;
+                remove) echo "sudo zypper remove -y $*" ;;
+                update) echo "sudo zypper refresh && sudo zypper update -y" ;;
+                search) echo "zypper search $*" ;;
+                info) echo "zypper info $*" ;;
+                *) echo "zypper $cmd $*" ;;
+            esac
+            ;;
+        xbps-install)
+            case "$cmd" in
+                install) echo "sudo xbps-install -Sy $*" ;;
+                remove) echo "sudo xbps-remove -R $*" ;;
+                update) echo "sudo xbps-install -Suy" ;;
+                search) echo "xbps-query -Rs $*" ;;
+                info) echo "xbps-query -R $*" ;;
+                *) echo "xbps $cmd $*" ;;
+            esac
+            ;;
+        pkg_add)
+            case "$cmd" in
+                install) echo "sudo pkg_add $*" ;;
+                remove) echo "sudo pkg_delete $*" ;;
+                update) echo "sudo pkg_add -u" ;;
+                search) echo "pkg_search $*" ;;
+                info) echo "pkg_info $*" ;;
+                *) echo "pkg $cmd $*" ;;
+            esac
+            ;;
+        emerge)
+            case "$cmd" in
+                install) echo "sudo emerge --ask $*" ;;
+                remove) echo "sudo emerge --depclean --ask $*" ;;
+                update) echo "sudo emerge --sync --deep --update --ask @world" ;;
+                search) echo "emerge --search $*" ;;
+                info) echo "emerge --info $*" ;;
+                *) echo "emerge $cmd $*" ;;
+            esac
+            ;;
+        *)
+            echo "Unknown package manager: $pm" >&2
+            return 1
+            ;;
+    esac
+}
+
+# Track package in SigmaOS solver DB
+track_install() {
+    local pkg="$1"
+    local pm="$2"
+    # Extract name and version from package string (name-version format)
+    # Use the last hyphen before a digit as the version separator
+    local name version
+    if [[ "$pkg" =~ ^(.+)-([0-9][^-]*)$ ]]; then
+        name="${BASH_REMATCH[1]}"
+        version="${BASH_REMATCH[2]}"
+    else
+        # Fallback: split on last hyphen
+        name="${pkg%-*}"
+        version="${pkg##*-}"
+    fi
+    
+    # Add to solver DB if sigmaos-pkg-solver is available
+    if command -v "$SIGMA_PKG_SOLVER" &>/dev/null; then
+        local repo_file="$SIGMA_PM_DIR/repo.json"
+        # Create default repo file if it doesn't exist
+        if [[ ! -f "$repo_file" ]]; then
+            echo '{"candidates":[],"installed":[],"held":[]}' > "$repo_file"
+        fi
+        echo "{\"name\":\"$name\",\"version\":\"$version\",\"arch\":\"$(uname -m)\",\"description\":\"Installed via $pm\",\"depends\":[],\"provides\":[],\"conflicts\":[],\"installed\":true}" | \
+        "$SIGMA_PKG_SOLVER" --repo "$repo_file" add --stdin --installed 2>/dev/null || true
+    fi
+}
+
+# Main command dispatch
+main() {
+    local cmd="${1:-help}"
+    shift || true
+    
+    local pm
+    pm=$(detect_pm) || {
+        echo "No supported package manager found" >&2
+        exit 1
+    }
+    
+    case "$cmd" in
+        help|--help|-h)
+            cat <<EOF
+SigmaOS Package Manager Dispatcher
+
+Usage: sigmaos-pm <command> [packages...]
+
+Commands:
+  install <pkg>...   Install packages
+  remove <pkg>...    Remove packages
+  update             Update package lists and upgrade system
+  search <query>     Search for packages
+  info <pkg>         Show package information
+  list               List installed packages
+  doctor             Check package manager health
+  which              Show detected package manager
+
+Supported package managers (priority order):
+  pacman, apt-get, dnf, zypper, xbps-install, pkg_add, emerge
+
+Examples:
+  sigmaos-pm install firefox
+  sigmaos-pm update
+  sigmaos-pm search kernel
+  sigmaos-pm which
+EOF
+            ;;
+        which)
+            echo "$pm"
+            ;;
+        doctor)
+            echo "Detected package manager: $pm"
+            command -v "$pm" && echo "  [OK] $pm is available"
+            if command -v "$SIGMA_PKG_SOLVER" &>/dev/null; then
+                echo "  [OK] SigmaOS solver available"
+            else
+                echo "  [WARN] SigmaOS solver not found"
+            fi
+            ;;
+        list)
+            case "$pm" in
+                pacman) pacman -Q ;;
+                apt-get) dpkg -l ;;
+                dnf) dnf list installed ;;
+                zypper) zypper packages --installed ;;
+                xbps-install) xbps-query -l ;;
+                pkg_add) pkg_info ;;
+                emerge) emerge --list ;;
+            esac
+            ;;
+        *)
+            local native_cmd
+            native_cmd=$(map_command "$cmd" "$pm" "$@")
+            eval "$native_cmd"
+            # Track installs for solver DB
+            if [[ "$cmd" == "install" ]]; then
+                for pkg in "$@"; do
+                    track_install "$pkg" "$pm"
+                done
+            fi
+            ;;
+    esac
+}
+
+main "$@"
