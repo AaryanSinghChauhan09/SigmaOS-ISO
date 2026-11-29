@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# SigmaOS expac - Package query and formatting tool
+set -euo pipefail
+
+DB_DIR="${SIGMAOS_PKG_DB:-/var/lib/sigmaos/pkg}"
+DB_FILE="${DB_DIR}/packages.json"
+
+cmd_query() {
+    # Query packages with format strings (like expac)
+    local format="${1:-%n}"
+    local pattern="${2:-*}"
+    echo "Querying packages with format: $format"
+    jq -r ".packages[] | select(.name | test(\"$pattern\")) | $format" "$DB_FILE" 2>/dev/null || echo "No packages found"
+}
+
+cmd_fields() {
+    # List available fields (like expac --list-fields)
+    echo "Available fields:"
+    echo "  %n - Package name"
+    echo "  %v - Package version"
+    echo "  %d - Package description"
+    echo "  %l - License"
+    echo "  %a - Architecture"
+    echo "  %i - Install date"
+    echo "  %s - Package size"
+    echo "  %D - Dependencies"
+}
+
+cmd_examples() {
+    # Show usage examples
+    echo "Usage examples:"
+    echo "  sigmaos-expac '%n %v'           # Name and version"
+    echo "  sigmaos-expac '%n: %d'         # Name and description"
+    echo "  sigmaos-expac '%n %D'          # Name and dependencies"
+    echo "  sigmaos-expac --fields         # List available fields"
+}
+
+case "${1:-}" in
+    query) shift; cmd_query "$@" ;;
+    fields) cmd_fields ;;
+    examples) cmd_examples ;;
+    *) echo "Usage: sigmaos-expac {query|fields|examples}"; exit 1 ;;
+esac

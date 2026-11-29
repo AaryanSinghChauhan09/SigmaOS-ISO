@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# SigmaOS aurutils - AUR utilities for package building
+set -euo pipefail
+
+AUR_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/sigmaos/aur"
+AUR_SRC="${XDG_CACHE_HOME:-$HOME/.cache}/sigmaos/aur-src"
+
+cmd_search() {
+    # Search AUR packages (like aurutils -Ss)
+    local query="${1:-}"
+    if [[ -z "$query" ]]; then
+        echo "Usage: sigmaos-aurutils search <query>"
+        exit 1
+    fi
+    echo "Searching AUR for: $query"
+    # Would integrate with AUR RPC API
+    echo "(AUR search would go here)"
+}
+
+cmd_install() {
+    # Install AUR package (like aurutils -S)
+    local pkg="${1:-}"
+    if [[ -z "$pkg" ]]; then
+        echo "Usage: sigmaos-aurutils install <package>"
+        exit 1
+    fi
+    echo "Installing AUR package: $pkg"
+    mkdir -p "$AUR_CACHE" "$AUR_SRC"
+    # Would clone PKGBUILD, build with makepkg, install with pacman
+    echo "(AUR install would go here)"
+}
+
+cmd_update() {
+    # Update all AUR packages (like aurutils -Su)
+    echo "Updating AUR packages..."
+    # Would check for updates and rebuild
+    echo "(AUR update would go here)"
+}
+
+cmd_clean() {
+    # Clean AUR cache (like aurutils -c)
+    echo "Cleaning AUR cache..."
+    rm -rf "$AUR_CACHE"/* "$AUR_SRC"/* 2>/dev/null || true
+    echo "AUR cache cleaned"
+}
+
+case "${1:-}" in
+    search) shift; cmd_search "$@" ;;
+    install|i) shift; cmd_install "$@" ;;
+    update|u) cmd_update ;;
+    clean|c) cmd_clean ;;
+    *) echo "Usage: sigmaos-aurutils {search|install|update|clean}"; exit 1 ;;
+esac

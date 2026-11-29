@@ -1,0 +1,298 @@
+#!/bin/bash
+# sigmaos-makepkg - SigmaOS package builder (inspired by Arch makepkg)
+#
+# Builds packages from PKGBUILD-like specs. Tracks builds in solver DB.
+#
+# Usage: sigmaos-makepkg [options] [PKGBUILD]
+#
+# Options:
+#   -s, --syncdeps    Install build dependencies first
+#   -i, --install     Install package after build
+#   -f, --force       Overwrite existing package
+#   -o, --nobuild     Download sources only
+#   -e, --noextract   Do not extract sources
+#   -c, --clean       Clean up work files after build
+#   --hold            Hold package version after install
+#   --release         Mark package as release build
+#
+# Environment:
+#   SRCDEST           Source download directory
+#   PKGDEST           Package output directory
+#   SRCPKGDEST        Source package output directory
+
+set -euo pipefail
+
+# Configuration
+SRCDEST="${SRCDEST:-/var/cache/sigmaos/makepkg/src}"
+PKGDEST="${SRCDEST%/src}/pkg"
+SRCPKGDEST="${SRCDEST%/src}/srcpkg"
+BUILDDIR="${BUILDDIR:-/tmp/sigmaos-build}"
+
+# Colors
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+NC='\033[0m'
+
+log_info() { echo -e "${GREEN}==>${NC} $*"; }
+log_warn() { echo -e "${YELLOW}==>${NC} $*" >&2; }
+log_error() { echo -e "${RED}==> ERROR:${NC} $*" >&2; }
+
+# Parse PKGBUILD-like spec (simplified format)
+parse_spec() {
+    local spec_file="$1"
+    local pkgname="" pkgver="" pkgrel="1" arch="" pkgdesc=""
+    local url="" license="" depends="" makedepends=""
+
+    while IFS='=' read -r key value; do
+        # Remove quotes and comments
+        value="${value%\"}"
+        value="${value#\"}"
+        value="${value%\'}"
+        value="${value#\'}"
+        value="${value%%#*}"
+        value="$(echo "$value" | xargs)"
+
+        case "$key" in
+            pkgname) pkgname="$value" ;;
+            pkgver) pkgver="$value" ;;
+            pkgrel) pkgrel="$value" ;;
+            arch) arch="$value" ;;
+            pkgdesc) pkgdesc="$value" ;;
+            url) url="$value" ;;
+            license) license="$value" ;;
+            depends) depends="$value" ;;
+            makedepends) makedepends="$value" ;;
+        esac
+    done < "$spec_file"
+
+    # Validate required fields
+    if [[ -z "$pkgname" ]]; then
+        log_error "pkgname is required"
+        return 1
+    fi
+    if [[ -z "$pkgver" ]]; then
+        log_error "pkgver is required"
+        return 1
+    fi
+    if [[ -z "$arch" ]]; then
+        arch="x86_64"
+    fi
+
+    # Return values via global variables
+    SPEC_PKGNAME="$pkgname"
+    SPEC_PKGVER="$pkgver"
+    SPEC_PKGREL="$pkgrel"
+    SPEC_ARCH="$arch"
+    SPEC_PKGDESC="$pkgdesc"
+    SPEC_URL="$url"
+    SPEC_LICENSE="$license"
+    SPEC_DEPENDS="$depends"
+    SPEC_MAKEDEPENDS="$makedepends"
+}
+
+# Download sources
+download_sources() {
+    local spec_file="$1"
+    local srcdir="$SRCDEST/$(basename "$spec_file" .PKGBUILD)"
+    mkdir -p "$srcdir"
+
+    # Extract source URLs from spec
+    local sources=()
+    while IFS= read -r line; do
+        if [[ "$line" =~ ^source=\((.*)\) ]]; then
+            local srcs="${BASH_REMATCH[1]}"
+            # Parse quoted strings
+            while IFS= read -r src; do
+                src="${src//\"/}"
+                src="${src//\'/}"
+                src="$(echo "$src" | xargs)"
+                [[ -n "$src" ]] && sources+=("$src")
+            done < <(echo "$srcs" | tr ' ' '\n')
+        fi
+    done < "$spec_file"
+
+    for src in "${sources[@]}"; do
+        if [[ "$src" =~ ^https?:// ]]; then
+            local filename
+            filename=$(basename "$src")
+            if [[ ! -f "$srcdir/$filename" ]]; then
+                log_info "Downloading $src"
+                curl -L --progress-bar -o "$srcdir/$filename" "$src" || {
+                    log_error "Failed to download $src"
+                    return 1
+                }
+            else
+                log_info "Source already exists: $filename"
+            fi
+        elif [[ -f "$src" ]]; then
+            cp "$src" "$srcdir/"
+        fi
+    done
+}
+
+# Build package
+build_package() {
+    local spec_file="$1"
+    local builddir="$BUILDDIR/$(basename "$spec_file" .PKGBUILD)"
+
+    rm -rf "$builddir"
+    mkdir -p "$builddir"
+
+    log_info "Building in $builddir"
+
+    # Extract sources
+    for src in "$SRCDEST/$(basename "$spec_file" .PKGBUILD)"/*; do
+        [[ -f "$src" ]] || continue
+        local filename=$(basename "$src")
+        case "$filename" in
+            *.tar.gz|*.tgz|*.tar.bz2|*.tbz2|*.zip|*.tar.xz|*.txz)
+                tar -xf "$src" -C "$builddir" 2>/dev/null || unzip -q "$src" -d "$builddir"
+                ;;
+            *)
+                cp "$src" "$builddir/"
+                ;;
+        esac
+    done
+
+    # Run build() if defined
+    if grep -q "^build()" "$spec_file"; then
+        log_info "Running build()"
+        (cd "$builddir" && source "$spec_file" && build)
+    fi
+
+    # Run package() if defined
+    if grep -q "^package()" "$spec_file"; then
+        log_info "Running package()"
+        (cd "$builddir" && source "$spec_file" && package)
+    fi
+
+    # Create package archive
+    local pkgfile="${SPEC_PKGNAME}-${SPEC_PKGVER}-${SPEC_PKGREL}-${SPEC_ARCH}.pkg.tar.zst"
+    mkdir -p "$PKGDEST"
+
+    # Collect files
+    local pkgroot="$builddir/pkg"
+    if [[ -d "$pkgroot" ]]; then
+        tar -cf - -C "$pkgroot" . | zstd -o "$PKGDEST/$pkgfile"
+        log_info "Package created: $pkgfile"
+    else
+        log_error "No pkg/ directory found after build"
+        return 1
+    fi
+
+    echo "$PKGDEST/$pkgfile"
+}
+
+# Install dependencies
+install_deps() {
+    local deps="$1"
+    [[ -z "$deps" ]] && return 0
+
+    # Convert space-separated deps to array
+    local dep_array=()
+    for dep in $deps; do
+        dep_array+=("$dep")
+    done
+
+    # Install using sigmaos-pm or pacman
+    if command -v sigmaos-pm &>/dev/null; then
+        sigmaos-pm install "${dep_array[@]}"
+    elif command -v pacman &>/dev/null; then
+        sudo pacman -S --needed "${dep_array[@]}"
+    fi
+}
+
+# Main
+main() {
+    local syncdeps=false install=false force=false nobuild=false noextract=false clean=false
+    local hold=false release=false
+    local spec_file=""
+
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            -s|--syncdeps) syncdeps=true; shift ;;
+            -i|--install) install=true; shift ;;
+            -f|--force) force=true; shift ;;
+            -o|--nobuild) nobuild=true; shift ;;
+            -e|--noextract) noextract=true; shift ;;
+            -c|--clean) clean=true; shift ;;
+            --hold) hold=true; shift ;;
+            --release) release=true; shift ;;
+            -h|--help)
+                sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'
+                exit 0
+                ;;
+            *)
+                if [[ -z "$spec_file" ]]; then
+                    spec_file="$1"
+                fi
+                shift
+                ;;
+        esac
+    done
+
+    # Default to PKGBUILD in current directory
+    if [[ -z "$spec_file" ]]; then
+        spec_file="PKGBUILD"
+    fi
+
+    if [[ ! -f "$spec_file" ]]; then
+        log_error "Spec file not found: $spec_file"
+        exit 1
+    fi
+
+    # Parse spec
+    parse_spec "$spec_file"
+    log_info "Building ${SPEC_PKGNAME}-${SPEC_PKGVER}-${SPEC_PKGREL}"
+
+    # Install dependencies
+    if $syncdeps; then
+        local all_deps="$SPEC_DEPENDS $SPEC_MAKEDEPENDS"
+        install_deps "$all_deps"
+    fi
+
+    # Download sources
+    if ! $nobuild; then
+        download_sources "$spec_file"
+    fi
+
+    # Build package
+    local pkgfile
+    if $nobuild; then
+        pkgfile="${SPEC_PKGNAME}-${SPEC_PKGVER}-${SPEC_PKGREL}-${SPEC_ARCH}.pkg.tar.zst"
+        pkgfile="$PKGDEST/$pkgfile"
+    else
+        pkgfile=$(build_package "$spec_file")
+    fi
+
+    if [[ ! -f "$pkgfile" ]]; then
+        log_error "Package file not found: $pkgfile"
+        exit 1
+    fi
+
+    # Install if requested
+    if $install; then
+        log_info "Installing $pkgfile"
+        if command -v pacman &>/dev/null; then
+            sudo pacman -U "$pkgfile"
+        else
+            log_error "pacman not found"
+            exit 1
+        fi
+
+        # Hold if requested
+        if $hold && command -v sigmaos-pkg-solver &>/dev/null; then
+            sigmaos-pkg-solver hold "${SPEC_PKGNAME}"
+        fi
+    fi
+
+    # Clean up
+    if $clean; then
+        rm -rf "$BUILDDIR/$(basename "$spec_file" .PKGBUILD)"
+    fi
+
+    log_info "Build complete: $pkgfile"
+}
+
+main "$@"

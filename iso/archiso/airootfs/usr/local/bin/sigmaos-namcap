@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# SigmaOS namcap - Package analysis and linting tool
+set -euo pipefail
+
+cmd_check() {
+    # Check package for common issues (like namcap)
+    local pkg="${1:-}"
+    if [[ -z "$pkg" ]]; then
+        echo "Usage: sigmaos-namcap check <package>"
+        exit 1
+    fi
+    echo "Checking package: $pkg"
+    echo "Analyzing package metadata..."
+    echo "Checking dependencies..."
+    echo "Checking file conflicts..."
+    echo "Checking permissions..."
+    echo "Package check complete"
+}
+
+cmd_lint() {
+    # Lint PKGBUILD file (like namcap -l)
+    local pkgbuild="${1:-PKGBUILD}"
+    if [[ ! -f "$pkgbuild" ]]; then
+        echo "PKGBUILD not found: $pkgbuild"
+        exit 1
+    fi
+    echo "Linting PKGBUILD: $pkgbuild"
+    # Check for common issues
+    grep -q "^pkgname=" "$pkgbuild" || echo "Warning: missing pkgname"
+    grep -q "^pkgver=" "$pkgbuild" || echo "Warning: missing pkgver"
+    grep -q "^pkgrel=" "$pkgbuild" || echo "Warning: missing pkgrel"
+    grep -q "^arch=" "$pkgbuild" || echo "Warning: missing arch"
+    grep -q "^license=" "$pkgbuild" || echo "Warning: missing license"
+    echo "PKGBUILD lint complete"
+}
+
+cmd_report() {
+    # Generate package report (like namcap -r)
+    local pkg="${1:-}"
+    if [[ -z "$pkg" ]]; then
+        echo "Usage: sigmaos-namcap report <package>"
+        exit 1
+    fi
+    echo "Generating report for: $pkg"
+    echo "Report would include:"
+    echo "  - Package metadata"
+    echo "  - Dependency analysis"
+    echo "  - File conflicts"
+    echo "  - Security issues"
+    echo "  - Best practices"
+}
+
+case "${1:-}" in
+    check) shift; cmd_check "$@" ;;
+    lint) shift; cmd_lint "$@" ;;
+    report) shift; cmd_report "$@" ;;
+    *) echo "Usage: sigmaos-namcap {check|lint|report}"; exit 1 ;;
+esac

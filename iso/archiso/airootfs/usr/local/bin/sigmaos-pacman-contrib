@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# SigmaOS pacman-contrib - Additional package management utilities
+set -euo pipefail
+
+DB_DIR="${SIGMAOS_PKG_DB:-/var/lib/sigmaos/pkg}"
+DB_FILE="${DB_DIR}/packages.json"
+
+cmd_verify() {
+    # Verify installed packages (like pacman -Qk)
+    echo "Verifying installed packages..."
+    local issues=0
+    for pkg in $(jq -r '.packages[].name' "$DB_FILE" 2>/dev/null); do
+        local files=$(jq -r ".packages[] | select(.name==\"$pkg\") | .files[]?" "$DB_FILE" 2>/dev/null | wc -l)
+        if [[ $files -eq 0 ]]; then
+            echo "Warning: $pkg has no file list"
+            ((issues++))
+        fi
+    done
+    echo "Verification complete: $issues issues found"
+}
+
+cmd_orphans() {
+    # Find orphaned packages (like pacman -Qtd)
+    echo "Finding orphaned packages..."
+    for pkg in $(jq -r '.packages[].name' "$DB_FILE" 2>/dev/null); do
+        local deps=$(jq -r ".packages[] | select(.name==\"$pkg\") | .dependencies[]?" "$DB_FILE" 2>/dev/null)
+        for dep in $deps; do
+            if ! jq -e ".packages[] | select(.name==\"$dep\")" "$DB_FILE" >/dev/null 2>&1; then
+                echo "Orphaned dependency: $dep (required by $pkg)"
+            fi
+        done
+    done
+}
+
+cmd_checkupdates() {
+    # Check for available updates without installing (like checkupdates)
+    echo "Checking for updates..."
+    # This would integrate with the package manager to check for updates
+    # For now, just show current installed packages
+    jq -r '.packages[].name' "$DB_FILE" 2>/dev/null | sort
+}
+
+case "${1:-}" in
+    verify) cmd_verify ;;
+    orphans) cmd_orphans ;;
+    checkupdates) cmd_checkupdates ;;
+    *) echo "Usage: sigmaos-pacman-contrib {verify|orphans|checkupdates}"; exit 1 ;;
+esac
