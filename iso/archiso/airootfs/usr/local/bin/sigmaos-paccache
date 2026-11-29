@@ -114,16 +114,25 @@ is_installed() {
     echo "$INSTALLED" | grep -q "^$pkg_name$"
 }
 
-# Function to get package name from filename
+# Function to get package name from filename.
+# Filename layout: <name>-<version>-<release>.pkg.tar.<ext>
+# pkgver cannot contain '-', so strip the last two dash-fields plus
+# the .pkg.tar.* suffix — safe for names like "foo-2to3".
 get_pkg_name() {
     local filename="$1"
-    basename "$filename" | sed 's/-[0-9].*//'
+    basename "$filename" \
+        | sed 's/\.pkg\.tar\..*//' \
+        | sed 's/-[^-]*-[^-]*$//'
 }
 
-# Function to get package version from filename
+# Function to get package version-release from filename.
+# Returns the last two dash-separated fields (version-release),
+# e.g. "1.0-1" from "foo-2to3-1.0-1.pkg.tar.zst".
 get_pkg_version() {
     local filename="$1"
-    basename "$filename" | sed 's/.*-\([0-9].*\)\.pkg\.tar\..*/\1/'
+    basename "$filename" \
+        | sed 's/\.pkg\.tar\..*//' \
+        | sed 's/^.*-\([^-/]*\)-\([^-/]*\)$/\1-\2/'
 }
 
 # Collect packages to remove
