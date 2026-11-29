@@ -295,8 +295,10 @@ mod tests {
 
     #[test]
     fn test_validate_label_too_long() {
-        let mut cfg = IsoBuildConfig::default();
-        cfg.volume_label = "A".repeat(33);
+        let cfg = IsoBuildConfig {
+            volume_label: "A".repeat(33),
+            ..Default::default()
+        };
         let b = DistroIsoBuilder::new(cfg, "/tmp");
         assert!(matches!(b.validate(), Err(IsoError::InvalidConfig(_))));
     }

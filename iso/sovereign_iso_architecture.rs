@@ -795,8 +795,10 @@ mod tests {
 
     #[test]
     fn test_invalid_tmpfs_pct() {
-        let mut lfs = LiveFilesystemLayer::default();
-        lfs.tmpfs_size_pct = 80; // > 75%, invalid
+        let lfs = LiveFilesystemLayer {
+            tmpfs_size_pct: 80, // > 75%, invalid
+            ..Default::default()
+        };
         assert!(lfs.validate().is_err());
     }
 }

@@ -244,9 +244,11 @@ mod tests {
 
     #[test]
     fn test_mint_migration_install_pipeline() {
-        let mut config = MigrationInstallerConfig::default();
-        config.install_path = MigrationInstallPath::MigrateFromLinuxMint;
-        config.theme_preset = DesktopThemePreset::MintFamiliarGreen;
+        let mut config = MigrationInstallerConfig {
+            install_path: MigrationInstallPath::MigrateFromLinuxMint,
+            theme_preset: DesktopThemePreset::MintFamiliarGreen,
+            ..Default::default()
+        };
 
         let mut pipeline = MigrationInstallerPipeline::new(config);
         assert_eq!(pipeline.progress(), 0);
@@ -263,10 +265,12 @@ mod tests {
 
     #[test]
     fn test_omarchy_migration_install_pipeline() {
-        let mut config = MigrationInstallerConfig::default();
-        config.install_path = MigrationInstallPath::MigrateFromOmarchy;
-        config.theme_preset = DesktopThemePreset::OmarchyCatppuccinMocha;
-        config.package_profile = PackageProfilePreset::ExOmarchyPower;
+        let mut config = MigrationInstallerConfig {
+            install_path: MigrationInstallPath::MigrateFromOmarchy,
+            theme_preset: DesktopThemePreset::OmarchyCatppuccinMocha,
+            package_profile: PackageProfilePreset::ExOmarchyPower,
+            ..Default::default()
+        };
 
         let mut pipeline = MigrationInstallerPipeline::new(config);
         pipeline.advance_step();
