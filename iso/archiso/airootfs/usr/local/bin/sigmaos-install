@@ -119,8 +119,10 @@ hyperfine gping doggo sd python python-pip \
 accountsservice upower power-profiles-daemon \
 gamemode mangohud mesa vulkan-icd-loader lib32-mesa lib32-vulkan-icd-loader \
 chromium tpm2-tools \
-networkmanager network-manager-applet nm-connection-editor iwd bluez bluez-utils blueman \
-curl wget git openssh rsync"
+networkmanager network-manager-applet nm-connection-editor iwd wpa_supplicant wireless_tools bluez bluez-utils blueman \
+curl wget git openssh rsync \
+alsa-utils apparmor audit bash-completion man-db man-pages which reflector \
+noto-fonts-cjk noto-fonts-emoji ttf-jetbrains-mono-nerd rust"
 
 # Per-session package sets (display server is implied by the session).
 case "$SESSION_CHOICE" in
@@ -378,7 +380,7 @@ LDR
         options root=LABEL=SIGMAOS_ROOT rootflags=subvol=@ rw quiet splash
 ENT
         bootctl install 2>/dev/null || true
-        systemctl enable NetworkManager bluetoothd fstrim.timer 2>/dev/null || true
+        systemctl enable NetworkManager bluetoothd apparmor fstrim.timer 2>/dev/null || true
     '
 else
 arch-chroot "$MNT" bash -c '
@@ -410,7 +412,7 @@ arch-chroot "$MNT" bash -c '
     for f in /boot/EFI/*/BOOTX64.EFI; do
         [[ -f "$f" ]] && cp -f "$f" /boot/EFI/BOOT/BOOTX64.EFI && break
     done
-    systemctl enable NetworkManager bluetoothd fstrim.timer 2>/dev/null || true
+    systemctl enable NetworkManager bluetoothd apparmor fstrim.timer 2>/dev/null || true
 '
 fi
 
