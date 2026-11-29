@@ -183,6 +183,10 @@ python-pip
 accountsservice
 upower
 power-profiles-daemon
+gnome-keyring
+libsecret
+xdg-terminal-exec
+libnotify
 # greetd/tuigreet intentionally excluded: SigmaOS uses autologin tty1 → Hyprland
 # wlogout/hyprshade/sassuello/yay/paru are AUR-only — sigma-aur + post-install AUR covers them
 
@@ -207,6 +211,9 @@ tpm2-tools
 sbctl
 cups
 system-config-printer
+evince
+gparted
+# timeshift intentionally excluded: SigmaOS ships its own sigmaos-snapshot
 
 # ── SigmaOS Native Distro Integration ─────────────────────────────────────────
 # (Overlay components installed via airootfs and sigmaos-install)
