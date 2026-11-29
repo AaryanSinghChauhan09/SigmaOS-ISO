@@ -389,11 +389,17 @@ mkdir -p "$MNT/etc/skel"
 cp -a /etc/skel/. "$MNT/etc/skel/" 2>/dev/null || true
 
 # Carry the SigmaOS user-space tools so the installed system keeps
-# sigmaos-update / sigmaos-snapshot / sigmaos-secureboot / provisioning.
+# sigmaos-update / sigmaos-snapshot / sigmaos-secureboot / provisioning,
+# plus the theme switcher, AUR helper, mirror picker and welcome screen.
 mkdir -p "$MNT/usr/local/bin"
-for tool in sigmaos-update sigmaos-snapshot sigmaos-secureboot sigmaos-provision-owner sigmaos-install sigmaos-doctor; do
+for tool in sigmaos-update sigmaos-snapshot sigmaos-secureboot sigmaos-provision-owner \
+            sigmaos-install sigmaos-doctor sigmaos-theme sigmaos-theme-picker \
+            sigma-aur sigmaos-welcome choose-mirror Installation_guide; do
     [[ -x "/usr/local/bin/$tool" ]] && cp -a "/usr/local/bin/$tool" "$MNT/usr/local/bin/"
 done
+# Ship the shared SigmaOS data — color themes and per-session configs that
+# sigmaos-theme and the desktop sessions read at runtime.
+[[ -d /usr/share/sigmaos ]] && cp -a /usr/share/sigmaos "$MNT/usr/share/"
 # sigmaos-update.service/.timer expect the tool; ship the units and enable
 # the weekly timer.
 for unit in sigmaos-update.service sigmaos-update.timer sigmaos-provision-owner.service; do
