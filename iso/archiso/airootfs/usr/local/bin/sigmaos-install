@@ -411,6 +411,27 @@ mkdir -p "$MNT/etc/systemd/system/timers.target.wants"
     ln -sf /usr/lib/systemd/system/sigmaos-update.timer \
         "$MNT/etc/systemd/system/timers.target.wants/sigmaos-update.timer"
 
+# Daily security-update timer (sigmaos-auto-update) — the live ISO ships it
+# under /etc/systemd/system; carry it into the installed system and enable.
+for unit in sigmaos-auto-update.service sigmaos-auto-update.timer; do
+    [[ -f "/etc/systemd/system/$unit" ]] && \
+        cp -a "/etc/systemd/system/$unit" "$MNT/usr/lib/systemd/system/"
+done
+[[ -f "$MNT/usr/lib/systemd/system/sigmaos-auto-update.timer" ]] && \
+    ln -sf /usr/lib/systemd/system/sigmaos-auto-update.timer \
+        "$MNT/etc/systemd/system/timers.target.wants/sigmaos-auto-update.timer"
+
+# Kernel hardening sysctls (dmesg/kptr restrict, ptrace scope, symlink and
+# BPF protections) — shipped as-is; modules_disabled stays 0 so DKMS and
+# out-of-tree modules keep working on the installed desktop.
+mkdir -p "$MNT/etc/sysctl.d"
+[[ -f /etc/sysctl.d/99-sigmaos-hardening.conf ]] && \
+    cp -a /etc/sysctl.d/99-sigmaos-hardening.conf "$MNT/etc/sysctl.d/"
+
+# Performance-optimized makepkg.conf (x86-64-v3, -O3, full RELRO, LTO,
+# zstd-19) so AUR builds via sigma-aur match the ISO's build posture.
+[[ -f /etc/makepkg.conf ]] && cp -a /etc/makepkg.conf "$MNT/etc/makepkg.conf"
+
 # Ship the SigmaOS pacman hooks (snapshots, cache prune, dotfile refresh)
 # and sudoers drop-in so package transactions stay protected.
 mkdir -p "$MNT/etc/pacman.d/hooks" "$MNT/etc/sudoers.d"
@@ -506,8 +527,10 @@ arch-chroot "$MNT" bash -c "
     chmod 440 /etc/sudoers.d/$USERNAME
     echo 'en_US.UTF-8 UTF-8' > /etc/locale.gen
     locale-gen
+    localectl set-locale LANG=en_US.UTF-8 2>/dev/null || echo 'LANG=en_US.UTF-8' > /etc/locale.conf
     echo 'sigmaos' > /etc/hostname
     ln -sf /usr/share/zoneinfo/UTC /etc/localtime
+    timedatectl set-timezone UTC 2>/dev/null || true
 "
 printf '%s:%s\n' "$USERNAME" "$USER_PW" | arch-chroot "$MNT" chpasswd
 unset USER_PW USER_PW2 ROOT_PW
