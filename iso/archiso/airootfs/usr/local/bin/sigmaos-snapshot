@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # sigmaos-snapshot — Automated Btrfs System Snapshot & Rollback Controller
 # Provides enterprise-grade snapshot management, pacman hook integration,
-# subvolume rollbacks, and recovery points for Arch-based SigmaOS installations.
+# subvolume rollbacks, and recovery points for SigmaOS installations.
 #
 # Usage:
 #   sigmaos-snapshot create [description] [--read-write]
