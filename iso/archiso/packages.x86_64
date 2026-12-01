@@ -222,3 +222,16 @@ gparted
 
 # ── SigmaOS Native Distro Integration ─────────────────────────────────────────
 # (Overlay components installed via airootfs and sigmaos-install)
+
+# ── SigmaOS Native Security & System Tools ────────────────────────────────────
+# Network diagnostics and monitoring
+sigmaos-nmap
+sigmaos-netcat
+# Intrusion prevention
+sigmaos-fail2ban
+# System monitoring
+sigmaos-uptime
+sigmaos-psutil
+sigmaos-battery
+# System logging
+sigmaos-syslog
