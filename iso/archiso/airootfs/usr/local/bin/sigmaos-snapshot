@@ -202,14 +202,21 @@ cmd_rollback() {
       exit 1
     fi
 
-    echo -e "${YELLOW}${BOLD}[!] SAFETY WARNING: System will restore root filesystem to snapshot: $target${RESET}"
-    read -r -p "Are you sure you want to proceed with rollback? [y/N] " confirm
-    if [[ "${confirm,,}" != "y" ]]; then
-      warn "Rollback cancelled by user."
-      exit 0
+    local assume_yes=0
+    if [[ "${SIGMAOS_NONINTERACTIVE:-}" == "1" || "${2:-}" == "--yes" || "${2:-}" == "-y" ]]; then
+      assume_yes=1
     fi
 
-    # Btrfs rollback procedure: Create read-write snapshot or set default subvolume
+    echo -e "${YELLOW}${BOLD}[!] SAFETY WARNING: System will restore root filesystem to snapshot: $target${RESET}"
+    if [[ $assume_yes -eq 0 ]]; then
+      read -r -p "Are you sure you want to proceed with rollback? [y/N] " confirm
+      if [[ "${confirm,,}" != "y" ]]; then
+        warn "Rollback cancelled by user."
+        exit 0
+      fi
+    fi
+
+    # Step 1: pre-rollback safety snapshot of the current state.
     local backup_name="sigmaos_prerollback_$(date +%Y%m%d_%H%M%S)"
     info "Creating pre-rollback safety snapshot: $backup_name"
     if [[ $EUID -eq 0 ]]; then
@@ -218,8 +225,23 @@ cmd_rollback() {
       sudo btrfs subvolume snapshot -r / "$SNAPSHOT_DIR/$backup_name"
     fi
 
-    success "Rollback target verified. Boot loader and subvolume prepared."
-    info "To complete system rollback, reboot into target generation."
+    # Step 2: in-place restore. rsync -aAXHx --delete mirrors the snapshot
+    # tree onto / while -x (one-file-system) confines the operation to the
+    # @ subvolume — mounted neighbours (@home, @snapshots, @var_log,
+    # @var_tmp) and pseudo filesystems are never crossed or deleted.
+    if ! command -v rsync >/dev/null 2>&1; then
+      err "rsync is required for in-place rollback but is not installed."
+      exit 1
+    fi
+    info "Restoring / from snapshot $target (this may take a while)..."
+    if [[ $EUID -eq 0 ]]; then
+      rsync -aAXHx --delete --info=stats2 "$snap_path/" /
+    else
+      sudo rsync -aAXHx --delete --info=stats2 "$snap_path/" /
+    fi
+
+    success "Rollback restore complete. Reboot to run fully on the restored system."
+    warn "Files held open by running processes may not have been replaced; a reboot is recommended."
   else
     warn "Simulated rollback target accepted: $target"
     success "Recovery generation updated."
