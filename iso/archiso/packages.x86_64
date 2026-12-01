@@ -239,3 +239,6 @@ sigmaos-syslog
 sigmaos-localectl
 # Time synchronization
 sigmaos-timesync
+# Bootloader configuration
+sigmaos-grub
+sigmaos-sigma-bootloader
