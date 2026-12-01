@@ -235,3 +235,7 @@ sigmaos-psutil
 sigmaos-battery
 # System logging
 sigmaos-syslog
+# Locale and keyboard configuration
+sigmaos-localectl
+# Time synchronization
+sigmaos-timesync
