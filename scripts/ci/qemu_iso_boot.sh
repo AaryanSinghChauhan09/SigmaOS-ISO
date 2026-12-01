@@ -75,13 +75,16 @@ echo "[qemu-boot] starting QEMU (timeout ${TIMEOUT}s), log: $LOG"
 "${QEMU_CMD[@]}" &
 QPID=$!
 
-# Markers proving the live environment reached userspace. Ordered roughly
-# by boot depth; any one of them means the ISO is bootable.
+# Markers proving the live environment reached multi-user. A bare
+# 'Reached target' is NOT sufficient: systemd emits it for early
+# slice/path/local-fs units seconds into boot, so a stalled oneshot
+# (e.g. a blocking security unit hanging before sysinit.target)
+# would still match. Require evidence boot went PAST sysinit:
+# multi-user.target reached, or a getty login prompt spawned.
 MARKERS=(
+    'Reached target Multi-User System'
+    'Reached target Graphical'
     'login:'
-    'Reached target'
-    'Welcome to SigmaOS'
-    'SigmaOS'
 )
 
 FOUND=""
@@ -100,6 +103,16 @@ while (( ELAPSED < TIMEOUT )); do
     # Panic / emergency shell are definitive failures — bail early.
     if grep -qE 'Kernel panic|Failed to mount|Emergency shell' "$LOG" 2>/dev/null; then
         echo "[qemu-boot] boot failure detected in log" >&2
+        break
+    fi
+    # Hang detection: a stalled job makes systemd redraw "A start job is
+    # running for X (Ns / no limit)" forever — the serial log keeps
+    # growing with spinner frames, so file growth cannot detect the
+    # wedge. TCG boots of the full live env can legitimately take
+    # several minutes, so only declare a hang well past that: 8 minutes
+    # elapsed AND the tail of the log still shows the spinner.
+    if (( ELAPSED >= 480 )) && tail -30 "$LOG" 2>/dev/null | grep -q 'start job is running'; then
+        echo "[qemu-boot] boot hang detected: start job still running after ${ELAPSED}s" >&2
         break
     fi
     sleep 5
