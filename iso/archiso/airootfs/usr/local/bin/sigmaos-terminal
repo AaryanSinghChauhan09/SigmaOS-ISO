@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# sigmaos-terminal — Launch the preferred SigmaOS terminal.
+set -u
+for term in ghostty alacritty kitty foot wezterm gnome-console kgx ptyxis xterm; do
+    if command -v "$term" >/dev/null 2>&1; then
+        exec "$term" "$@"
+    fi
+done
+echo "sigmaos-terminal: no terminal emulator found" >&2
+exit 1

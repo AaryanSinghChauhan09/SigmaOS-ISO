@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# sigmaos-display — Show display outputs and apply kanshi layout config.
+# Usage: sigmaos-display [status|apply|reload]
+set -u
+mode="${1:-status}"
+case "$mode" in
+    status)
+        if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && command -v hyprctl >/dev/null 2>&1; then
+            hyprctl monitors
+        elif command -v wlr-randr >/dev/null 2>&1; then
+            wlr-randr
+        else
+            echo "sigmaos-display: no display backend" >&2; exit 1
+        fi
+        ;;
+    apply|reload)
+        # kanshi reads ~/.config/kanshi/config; restart it to re-apply.
+        if command -v kanshi >/dev/null 2>&1; then
+            pkill -x kanshi 2>/dev/null || true
+            nohup kanshi >/dev/null 2>&1 &
+            echo "sigmaos-display: kanshi reloaded"
+        else
+            echo "sigmaos-display: kanshi not installed; edit layout via hyprctl/wlr-randr" >&2
+            exit 1
+        fi
+        ;;
+    *) echo "usage: sigmaos-display [status|apply|reload]" >&2; exit 2 ;;
+esac

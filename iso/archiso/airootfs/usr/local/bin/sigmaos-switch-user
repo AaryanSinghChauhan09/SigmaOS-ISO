@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# sigmaos-switch-user — Switch to another user account.
+# With a display manager (SDDM) running, activate its greeter. Without one,
+# end the session so the getty login prompt accepts a different user.
+set -u
+for dm in sddm greetd; do
+    if systemctl is-active --quiet "$dm" 2>/dev/null || \
+       systemctl list-unit-files "$dm.service" >/dev/null 2>&1; then
+        echo "sigmaos-switch-user: starting $dm greeter"
+        exec sudo systemctl start "$dm"
+    fi
+done
+# No greeter: terminate this session; autologin/getty will present a login.
+echo "sigmaos-switch-user: no display manager — ending session to login prompt"
+exec loginctl terminate-session "${XDG_SESSION_ID:-self}"

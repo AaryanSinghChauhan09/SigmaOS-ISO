@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# sigmaos-fonts — Font configuration: GUI picker via nwg-look/qt6ct,
+# or terminal listing via fc-list.
+# Usage: sigmaos-fonts [status|gui|list]
+set -u
+mode="${1:-gui}"
+case "$mode" in
+    status|list)
+        command -v fc-list >/dev/null 2>&1 || { echo "sigmaos-fonts: fontconfig not installed" >&2; exit 1; }
+        fc-list | cut -d: -f2- | sort -u | head -40
+        ;;
+    gui)
+        if command -v nwg-look >/dev/null 2>&1; then
+            exec nwg-look
+        elif command -v qt6ct >/dev/null 2>&1; then
+            exec qt6ct
+        elif command -v qt5ct >/dev/null 2>&1; then
+            exec qt5ct
+        else
+            echo "sigmaos-fonts: no GUI font config tool; use 'sigmaos-fonts list'" >&2
+            exit 1
+        fi
+        ;;
+    *) echo "usage: sigmaos-fonts [status|gui|list]" >&2; exit 2 ;;
+esac

@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# sigmaos-lock — Lock the current session.
+# Backend priority: hyprlock (Hyprland) > swaylock (Sway) > loginctl.
+set -u
+if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && command -v hyprlock >/dev/null 2>&1; then
+    exec hyprlock
+elif [[ -n "${SWAYSOCK:-}" ]] && command -v swaylock >/dev/null 2>&1; then
+    exec swaylock
+else
+    exec loginctl lock-session
+fi

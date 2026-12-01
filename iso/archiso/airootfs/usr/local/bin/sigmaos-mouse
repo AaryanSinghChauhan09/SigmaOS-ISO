@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# sigmaos-mouse — Show pointing devices or set pointer acceleration.
+# Usage: sigmaos-mouse [status|accel <float>]
+set -u
+mode="${1:-status}"
+case "$mode" in
+    status)
+        if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && command -v hyprctl >/dev/null 2>&1; then
+            hyprctl devices | sed -n '/Pointer/,/^$/p' | head -15
+        elif command -v libinput >/dev/null 2>&1; then
+            libinput list-devices | grep -iA8 pointer | head -30
+        else
+            echo "sigmaos-mouse: no pointer backend" >&2; exit 1
+        fi
+        ;;
+    accel)
+        [[ -n "${2:-}" ]] || { echo "usage: sigmaos-mouse accel <float>" >&2; exit 2; }
+        if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && command -v hyprctl >/dev/null 2>&1; then
+            hyprctl keyword input:sensitivity "$2" && echo "sensitivity set: $2"
+        elif command -v xinput >/dev/null 2>&1; then
+            xinput set-prop "$2" "libinput Accel Speed" "$(echo "$2" | head -1)" 2>/dev/null || true
+        else
+            echo "sigmaos-mouse: no way to set acceleration" >&2; exit 1
+        fi
+        ;;
+    *) echo "usage: sigmaos-mouse [status|accel <float>]" >&2; exit 2 ;;
+esac

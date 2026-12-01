@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# sigmaos-logout — End the current desktop session cleanly.
+# Falls back to terminating the session via logind.
+set -u
+if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && command -v hyprctl >/dev/null 2>&1; then
+    exec hyprctl dispatch exit
+elif [[ -n "${SWAYSOCK:-}" ]] && command -v swaymsg >/dev/null 2>&1; then
+    exec swaymsg exit
+elif [[ -n "${WAYLAND_DISPLAY:-}" ]] && command -v loginctl >/dev/null 2>&1; then
+    exec loginctl terminate-session "${XDG_SESSION_ID:-self}"
+else
+    echo "sigmaos-logout: no supported session backend found" >&2
+    exit 1
+fi

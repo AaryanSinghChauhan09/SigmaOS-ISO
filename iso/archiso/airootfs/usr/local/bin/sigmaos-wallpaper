@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# sigmaos-wallpaper — Set or pick the desktop wallpaper.
+# Usage: sigmaos-wallpaper [image-path]   (no arg: pick via fzf if available)
+set -u
+apply() {
+    local img="$1"
+    [[ -f "$img" ]] || { echo "sigmaos-wallpaper: not a file: $img" >&2; return 1; }
+    if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && command -v hyprctl >/dev/null 2>&1; then
+        hyprctl hyprpaper wallpaper "${img:?},cover" 2>/dev/null && return 0
+        pgrep -x hyprpaper >/dev/null || hyprpaper & sleep 0.3
+        hyprctl hyprpaper wallpaper "$img,cover" && return 0
+    fi
+    if [[ -n "${SWAYSOCK:-}" ]] && command -v swaybg >/dev/null 2>&1; then
+        pkill -x swaybg 2>/dev/null; swaybg -i "$img" -m fill & return 0
+    fi
+    if command -v plasma-apply-wallpaperimage >/dev/null 2>&1; then
+        plasma-apply-wallpaperimage "$img" && return 0
+    fi
+    echo "sigmaos-wallpaper: no wallpaper backend found" >&2
+    return 1
+}
+img="${1:-}"
+if [[ -z "$img" ]]; then
+    if command -v fzf >/dev/null 2>&1; then
+        img=$(find "$HOME/Pictures" "$HOME/Wallpapers" /usr/share/backgrounds -type f \
+              \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \) 2>/dev/null \
+              | fzf --prompt='wallpaper> ' --height=40%) || exit 0
+    else
+        echo "usage: sigmaos-wallpaper <image-path>" >&2; exit 2
+    fi
+fi
+apply "$img"

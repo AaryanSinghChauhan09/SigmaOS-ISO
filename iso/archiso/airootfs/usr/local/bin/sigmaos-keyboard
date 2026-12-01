@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# sigmaos-keyboard — Show keyboard devices/layouts or set XKB layout.
+# Usage: sigmaos-keyboard [status|layout <name>]
+set -u
+mode="${1:-status}"
+case "$mode" in
+    status)
+        if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && command -v hyprctl >/dev/null 2>&1; then
+            hyprctl devices -j 2>/dev/null | grep -o '"name": *"[^"]*"' | head -10 || hyprctl devices
+        else
+            localectl status 2>/dev/null | grep -i "keymap\|layout" || echo "sigmaos-keyboard: no keyboard backend"
+        fi
+        ;;
+    layout)
+        [[ -n "${2:-}" ]] || { echo "usage: sigmaos-keyboard layout <name>" >&2; exit 2; }
+        if [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && command -v hyprctl >/dev/null 2>&1; then
+            hyprctl keyword input:kb_layout "$2" && echo "layout set: $2"
+        elif command -v setxkbmap >/dev/null 2>&1; then
+            setxkbmap -layout "$2" && echo "layout set: $2"
+        else
+            echo "sigmaos-keyboard: no way to set layout" >&2; exit 1
+        fi
+        ;;
+    *) echo "usage: sigmaos-keyboard [status|layout <name>]" >&2; exit 2 ;;
+esac
