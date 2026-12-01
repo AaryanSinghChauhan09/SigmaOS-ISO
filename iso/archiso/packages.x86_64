@@ -28,6 +28,8 @@ bash-completion
 # ── Security Hardening ───────────────────────────────────────────────────────────
 apparmor
 audit
+logrotate
+# Firewall management via SigmaOS-pf-firewall (installed via airootfs)
 
 # ── Storage & Filesystems ─────────────────────────────────────────────────────
 btrfs-progs
@@ -183,6 +185,9 @@ python-pip
 accountsservice
 upower
 power-profiles-daemon
+thermald
+powertop
+# Advanced thermal management via SigmaOS-thermal-manager (installed via airootfs)
 gnome-keyring
 libsecret
 xdg-terminal-exec
