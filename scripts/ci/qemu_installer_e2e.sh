@@ -375,7 +375,7 @@ checks = {}
 order = [
     ("PKGCOUNT", "pacman -Q 2>/dev/null | wc -l"),
     ("FSTYPE",   "findmnt -no FSTYPE /"),
-    ("TOOLS",    "for t in sigmaos-update sigmaos-snapshot sigmaos-doctor sigmaos-install; do command -v $t || echo MISSING-$t; done"),
+    ("TOOLS",    "for t in sigmaos-update sigmaos-snapshot sigmaos-doctor sigmaos-install sigmaos-rescue; do command -v $t || echo MISSING-$t; done"),
     ("FAILED",   "systemctl --failed --no-legend --plain 2>/dev/null | wc -l"),
     # Phase C: snapshot -> mutate -> rollback -> verify (update/recovery milestone).
     # sudo -S feeds the install password; sigmaos-snapshot's inner sudo calls
