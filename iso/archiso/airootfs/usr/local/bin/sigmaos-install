@@ -154,7 +154,7 @@ gnome-themes-extra qt5ct qt6ct kvantum nwg-look \
 thunar thunar-volman thunar-archive-plugin file-roller p7zip unzip zip tar gzip bzip2 xz zstd \
 gvfs gvfs-mtp gvfs-smb gvfs-afc \
 neovim bash zsh fish starship tmux lazygit \
-btop htop fastfetch tree fzf ripgrep fd bat jq eza zoxide duf procs dust \
+btop htop fastfetch tree fzf gum ripgrep fd bat jq eza zoxide duf procs dust \
 hyperfine gping doggo sd python python-pip \
 accountsservice upower power-profiles-daemon \
 gamemode mangohud mesa vulkan-icd-loader lib32-mesa lib32-vulkan-icd-loader \
