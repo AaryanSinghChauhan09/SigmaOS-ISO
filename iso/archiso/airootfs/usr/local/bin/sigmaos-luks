@@ -101,10 +101,12 @@ cmd_format() {
 
     # Confirm destructive operation
     echo -e "${RED}${BOLD}WARNING:${RESET} This will erase all data on $device"
-    read -rp "Are you sure? (yes/no): " confirm
-    if [[ "$confirm" != "yes" ]]; then
-        info "Cancelled"
-        exit 0
+    if [[ "${SIGMAOS_NONINTERACTIVE:-}" != "1" ]]; then
+        read -rp "Are you sure? (yes/no): " confirm
+        if [[ "$confirm" != "yes" ]]; then
+            info "Cancelled"
+            exit 0
+        fi
     fi
 
     if cryptsetup luksFormat \
@@ -282,10 +284,12 @@ cmd_restore_header() {
     warn "This will overwrite the existing header"
 
     # Confirm destructive operation
-    read -rp "Are you sure? (yes/no): " confirm
-    if [[ "$confirm" != "yes" ]]; then
-        info "Cancelled"
-        exit 0
+    if [[ "${SIGMAOS_NONINTERACTIVE:-}" != "1" ]]; then
+        read -rp "Are you sure? (yes/no): " confirm
+        if [[ "$confirm" != "yes" ]]; then
+            info "Cancelled"
+            exit 0
+        fi
     fi
 
     if sudo cryptsetup luksHeaderRestore "$device" --header-backup-file "$backup"; then

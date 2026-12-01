@@ -234,12 +234,16 @@ cmd_restore() {
     warn "This will restore the system to snapshot: $snapshot_name"
     warn "All current system changes will be lost!"
     echo ""
-    read -p "Are you sure? [y/N] " -n 1 -r
-    echo ""
+    if [[ "${SIGMAOS_NONINTERACTIVE:-}" == "1" || "${2:-}" == "--yes" || "${2:-}" == "-y" ]]; then
+        info "Non-interactive mode: proceeding without confirmation"
+    else
+        read -p "Are you sure? [y/N] " -n 1 -r
+        echo ""
 
-    if [[ ! $REPLY =~ ^[Yy]$ ]]; then
-        info "Restore cancelled"
-        exit 0
+        if [[ ! $REPLY =~ ^[Yy]$ ]]; then
+            info "Restore cancelled"
+            exit 0
+        fi
     fi
 
     info "Restoring system from snapshot..."
