@@ -142,6 +142,7 @@ show_system_menu() {
         "Rollback Snapshot|sigmaos-snapshot list"
         "Timeshift|sigmaos-timeshift list"
         "System Doctor|sigmaos-doctor"
+        "Rescue Mode|sigmaos-rescue"
         "Boot & Kernel|sigmaos-bootctl"
         "Disk Usage|ncdu /"
         "System Monitor|btop"
