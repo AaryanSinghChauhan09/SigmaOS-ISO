@@ -392,11 +392,11 @@ cp -a /etc/skel/. "$MNT/etc/skel/" 2>/dev/null || true
 # sigmaos-update / sigmaos-snapshot / sigmaos-secureboot / provisioning,
 # plus the theme switcher, AUR helper, mirror picker and welcome screen.
 mkdir -p "$MNT/usr/local/bin"
-for tool in sigmaos-update sigmaos-snapshot sigmaos-secureboot sigmaos-provision-owner \
-            sigmaos-install sigmaos-doctor sigmaos-theme sigmaos-theme-picker \
-            sigma-aur sigmaos-yay sigmaos-flatpak sigmaos-luks sigmaos-tpm \
-            sigmaos-bootctl sigmaos-reflector sigmaos-welcome choose-mirror Installation_guide; do
-    [[ -x "/usr/local/bin/$tool" ]] && cp -a "/usr/local/bin/$tool" "$MNT/usr/local/bin/"
+# Ship every sigmaos-* tool (update, snapshot, rescue, menu, launchers,
+# doctor, ...) plus the few helpers that don't carry the prefix.
+for tool in /usr/local/bin/sigmaos-* /usr/local/bin/sigma-aur \
+            /usr/local/bin/choose-mirror /usr/local/bin/Installation_guide; do
+    [[ -x "$tool" ]] && cp -a "$tool" "$MNT/usr/local/bin/"
 done
 # Ship the shared SigmaOS data — color themes and per-session configs that
 # sigmaos-theme and the desktop sessions read at runtime.
