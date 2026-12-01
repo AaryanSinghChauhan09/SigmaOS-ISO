@@ -377,6 +377,7 @@ order = [
     ("FSTYPE",   "findmnt -no FSTYPE /"),
     ("TOOLS",    "for t in sigmaos-update sigmaos-snapshot sigmaos-doctor sigmaos-install sigmaos-rescue sigmaos-menu sigmaos-term sigmaos-calc; do command -v $t || echo MISSING-$t; done"),
     ("FAILED",   "systemctl --failed --no-legend --plain 2>/dev/null | wc -l"),
+    ("FAILEDNAMES", "systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | paste -sd, -"),
     # Phase C: snapshot -> mutate -> rollback -> verify (update/recovery milestone).
     # sudo -S feeds the install password; sigmaos-snapshot's inner sudo calls
     # share the tty timestamp, refreshed by its own pre-rollback btrfs snapshot.
@@ -473,6 +474,8 @@ summary.append(f"VALUE_PKGCOUNT={pkgcount}")
 summary.append(f"VALUE_FSTYPE={fstype}")
 summary.append(f"VALUE_TOOLS={';'.join(toolslines)}")
 summary.append(f"VALUE_FAILED_UNITS={failedcnt}")
+failednames = last_matching(checks.get("FAILEDNAMES", ""), lambda l: l)
+summary.append(f"VALUE_FAILED_UNIT_NAMES={failednames}")
 for name in ("SNAP", "ROLLBACK", "VERIFY"):
     seg = ";".join(l for l in clean(checks.get(name, "")) if l)
     summary.append(f"VALUE_{name}={seg}")
