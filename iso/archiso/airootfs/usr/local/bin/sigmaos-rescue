@@ -1,0 +1,186 @@
+#!/usr/bin/env bash
+# sigmaos-rescue — Live-ISO repair tool for installed SigmaOS systems.
+#
+# Run from the live USB when the installed system cannot boot. Locates the
+# SIGMAOS_ROOT btrfs filesystem, mounts its subvolumes, and provides
+# chroot / bootloader-reinstall / snapshot-restore operations.
+#
+# Usage:
+#   sigmaos-rescue status
+#   sigmaos-rescue mount [--mnt /mnt/sigmaos]
+#   sigmaos-rescue chroot [--mnt /mnt/sigmaos]
+#   sigmaos-rescue bootloader [--mnt /mnt/sigmaos]
+#   sigmaos-rescue snapshots [--mnt /mnt/sigmaos]
+#   sigmaos-rescue restore <snapshot> [--mnt /mnt/sigmaos] [--yes]
+#   sigmaos-rescue fstab [--mnt /mnt/sigmaos]
+set -euo pipefail
+
+MNT=/mnt/sigmaos
+ACTION="${1:-status}"
+shift 2>/dev/null || true
+YES="${YES:-0}"
+POSITIONAL=()
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --mnt) MNT="$2"; shift 2 ;;
+        --yes|-y) YES=1; shift ;;
+        *) POSITIONAL+=("$1"); shift ;;
+    esac
+done
+[[ "${SIGMAOS_NONINTERACTIVE:-}" == "1" ]] && YES=1
+
+info()  { echo "[rescue] $*"; }
+warn()  { echo "[rescue] WARNING: $*" >&2; }
+err()   { echo "[rescue] ERROR: $*" >&2; exit 1; }
+
+# Locate the installed root: btrfs filesystem labeled SIGMAOS_ROOT.
+find_root_dev() {
+    local dev
+    dev=$(blkid -t LABEL=SIGMAOS_ROOT -o device 2>/dev/null | head -1 || true)
+    if [[ -z "$dev" ]]; then
+        # Fall back: any btrfs device that has an @ subvolume layout.
+        for d in /dev/sd? /dev/vd? /dev/nvme?n?p?; do
+            [[ -b "$d" ]] || continue
+            if btrfs subvolume list "$d" 2>/dev/null | grep -q "path @$"; then
+                dev="$d"; break
+            fi
+        done
+    fi
+    [[ -n "$dev" ]] || err "No SigmaOS root filesystem found (looked for LABEL=SIGMAOS_ROOT / btrfs @ layout)."
+    echo "$dev"
+}
+
+mount_install() {
+    local dev
+    dev=$(find_root_dev)
+    info "Root device: $dev"
+    command -v btrfs >/dev/null || err "btrfs-progs not available in live environment."
+
+    mkdir -p "$MNT"
+    # Top-level mount first so sibling subvolumes can be mounted.
+    mount -o subvolid=5,compress=zstd:3,noatime "$dev" "$MNT" 2>/dev/null \
+        || mount "$dev" "$MNT"
+
+    # Mount the OS subvolume at its real path so chroot sees a normal tree.
+    mkdir -p "$MNT/rootfs"
+    mount -o subvol=@,compress=zstd:3,noatime "$dev" "$MNT/rootfs"
+    for pair in "@home:/home" "@snapshots:/.snapshots" "@var_log:/var/log" "@var_tmp:/var/tmp"; do
+        local sv="${pair%%:*}" dst="${pair##*:}"
+        mkdir -p "$MNT/rootfs$dst"
+        mount -o "subvol=$sv",compress=zstd:3,noatime "$dev" "$MNT/rootfs$dst" 2>/dev/null \
+            || warn "subvolume $sv not present — skipping $dst"
+    done
+    # Bind pseudo-mounts needed inside chroot.
+    for p in dev proc sys run; do
+        mkdir -p "$MNT/rootfs/$p"
+        mount --bind "/$p" "$MNT/rootfs/$p" 2>/dev/null || true
+    done
+    info "Mounted at $MNT/rootfs (top-level at $MNT)"
+}
+
+umount_install() {
+    for p in dev proc sys run; do umount "$MNT/rootfs/$p" 2>/dev/null || true; done
+    umount "$MNT/rootfs/var/tmp" "$MNT/rootfs/var/log" "$MNT/rootfs/.snapshots" \
+          "$MNT/rootfs/home" "$MNT/rootfs" "$MNT" 2>/dev/null || true
+}
+
+cmd_status() {
+    local dev
+    dev=$(find_root_dev)
+    echo "root device : $dev"
+    blkid "$dev" | head -2
+    btrfs subvolume list "$dev" 2>/dev/null | awk '{print $NF}' | head -20
+}
+
+cmd_mount()   { mount_install; }
+
+cmd_chroot() {
+    mount_install
+    info "Entering chroot at $MNT/rootfs — exit with Ctrl+D"
+    arch-chroot "$MNT/rootfs" || err "arch-chroot failed (install arch-install-scripts?)"
+}
+
+cmd_bootloader() {
+    mount_install
+    local rootfs="$MNT/rootfs"
+    [[ -f "$rootfs/etc/fstab" ]] || genfstab -U "$rootfs" > "$rootfs/etc/fstab"
+    # Mount the ESP: first partition of the same disk as the root device.
+    local dev esp
+    dev=$(find_root_dev)
+    local parent
+    parent=$(lsblk -no PKNAME "$dev" | head -1)
+    if [[ -n "$parent" ]]; then
+        esp="/dev/${parent}1"
+    else
+        esp=$(find /dev -regex ".*/$(basename "$dev")p?1" 2>/dev/null | head -1)
+        [[ -z "$esp" ]] && esp="$(dirname "$dev")/$(basename "$dev")p1"
+    fi
+    [[ -b "$esp" ]] || esp=$(find /dev -name "*p1" -path "*${dev##*/}*" 2>/dev/null | head -1)
+    [[ -b "$esp" ]] || err "Could not locate ESP partition."
+    mkdir -p "$MNT/esp"
+    mount "$esp" "$MNT/esp" || err "ESP mount failed: $esp"
+    arch-chroot "$MNT/rootfs" bash -c '
+        set -e
+        mkdir -p /boot/efi
+        grep -q "/boot/efi" /etc/fstab || echo "LABEL=SIGMAOS_EFI /boot/efi vfat defaults 0 2" >> /etc/fstab
+        mount /boot/efi 2>/dev/null || mount LABEL=SIGMAOS_EFI /boot/efi
+        if command -v grub-install >/dev/null; then
+            grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=SIGMAOS
+            grub-mkconfig -o /boot/grub/grub.cfg
+        elif command -v bootctl >/dev/null; then
+            bootctl install
+        else
+            echo "no supported bootloader tool inside chroot" >&2; exit 1
+        fi
+    ' || err "bootloader reinstall failed"
+    umount "$MNT/esp" 2>/dev/null || true
+    info "Bootloader reinstalled. Reboot and remove the live USB."
+}
+
+cmd_snapshots() {
+    mount_install
+    local snapdir="$MNT/rootfs/.snapshots"
+    [[ -d "$snapdir" ]] || err "No @snapshots subvolume mounted."
+    echo "Available snapshots:"
+    ls -1 "$snapdir" | grep '^sigmaos_' || echo "  (none)"
+}
+
+cmd_restore() {
+    local target="${POSITIONAL[0]:-}"
+    [[ -n "$target" ]] || err "Usage: sigmaos-rescue restore <snapshot-name> [--yes]"
+    mount_install
+    local snapdir="$MNT/rootfs/.snapshots"
+    [[ -d "$snapdir/$target" ]] || err "Snapshot not found: $snapdir/$target"
+    local rootfs="$MNT/rootfs"
+    if [[ $YES -eq 0 ]]; then
+        read -rp "Restore root filesystem to '$target'? This overwrites current system files. [y/N] " c
+        [[ "${c,,}" == "y" ]] || { info "Cancelled"; exit 0; }
+    fi
+    command -v rsync >/dev/null || err "rsync required for offline restore."
+    info "Restoring @ subvolume contents from $target ..."
+    # The snapshot dir contains the full root tree; mirror it onto rootfs,
+    # staying on one filesystem so @home/@snapshots/etc are untouched.
+    rsync -aAXH --delete --one-file-system "$snapdir/$target/" "$rootfs/"
+    info "Restore complete. Run 'sigmaos-rescue bootloader' if boot files changed, then reboot."
+}
+
+cmd_fstab() {
+    mount_install
+    genfstab -U "$MNT/rootfs" > "$MNT/rootfs/etc/fstab.new" \
+        && mv "$MNT/rootfs/etc/fstab.new" "$MNT/rootfs/etc/fstab" \
+        && info "fstab regenerated at $MNT/rootfs/etc/fstab" \
+        || err "genfstab failed"
+}
+
+case "$ACTION" in
+    status)     cmd_status ;;
+    mount)      cmd_mount ;;
+    umount)     umount_install ;;
+    chroot)     cmd_chroot ;;
+    bootloader) cmd_bootloader ;;
+    snapshots)  cmd_snapshots ;;
+    restore)    cmd_restore "$@" ;;
+    fstab)      cmd_fstab ;;
+    -h|--help|help) sed -n '2,20p' "$0" ;;
+    *) err "Unknown action: $ACTION (see --help)" ;;
+esac
