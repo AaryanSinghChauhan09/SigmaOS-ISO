@@ -225,34 +225,14 @@ gparted
 
 # ── SigmaOS Native Security & System Tools ────────────────────────────────────
 # Network diagnostics and monitoring
-sigmaos-nmap
-sigmaos-netcat
 # Intrusion prevention
-sigmaos-fail2ban
 # System monitoring
-sigmaos-uptime
-sigmaos-psutil
-sigmaos-battery
 # System logging
-sigmaos-syslog
 # Locale and keyboard configuration
-sigmaos-localectl
 # Time synchronization
-sigmaos-timesync
 # Bootloader configuration
-sigmaos-grub
-sigmaos-sigma-bootloader
 # Desktop environment management
-sigmaos-display-manager
-sigmaos-deskland
 # Application ecosystem
-sigmaos-browser
-sigmaos-libreoffice
 # Code editor
-sigmaos-vscode
 # System administration
-sigmaos-settings-manager
 # Hardware support
-sigmaos-printer
-sigmaos-bluetooth
-sigmaos-wifi

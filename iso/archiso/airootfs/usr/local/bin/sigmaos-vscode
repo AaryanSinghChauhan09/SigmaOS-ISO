@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# sigmaos-vscode — SigmaOS VS Code-compatible editor launcher.
+#
+# Launches the best available editor binary for the session, forwarding
+# all arguments. Override the candidate list via
+# SIGMAOS_VSCODE_APPS (colon-separated).
+set -euo pipefail
+
+usage() {
+    cat <<'USAGE'
+sigmaos-vscode — SigmaOS VS Code-compatible editor launcher
+
+Usage: sigmaos-vscode [editor-args...]
+
+Candidates (first available wins): code, codium, vscodium, code-oss
+Set SIGMAOS_VSCODE_APPS="app1:app2" to override.
+USAGE
+}
+
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+    usage
+    exit 0
+fi
+
+IFS=':' read -ra apps <<< "${SIGMAOS_VSCODE_APPS:-code:codium:vscodium:code-oss}"
+for app in "${apps[@]}"; do
+    if command -v "$app" >/dev/null 2>&1; then
+        exec "$app" "$@"
+    fi
+done
+
+echo "[sigmaos-vscode] no editor found; install one of:" >&2
+printf '  - %s\n' "${apps[@]}" >&2
+exit 1
