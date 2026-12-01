@@ -81,6 +81,8 @@ get_apps() {
         "SigmaOS Bootctl|sigmaos-bootctl|preferences-system"
         "SigmaOS Reflector|sigmaos-reflector|network-server"
         "SigmaOS Update|sigmaos-update|software-update-available"
+        "SigmaOS Snapshots|sigmaos-snapshot|drive-harddisk"
+        "SigmaOS Timeshift|sigmaos-timeshift list|drive-harddisk"
         "Calculator|omacalc|accessories-calculator"
         "Terminal|omaterm|utilities-terminal"
         "Files|omaview|folder"
@@ -135,6 +137,12 @@ show_system_menu() {
     local options=(
         "Package Manager|sigmaos-pm"
         "Update System|sigmaos-update"
+        "Check for Updates|sigmaos-checkupdates"
+        "Snapshots|sigmaos-snapshot"
+        "Rollback Snapshot|sigmaos-snapshot list"
+        "Timeshift|sigmaos-timeshift list"
+        "System Doctor|sigmaos-doctor"
+        "Boot & Kernel|sigmaos-bootctl"
         "Disk Usage|ncdu /"
         "System Monitor|btop"
         "Process List|htop"
@@ -287,10 +295,12 @@ show_theme_menu() {
 check_updates() {
     log_info "Checking for updates..."
 
-    if command -v sigmaos-update &>/dev/null; then
-        sigmaos-update --check
-    elif command -v pacman &>/dev/null; then
+    if command -v sigmaos-checkupdates &>/dev/null; then
+        sigmaos-checkupdates
+    elif command -v checkupdates &>/dev/null; then
         checkupdates 2>/dev/null || echo "No updates available"
+    elif command -v pacman &>/dev/null; then
+        pacman -Qu 2>/dev/null || echo "No updates available"
     else
         log_warn "Update checker not available"
     fi
