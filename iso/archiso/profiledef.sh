@@ -13,7 +13,7 @@ bootmodes=('bios.syslinux' 'uefi.systemd-boot')
 arch="x86_64"
 # Serial console output makes firmware-level boot failures diagnosable in
 # QEMU/CI and on headless hardware; harmless on machines without a serial port.
-# AppArmor enabled for better security than default Arch/Omarchy.
+# AppArmor enabled for hardened secure defaults.
 kernel_params_x86_64="console=ttyS0 apparmor=1 security=apparmor"
 pacman_conf="pacman.conf"
 airootfs_image_type="squashfs"
@@ -44,7 +44,7 @@ file_permissions=(
   ["/usr/local/bin/sigmaos-makepkg"]="0:0:755"
   ["/usr/local/bin/sigmaos-pkgfile"]="0:0:755"
   ["/usr/local/bin/sigmaos-downgrade"]="0:0:755"
-  ["/usr/local/bin/sigmaos-omarchy-menu"]="0:0:755"
+  ["/usr/local/bin/sigmaos-menu"]="0:0:755"
   ["/usr/local/bin/sigmaos-pacman-contrib"]="0:0:755"
   ["/usr/local/bin/sigmaos-aurutils"]="0:0:755"
   ["/usr/local/bin/sigmaos-namcap"]="0:0:755"

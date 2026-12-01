@@ -2,13 +2,13 @@
 # SigmaOS Sovereign Fast Installer TUI
 # (`src/installer/sigma_installer_tui.nim`)
 # Nim module providing high-speed graphical and console installer workflow,
-# hardware profile selection, and the "I'm migrating from Mint/Omarchy" fast path.
+# hardware profile selection, and the "I'm migrating from another distribution" fast path.
 
 import strutils, tables
 
 type
   InstallFlowMode* = enum
-    ifmCleanZenith, ifmMigrateMint, ifmMigrateOmarchy, ifmDualBoot
+    ifmCleanZenith, ifmMigrateMint, ifmMigrateLinux, ifmDualBoot
 
   DriverPackageTier* = enum
     tierNvidiaProprietary, tierAmdRadvMesa, tierIntelIrisMesa, tierGenericVesa
@@ -32,8 +32,8 @@ proc selectMigrationMode*(session: var InstallerSessionState, mode: InstallFlowM
   case mode
   of ifmMigrateMint:
     session.statusMessage = "Configured for zero-friction Linux Mint migration."
-  of ifmMigrateOmarchy:
-    session.statusMessage = "Configured for zero-friction Omarchy Hyprland migration."
+  of ifmMigrateLinux:
+    session.statusMessage = "Configured for zero-friction Hyprland migration."
   of ifmCleanZenith:
     session.statusMessage = "Configured for pure fresh SigmaOS Zenith installation."
   of ifmDualBoot:

@@ -12,7 +12,7 @@ SIGMA_PKG_SOLVER="${SIGMA_PKG_SOLVER:-sigmaos-pkg-solver}"
 
 mkdir -p "$SIGMA_PM_DIR"
 
-# Detect available package managers (priority order inspired by Arch/Omarchy)
+# Detect available package managers (priority order SigmaOS defaults)
 detect_pm() {
     local pms=("pacman" "apt-get" "dnf" "zypper" "xbps-install" "pkg_add" "emerge")
     for pm in "${pms[@]}"; do

@@ -1,5 +1,5 @@
 # SigmaOS Starship Prompt Configuration
-# Better defaults than Arch/Omarchy starship configs
+# Better defaults than stock starship configs
 
 format = """
 $directory\

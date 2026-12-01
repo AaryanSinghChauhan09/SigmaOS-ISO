@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# omarchs — SigmaOS package browser/search launcher (Omarchy-inspired).
+# sigmaos-archs — SigmaOS package browser/search launcher .
 #
 # Interactive package search/install front-end: searches the distro
 # repos (and AUR when available) through the session's fuzzy launcher
 # and installs the selection via sigmaos-pm.
 #
 # Usage:
-#   omarchs                  Interactive search -> install
-#   omarchs <query>          Non-interactive: search only, print matches
+#   sigmaos-archs                  Interactive search -> install
+#   sigmaos-archs <query>          Non-interactive: search only, print matches
 set -euo pipefail
 
 usage() {
     cat <<'USAGE'
-omarchs — SigmaOS package browser
+sigmaos-archs — SigmaOS package browser
 
-Usage: omarchs [query]
+Usage: sigmaos-archs [query]
 
 Interactive mode lists matching packages via the session launcher
 (rofi/wofi/fuzzel) and installs the selection with `sigmaos-pm install`.
@@ -43,7 +43,7 @@ if [[ -n "$query" ]]; then
     exit 0
 fi
 
-[[ -n "$candidates" ]] || { echo "[omarchs] no packages found" >&2; exit 1; }
+[[ -n "$candidates" ]] || { echo "[sigmaos-archs] no packages found" >&2; exit 1; }
 
 dmenu=""
 for l in "rofi -dmenu -i -multi" "wofi --dmenu --multi" "fuzzel --dmenu --multi"; do
@@ -51,7 +51,7 @@ for l in "rofi -dmenu -i -multi" "wofi --dmenu --multi" "fuzzel --dmenu --multi"
 done
 
 if [[ -z "$dmenu" ]]; then
-    echo "[omarchs] no fuzzy launcher found; use: omarchs <query>" >&2
+    echo "[sigmaos-archs] no fuzzy launcher found; use: sigmaos-archs <query>" >&2
     exit 1
 fi
 
@@ -66,6 +66,6 @@ elif command -v pacman >/dev/null 2>&1; then
     # shellcheck disable=SC2086
     sudo pacman -S --needed $selected
 else
-    echo "[omarchs] no package manager found" >&2
+    echo "[sigmaos-archs] no package manager found" >&2
     exit 1
 fi

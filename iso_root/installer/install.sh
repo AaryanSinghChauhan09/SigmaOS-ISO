@@ -389,11 +389,11 @@ main() {
     fi
 
     # ========================================================================
-    # PHASE 0: Omarchy 4.0.6 Feature Configuration
+    # PHASE 0: SigmaOS Feature Configuration
     # ========================================================================
-    log_step "Configuring Omarchy 4.0.6 features"
+    log_step "Configuring SigmaOS features"
 
-    # Accessibility mode (speakup screen reader like Omarchy)
+    # Accessibility mode (speakup screen reader)
     if [[ $ACCESSIBILITY -eq 1 ]]; then
         log_info "Accessibility mode enabled (speakup screen reader)"
         # Accessibility will be configured in the kernel command line

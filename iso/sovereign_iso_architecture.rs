@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT OR GPL-2.0
 //! SigmaOS ISO Architecture Module
-//! Inspired by: Linux Mint ISO, Omarchy 4.0.6, Arch Linux archiso, Debian live-build,
+//! Inspired by community live-ISO and installer tooling,
 //!              FreeBSD bsdinstall, OpenBSD autoinstall, ReactOS, DragonFlyBSD
 //!
 //! Principles applied:
@@ -179,7 +179,7 @@ impl BootLayer {
         }
     }
 
-    /// Generate GRUB2 configuration (Linux Mint / Omarchy style)
+    /// Generate GRUB2 configuration (community desktop style)
     pub fn generate_grub_cfg(&self) -> String {
         format!(
             r#"set default=0
@@ -700,7 +700,7 @@ pub enum SupportChannel {
     Lts,
     /// Standard release: 9-month support window (Ubuntu interim style)  
     Standard,
-    /// Rolling release: always latest (Arch/Omarchy style)
+    /// Rolling release: always latest
     Rolling,
     /// Edge / Nightly: bleeding edge, no stability guarantee
     Edge,

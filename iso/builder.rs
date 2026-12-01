@@ -1,4 +1,4 @@
-//! SigmaOS ISO Builder — Inspired by Omarchy ISO, Linux Mint ISO, Ubuntu casper.
+//! SigmaOS ISO Builder — SigmaOS live ISO builder.
 //! Follows: Layered Design, Separation of Mechanism & Policy, Modularity, KISS.
 //! Principles: Zero-Copy (mmap), Fail-Fast, Least Privilege, Memory Safety.
 
@@ -49,10 +49,10 @@ pub enum Bootloader {
     SystemdBoot,
     Syslinux,
     Refind,
-    M1n1, // Apple Silicon (inspired by omacom/m1n1)
+    M1n1, // Apple Silicon (community Apple Silicon boot research)
 }
 
-/// SigmaOS ISO build configuration (inspired by omarchy-iso, mint-iso tools).
+/// SigmaOS ISO build configuration (inspired by Arch ISO tooling).
 #[derive(Debug, Clone)]
 pub struct IsoBuildConfig {
     /// Output ISO filename (e.g. "sigmaos-1.0-x86_64.iso")

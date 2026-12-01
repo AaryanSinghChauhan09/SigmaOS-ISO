@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# omacalc — SigmaOS calculator launcher (Omarchy-inspired).
+# sigmaos-calc — SigmaOS calculator launcher .
 #
 # Picks the best available calculator for the session and execs it with
 # all arguments forwarded. Override the choice via
@@ -8,9 +8,9 @@ set -euo pipefail
 
 usage() {
     cat <<'USAGE'
-omacalc — SigmaOS calculator launcher
+sigmaos-calc — SigmaOS calculator launcher
 
-Usage: omacalc [calculator-args...]
+Usage: sigmaos-calc [calculator-args...]
 
 Launches the first available calculator from the preference list:
   qalculate-gtk, qalc, galculator, kcalc
@@ -32,6 +32,6 @@ for app in "${apps[@]}"; do
     fi
 done
 
-echo "[omacalc] no calculator found; install one of:" >&2
+echo "[sigmaos-calc] no calculator found; install one of:" >&2
 printf '  - %s\n' "${apps[@]}" >&2
 exit 1

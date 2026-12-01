@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # ----------------------------------------------------------------------------
 # build_iso.sh: Validates and orchestrates bootable live ISO build for SigmaOS
-# Inspires by omacom/omarchy-iso
+# Inspired by Arch ISO tooling
 # ----------------------------------------------------------------------------
 
 set -euo pipefail
@@ -14,7 +14,7 @@ WORK_DIR="/tmp/sigmaos-iso-work"
 OUT_DIR="$SIGMA_ROOT/out"
 
 echo "============================================================"
-echo "  SigmaOS / Omarchy Live ISO Build Orchestrator"
+echo "  SigmaOS Live ISO Build Orchestrator"
 echo "============================================================"
 
 # 1. Validation

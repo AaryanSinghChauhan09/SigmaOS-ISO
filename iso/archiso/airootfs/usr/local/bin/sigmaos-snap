@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
-# omasnap — SigmaOS screenshot/snapshot launcher (Omarchy-inspired).
+# sigmaos-snap — SigmaOS screenshot/snapshot launcher .
 #
 # Captures the screen (or a region with --region) using the best
 # available backend for the session and saves to ~/Pictures or
 # $SIGMAOS_SCREENSHOT_DIR. All arguments are forwarded to the backend.
 #
 # Usage:
-#   omasnap [backend-args...]        Full-screen capture
-#   omasnap --region                 Interactive region capture (slurp)
-#   omasnap --backend <name> ...     Force a specific backend
+#   sigmaos-snap [backend-args...]        Full-screen capture
+#   sigmaos-snap --region                 Interactive region capture (slurp)
+#   sigmaos-snap --backend <name> ...     Force a specific backend
 set -euo pipefail
 
 usage() {
     cat <<'USAGE'
-omasnap — SigmaOS screenshot launcher
+sigmaos-snap — SigmaOS screenshot launcher
 
-Usage: omasnap [--region] [--backend NAME] [backend-args...]
+Usage: sigmaos-snap [--region] [--backend NAME] [backend-args...]
 
 Backends (auto-detected, first available wins):
   grim+slurp (Wayland), flameshot, maim, gnome-screenshot, import
@@ -56,7 +56,7 @@ if [[ -z "$backend" ]]; then
         backend="$(pick flameshot maim gnome-screenshot import)"
     fi
 fi
-[[ -n "$backend" ]] || { echo "[omasnap] no screenshot backend found" >&2; exit 1; }
+[[ -n "$backend" ]] || { echo "[sigmaos-snap] no screenshot backend found" >&2; exit 1; }
 
 case "$backend" in
     grim)
@@ -71,7 +71,7 @@ case "$backend" in
     maim)      maim "$file" ;;
     gnome-screenshot) gnome-screenshot -f "$file" ;;
     import)    import "$file" ;;
-    *) echo "[omasnap] unknown backend: $backend" >&2; exit 2 ;;
+    *) echo "[sigmaos-snap] unknown backend: $backend" >&2; exit 2 ;;
 esac
 
 [[ -f "$file" ]] && echo "$file"

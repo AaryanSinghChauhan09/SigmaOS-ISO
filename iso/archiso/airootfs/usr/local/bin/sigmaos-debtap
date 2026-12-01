@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # sigmaos-debtap - Dependency analysis and visualization
 #
-# Inspired by Arch Linux debtap and Omarchy dependency tools
+# SigmaOS dependency inspection tool
 #
 # Usage: sigmaos-debtap <command> [options]
 #

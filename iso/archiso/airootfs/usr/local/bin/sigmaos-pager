@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# omapager — SigmaOS log/document pager launcher (Omarchy-inspired).
+# sigmaos-pager — SigmaOS log/document pager launcher .
 #
 # Picks the best available pager/reader for logs, PDFs, and documents
 # and execs it with all arguments forwarded. Override via
@@ -8,9 +8,9 @@ set -euo pipefail
 
 usage() {
     cat <<'USAGE'
-omapager — SigmaOS log and document pager launcher
+sigmaos-pager — SigmaOS log and document pager launcher
 
-Usage: omapager <file> [pager-args...]
+Usage: sigmaos-pager <file> [pager-args...]
 
 Launches the first available tool from the preference list:
   bat (syntax-highlighted cat/less), zathura/okular (PDF), xdg-open,
@@ -33,6 +33,6 @@ for app in "${apps[@]}"; do
     fi
 done
 
-echo "[omapager] no pager found; install one of:" >&2
+echo "[sigmaos-pager] no pager found; install one of:" >&2
 printf '  - %s\n' "${apps[@]}" >&2
 exit 1

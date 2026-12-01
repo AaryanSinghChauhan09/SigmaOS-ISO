@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
-# omachee — SigmaOS cheatsheet/quick-help browser (Omarchy-inspired).
+# sigmaos-chee — SigmaOS cheatsheet/quick-help browser .
 #
 # Shows the SigmaOS welcome/cheatsheet text. With an argument, filters
 # lines case-insensitively. Uses the session's fuzzy launcher
 # (rofi/wofi/fuzzel) when interactive, otherwise prints to stdout.
 #
 # Usage:
-#   omachee            Interactive picker (if a launcher exists)
-#   omachee <filter>   Print matching lines
-#   omachee --print    Print the full cheatsheet
+#   sigmaos-chee            Interactive picker (if a launcher exists)
+#   sigmaos-chee <filter>   Print matching lines
+#   sigmaos-chee --print    Print the full cheatsheet
 set -euo pipefail
 
 usage() {
     cat <<'USAGE'
-omachee — SigmaOS cheatsheet browser
+sigmaos-chee — SigmaOS cheatsheet browser
 
-Usage: omachee [filter | --print]
+Usage: sigmaos-chee [filter | --print]
 
 Sources (first found wins):
   /usr/share/sigmaos/welcome.txt, /usr/share/sigmaos/cheatsheet.txt,
@@ -35,16 +35,16 @@ if [[ -z "$content_file" ]]; then
     cat > "$content_file" <<'EOF'
 SigmaOS quick commands
   sigmaos-pm <op> <pkg>     Package operations (install/remove/update)
-  sigmaos-omarchy-menu      Application launcher
+  sigmaos-menu      Application launcher
   sigmaos-doctor            System diagnostics
   sigmaos-update            System updater
   sigmaos-flatpak <op>      Flatpak package operations
   sigmaos-tpm               TPM utilities
   sigmaos-bootctl           Bootloader utilities
   sigmaos-snapshot          Btrfs snapshot/rollback
-  omacalc/omaterm/omaview/omawrite/omareel/omapager   App launchers
-  omadots                   Dotfiles manager
-  omasnap                   Screenshot capture
+  sigmaos-calc/sigmaos-term/sigmaos-view/sigmaos-write/sigmaos-reel/sigmaos-pager   App launchers
+  sigmaos-dots                   Dotfiles manager
+  sigmaos-snap                   Screenshot capture
 EOF
 fi
 
@@ -73,4 +73,4 @@ if [[ "$filter" == "--print" || -z "$filter" ]]; then
     exit 0
 fi
 
-grep -i -- "$filter" "$content_file" || { echo "[omachee] no matches for: $filter" >&2; exit 1; }
+grep -i -- "$filter" "$content_file" || { echo "[sigmaos-chee] no matches for: $filter" >&2; exit 1; }

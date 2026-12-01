@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# omaterm — SigmaOS terminal launcher (Omarchy-inspired).
+# sigmaos-term — SigmaOS terminal launcher .
 #
 # Picks the best available terminal emulator and execs it with all
-# arguments forwarded (e.g. `omaterm -e nvim`). Override via
+# arguments forwarded (e.g. `sigmaos-term -e nvim`). Override via
 # SIGMAOS_OMATERM_APPS (colon-separated).
 set -euo pipefail
 
 usage() {
     cat <<'USAGE'
-omaterm — SigmaOS terminal launcher
+sigmaos-term — SigmaOS terminal launcher
 
-Usage: omaterm [terminal-args...]
+Usage: sigmaos-term [terminal-args...]
 
 Launches the first available terminal from the preference list:
   ghostty, alacritty, kitty, foot, wezterm, gnome-console, kgx,
@@ -33,6 +33,6 @@ for app in "${apps[@]}"; do
     fi
 done
 
-echo "[omaterm] no terminal emulator found; install one of:" >&2
+echo "[sigmaos-term] no terminal emulator found; install one of:" >&2
 printf '  - %s\n' "${apps[@]}" >&2
 exit 1

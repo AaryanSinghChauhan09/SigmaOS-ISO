@@ -1,5 +1,5 @@
 /// SigmaOS Safe Installer (Phase 3)
-/// Inspired by Linux Mint's Ubiquity and Omarchy's streamlined setup.
+/// SigmaOS streamlined installation design.
 /// CRITICAL: No unsafe defaults. All destructive ops require explicit confirmation.
 use std::string::String;
 use std::vec::Vec;

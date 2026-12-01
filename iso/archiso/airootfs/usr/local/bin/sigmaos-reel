@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# omareel — SigmaOS video player launcher (Omarchy-inspired).
+# sigmaos-reel — SigmaOS video player launcher .
 #
 # Picks the best available video player and execs it with all
 # arguments forwarded. Override via SIGMAOS_OMAREEL_APPS
@@ -8,9 +8,9 @@ set -euo pipefail
 
 usage() {
     cat <<'USAGE'
-omareel — SigmaOS video player launcher
+sigmaos-reel — SigmaOS video player launcher
 
-Usage: omareel [file] [player-args...]
+Usage: sigmaos-reel [file] [player-args...]
 
 Launches the first available player from the preference list:
   mpv, vlc, celluloid, totem, xdg-open
@@ -32,6 +32,6 @@ for app in "${apps[@]}"; do
     fi
 done
 
-echo "[omareel] no video player found; install one of:" >&2
+echo "[sigmaos-reel] no video player found; install one of:" >&2
 printf '  - %s\n' "${apps[@]}" >&2
 exit 1

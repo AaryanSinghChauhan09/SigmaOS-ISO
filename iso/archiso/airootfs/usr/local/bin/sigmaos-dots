@@ -1,27 +1,27 @@
 #!/usr/bin/env bash
-# omadots — SigmaOS dotfiles manager (Omarchy-inspired).
+# sigmaos-dots — SigmaOS dotfiles manager .
 #
 # Symlinks dotfiles from a repository directory into the home directory.
 # Dry-run by default for `link`; `status` shows drift.
 #
 # Usage:
-#   omadots [repo-dir]           Preview links (default: ~/dotfiles or .)
-#   omadots link [repo-dir]      Create symlinks
-#   omadots status [repo-dir]    Show which files are linked/missing
-#   omadots unlink [repo-dir]    Remove managed symlinks
+#   sigmaos-dots [repo-dir]           Preview links (default: ~/dotfiles or .)
+#   sigmaos-dots link [repo-dir]      Create symlinks
+#   sigmaos-dots status [repo-dir]    Show which files are linked/missing
+#   sigmaos-dots unlink [repo-dir]    Remove managed symlinks
 set -euo pipefail
 
 usage() {
     cat <<'USAGE'
-omadots — SigmaOS dotfiles manager
+sigmaos-dots — SigmaOS dotfiles manager
 
-Usage: omadots <command> [repo-dir]
+Usage: sigmaos-dots <command> [repo-dir]
 
 Commands:
   (none)   Preview what `link` would do (dry-run)
   link     Symlink dotfiles into ~
   status   Show link status for each managed file
-  unlink   Remove symlinks created by omadots
+  unlink   Remove symlinks created by sigmaos-dots
 
 repo-dir defaults to $SIGMAOS_DOTFILES_DIR, ~/dotfiles, or .
 
@@ -34,7 +34,7 @@ cmd="${1:-preview}"
 case "$cmd" in
     -h|--help|help) usage; exit 0 ;;
     preview|link|status|unlink) ;;
-    *) echo "[omadots] unknown command: $cmd" >&2; usage >&2; exit 2 ;;
+    *) echo "[sigmaos-dots] unknown command: $cmd" >&2; usage >&2; exit 2 ;;
 esac
 shift || true
 
@@ -44,7 +44,7 @@ if [[ -z "$repo" ]]; then
         [[ -d "$cand" ]] && repo="$cand" && break
     done
 fi
-[[ -n "$repo" && -d "$repo" ]] || { echo "[omadots] no dotfiles repo found" >&2; exit 1; }
+[[ -n "$repo" && -d "$repo" ]] || { echo "[sigmaos-dots] no dotfiles repo found" >&2; exit 1; }
 
 src="$repo/dotfiles"
 [[ -d "$src" ]] || src="$repo"
@@ -55,11 +55,11 @@ while IFS= read -r -d '' f; do
     entries+=("$rel")
 done < <(find "$src" -mindepth 1 -maxdepth 1 -print0 2>/dev/null | sort -z)
 
-[[ ${#entries[@]} -gt 0 ]] || { echo "[omadots] nothing to manage in $src"; exit 0; }
+[[ ${#entries[@]} -gt 0 ]] || { echo "[sigmaos-dots] nothing to manage in $src"; exit 0; }
 
 case "$cmd" in
     preview)
-        echo "[omadots] would link ${#entries[@]} entries from $src:"
+        echo "[sigmaos-dots] would link ${#entries[@]} entries from $src:"
         for rel in "${entries[@]}"; do echo "  $rel -> $HOME/$rel"; done
         ;;
     link)

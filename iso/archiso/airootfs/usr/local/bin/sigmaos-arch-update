@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # sigmaos-arch-update - Update notifier and management
 #
-# Inspired by Arch Linux arch-update and Omarchy update tools
+# SigmaOS system update tool
 #
 # Usage: sigmaos-arch-update [options]
 #

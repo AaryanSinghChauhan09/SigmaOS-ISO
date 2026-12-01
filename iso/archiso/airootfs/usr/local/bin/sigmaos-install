@@ -82,7 +82,7 @@ KERNEL_CHOICE="${SIGMAOS_KERNEL:-linux}"
 SHELL_CHOICE="${SIGMAOS_SHELL:-bash}"
 THEME_CHOICE="${SIGMAOS_THEME:-tokyo-night}"
 # Display manager for console sessions: "none" = tty1 autologin (one-step
-# desktop, the Omarchy-style default); "sddm" = graphical login screen.
+# desktop, the SigmaOS default); "sddm" = graphical login screen.
 # Plasma always uses SDDM regardless of this setting.
 DM_CHOICE="${SIGMAOS_DM:-none}"
 # Only prompt on a real VT — serial consoles (ttyS*) are automation/e2e

@@ -25,7 +25,7 @@ After installation and first boot:
 SigmaOS Features
 ================================================================================
 
-Security (advantages over Arch/Omarchy):
+Security:
   • AppArmor ENABLED by default with enforcement mode
   • Kernel hardening via sysctl (ASLR, ptrace restrictions, network hardening)
   • Auditd pre-installed for security event logging
@@ -45,7 +45,7 @@ Desktop:
   • Integrated installer (sigmaos-install) with BTRFS snapshots support
   • Consistent theme switching across applications
 
-System Recovery (advantages over Arch/Omarchy):
+System Recovery:
   • Automatic BTRFS snapshots before/after pacman transactions
   • Easy rollback via sigmaos-snapshot rollback <snapshot>
   • BTRFS with zstd:3 compression enabled by default
@@ -66,7 +66,7 @@ Shortcuts (Hyprland)
   SUPER + V             Toggle clipboard history
   SUPER + N             Package builder (makepkg)
   SUPER + G             Package downgrade
-  SUPER + O             Omarchy menu (launcher)
+  SUPER + O             Application launcher menu
   SUPER + K             File-to-package lookup
   SUPER + U             TPM utility
   SUPER + I             Bootctl utility
@@ -101,7 +101,7 @@ Useful Commands
   sigmaos-makepkg         Package builder (PKGBUILD)
   sigmaos-pkgfile         File-to-package lookup
   sigmaos-downgrade       Package downgrade tool
-  sigmaos-omarchy-menu    Application launcher menu
+  sigmaos-menu    Application launcher menu
   sigmaos-pacman-contrib  pacman-contrib utilities
   sigmaos-aurutils        AUR helper utilities
   sigmaos-namcap          Package checker
@@ -127,14 +127,14 @@ Useful Commands
   sudo sigmaos-install    Install SigmaOS to disk
   reflector --save /etc/pacman.d/mirrorlist  Update mirrors
 
-Omarchy-Style App Launchers
+SigmaOS App Launchers
 ================================================================================
-  omacalc      Calculator            omaview    Image/file viewer
-  omaterm      Terminal              omawrite   Text/markdown editor
-  omareel      Video player          omapager   Log/document pager
-  omasnap      Screenshot            omacut     Media cutter
-  omacon       Network settings      omachee    Cheatsheet browser
-  omarchs      Package browser       omadots    Dotfiles manager
+  sigmaos-calc      Calculator            sigmaos-view    Image/file viewer
+  sigmaos-term      Terminal              sigmaos-write   Text/markdown editor
+  sigmaos-reel      Video player          sigmaos-pager   Log/document pager
+  sigmaos-snap      Screenshot            sigmaos-cut     Media cutter
+  sigmaos-con       Network settings      sigmaos-chee    Cheatsheet browser
+  sigmaos-archs      Package browser       sigmaos-dots    Dotfiles manager
 
 Hardware Detection
 ================================================================================

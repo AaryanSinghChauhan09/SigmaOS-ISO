@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # sigmaos-timeshift - System restore and snapshot management
 #
-# Inspired by Arch Linux timeshift and Omarchy snapshot tools
+# SigmaOS Btrfs snapshot and rollback tool
 #
 # Usage: sigmaos-timeshift <command> [options]
 #

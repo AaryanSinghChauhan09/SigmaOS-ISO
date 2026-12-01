@@ -1,10 +1,10 @@
 #!/bin/bash
-# sigmaos-omarchy-menu - SigmaOS application launcher (inspired by Omarchy menu)
+# sigmaos-menu - SigmaOS application launcher ()
 #
 # Provides a TUI/GUI menu for launching applications, managing system,
 # and accessing common tasks. Uses fzf or similar for fuzzy selection.
 #
-# Usage: sigmaos-omarchy-menu [options]
+# Usage: sigmaos-menu [options]
 #
 # Options:
 #   --apps        Show application menu (default)
@@ -83,18 +83,18 @@ get_apps() {
         "SigmaOS Update|sigmaos-update|software-update-available"
         "SigmaOS Snapshots|sigmaos-snapshot|drive-harddisk"
         "SigmaOS Timeshift|sigmaos-timeshift list|drive-harddisk"
-        "Calculator|omacalc|accessories-calculator"
-        "Terminal|omaterm|utilities-terminal"
-        "Files|omaview|folder"
-        "Text Editor|omawrite|accessories-text-editor"
-        "Video Player|omareel|multimedia-video-player"
-        "Pager|omapager|text-x-generic"
-        "Screenshot|omasnap|camera-photo"
-        "Media Cutter|omacut|video-x-generic"
-        "Network|omacon|network-workgroup"
-        "Cheatsheet|omachee|help-browser"
-        "Packages|omarchs|package-x-generic"
-        "Dotfiles|omadots|folder-templates"
+        "Calculator|sigmaos-calc|accessories-calculator"
+        "Terminal|sigmaos-term|utilities-terminal"
+        "Files|sigmaos-view|folder"
+        "Text Editor|sigmaos-write|accessories-text-editor"
+        "Video Player|sigmaos-reel|multimedia-video-player"
+        "Pager|sigmaos-pager|text-x-generic"
+        "Screenshot|sigmaos-snap|camera-photo"
+        "Media Cutter|sigmaos-cut|video-x-generic"
+        "Network|sigmaos-con|network-workgroup"
+        "Cheatsheet|sigmaos-chee|help-browser"
+        "Packages|sigmaos-archs|package-x-generic"
+        "Dotfiles|sigmaos-dots|folder-templates"
     )
 
     apps+=("${sigmaos_tools[@]}")

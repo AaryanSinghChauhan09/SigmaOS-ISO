@@ -54,12 +54,11 @@ echo "customize: initramfs verification passed"
 # some tooling paths have been observed losing +x, which makes the live
 # installer "command not found".
 chmod 0755 /usr/local/bin/sigmaos-* /usr/local/bin/sigma-aur \
-          /usr/local/bin/oma* \
           /usr/local/bin/sigmaos-yay /usr/local/bin/sigmaos-flatpak \
           /usr/local/bin/sigmaos-luks /usr/local/bin/sigmaos-tpm \
           /usr/local/bin/sigmaos-bootctl /usr/local/bin/sigmaos-reflector \
           /usr/local/bin/sigmaos-makepkg /usr/local/bin/sigmaos-pkgfile \
-          /usr/local/bin/sigmaos-downgrade /usr/local/bin/sigmaos-omarchy-menu \
+          /usr/local/bin/sigmaos-downgrade \
           /usr/local/bin/sigmaos-pacman-contrib /usr/local/bin/sigmaos-aurutils \
           /usr/local/bin/sigmaos-namcap /usr/local/bin/sigmaos-expac \
           /usr/local/bin/sigmaos-repo-add /usr/local/bin/sigmaos-repo-remove \

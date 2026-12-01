@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # sigmaos-pkgstats - Package statistics and reporting
 #
-# Inspired by Arch Linux pkgstats and Omarchy system reports
+# SigmaOS package statistics reporter
 #
 # Usage: sigmaos-pkgstats [options]
 #

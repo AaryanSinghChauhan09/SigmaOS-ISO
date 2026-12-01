@@ -1,4 +1,4 @@
-//! Omarchy Unattended Installation Engine (cidata / cloud-init NoCloud drive support)
+//! SigmaOS Unattended Installation Engine (cidata / cloud-init NoCloud drive support)
 //! Parses volume labeled `cidata` carrying installer configuration files to perform
 //! hands-free automated installation into disposable dev environments and VM instances.
 
@@ -175,7 +175,7 @@ impl CiDataUnattendedEngine {
         }
 
         let summary = format!(
-            "Unattended Omarchy cidata installation completed successfully for hostname '{}' across {} steps.",
+            "Unattended SigmaOS cidata installation completed successfully for hostname '{}' across {} steps.",
             config.hostname,
             steps.len()
         );
@@ -193,7 +193,7 @@ impl CiDataUnattendedEngine {
         if let Some(host) = extract_json_value(json, "hostname") {
             config.hostname = host;
         } else {
-            config.hostname = "omarchy-unattended".to_string();
+            config.hostname = "sigmaos-unattended".to_string();
         }
 
         if let Some(disk) = extract_json_value(json, "target_disk") {
@@ -265,7 +265,7 @@ mod tests {
         let mut files = BTreeMap::new();
         files.insert(
             "user_configuration.json".to_string(),
-            r#"{"hostname": "omarchy-vm", "target_disk": "/dev/vda", "timezone": "America/New_York", "keyboard": "us"}"#.to_string(),
+            r#"{"hostname": "sigmaos-vm", "target_disk": "/dev/vda", "timezone": "America/New_York", "keyboard": "us"}"#.to_string(),
         );
         files.insert(
             "user_credentials.json".to_string(),
@@ -274,11 +274,11 @@ mod tests {
         );
         files.insert(
             "user_full_name.txt".to_string(),
-            "Omarchy Admin\n".to_string(),
+            "SigmaOS Admin\n".to_string(),
         );
         files.insert(
             "user_email_address.txt".to_string(),
-            "admin@omarchy.org\n".to_string(),
+            "admin@sigmaos.org\n".to_string(),
         );
         files.insert(
             "user_encrypt_installation.txt".to_string(),
@@ -294,11 +294,11 @@ mod tests {
         );
 
         let cfg = engine.parse_cidata_files(&files).unwrap();
-        assert_eq!(cfg.hostname, "omarchy-vm");
+        assert_eq!(cfg.hostname, "sigmaos-vm");
         assert_eq!(cfg.target_disk, "/dev/vda");
         assert_eq!(cfg.username.as_deref(), Some("admin"));
-        assert_eq!(cfg.git_full_name.as_deref(), Some("Omarchy Admin"));
-        assert_eq!(cfg.git_email.as_deref(), Some("admin@omarchy.org"));
+        assert_eq!(cfg.git_full_name.as_deref(), Some("SigmaOS Admin"));
+        assert_eq!(cfg.git_email.as_deref(), Some("admin@sigmaos.org"));
         assert!(cfg.disk_encryption_requested);
         assert_eq!(cfg.ssh_authorized_keys.len(), 1);
         assert!(cfg.sshd_enabled);
@@ -323,7 +323,7 @@ mod tests {
         files.insert("defer-provisioning".to_string(), "".to_string());
         files.insert(
             "user_configuration.json".to_string(),
-            r#"{"hostname": "omarchy-imaging-rig"}"#.to_string(),
+            r#"{"hostname": "sigmaos-imaging-rig"}"#.to_string(),
         );
 
         let cfg = engine.parse_cidata_files(&files).unwrap();

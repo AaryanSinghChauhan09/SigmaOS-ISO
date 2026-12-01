@@ -1,4 +1,4 @@
-# SigmaOS zsh configuration — better defaults than Arch/Omarchy.
+# SigmaOS zsh configuration — hardened secure defaults.
 
 # History
 HISTSIZE=50000
