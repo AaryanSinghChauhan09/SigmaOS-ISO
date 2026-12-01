@@ -377,6 +377,13 @@ order = [
     ("FSTYPE",   "findmnt -no FSTYPE /"),
     ("TOOLS",    "for t in sigmaos-update sigmaos-snapshot sigmaos-doctor sigmaos-install; do command -v $t || echo MISSING-$t; done"),
     ("FAILED",   "systemctl --failed --no-legend --plain 2>/dev/null | wc -l"),
+    # Phase C: snapshot -> mutate -> rollback -> verify (update/recovery milestone).
+    # sudo -S feeds the install password; sigmaos-snapshot's inner sudo calls
+    # share the tty timestamp, refreshed by its own pre-rollback btrfs snapshot.
+    ("SNAP",     "echo test1234 | sudo -S env SIGMAOS_NONINTERACTIVE=1 sigmaos-snapshot create e2e-pre 2>&1 | tail -3"),
+    ("MARKER",   "echo e2e-broken | sudo -S tee /etc/sigmaos-e2e-marker >/dev/null && echo MARKER-WRITTEN"),
+    ("ROLLBACK", "echo test1234 | sudo -S sigmaos-snapshot rollback $(basename -a /.snapshots/sigmaos_*e2e-pre* | tail -1) --yes 2>&1 | tail -4"),
+    ("VERIFY",   "test ! -e /etc/sigmaos-e2e-marker && echo MARKER-GONE || echo MARKER-PRESENT"),
 ]
 idx = 0
 result = "timeout"
@@ -466,6 +473,9 @@ summary.append(f"VALUE_PKGCOUNT={pkgcount}")
 summary.append(f"VALUE_FSTYPE={fstype}")
 summary.append(f"VALUE_TOOLS={';'.join(toolslines)}")
 summary.append(f"VALUE_FAILED_UNITS={failedcnt}")
+for name in ("SNAP", "ROLLBACK", "VERIFY"):
+    seg = ";".join(l for l in clean(checks.get(name, "")) if l)
+    summary.append(f"VALUE_{name}={seg}")
 for line in summary:
     print(line)
 # Mirror the summary into the serial log so the bash-side assertions
@@ -501,5 +511,14 @@ if [[ "$TOOLS_LINE" == *MISSING-* ]]; then
     echo "[e2e] FAIL — SigmaOS tools missing on installed system ($TOOLS_LINE)" >&2; exit 1
 fi
 
-echo "[e2e] PASS — installed system booted under OVMF, logged in, and verified (btrfs root, ${PKGCOUNT} packages, SigmaOS tools present)"
+# Phase C assertions: snapshot created, rollback restored, marker gone.
+SNAP_OUT="$(grep -oE 'VALUE_SNAP=.*' "$BOOT_LOG" | tail -1 | cut -d= -f2-)"
+ROLLBACK_OUT="$(grep -oE 'VALUE_ROLLBACK=.*' "$BOOT_LOG" | tail -1 | cut -d= -f2-)"
+VERIFY_OUT="$(grep -oE 'VALUE_VERIFY=.*' "$BOOT_LOG" | tail -1 | cut -d= -f2-)"
+echo "[e2e] snapshot: ${SNAP_OUT:-?} | rollback: ${ROLLBACK_OUT:-?} | verify: ${VERIFY_OUT:-?}"
+[[ "$SNAP_OUT" == *"Snapshot created"* ]] || { echo "[e2e] FAIL — snapshot was not created" >&2; exit 1; }
+[[ "$ROLLBACK_OUT" == *"Rollback restore complete"* ]] || { echo "[e2e] FAIL — rollback did not complete" >&2; exit 1; }
+[[ "$VERIFY_OUT" == *"MARKER-GONE"* ]] || { echo "[e2e] FAIL — post-rollback marker still present ($VERIFY_OUT)" >&2; exit 1; }
+
+echo "[e2e] PASS — installed system booted under OVMF, logged in, verified, and snapshot/rollback cycle succeeded (btrfs root, ${PKGCOUNT} packages, SigmaOS tools present)"
 exit 0
