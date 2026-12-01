@@ -133,6 +133,65 @@ else
 fi
 if command -v fail2ban-client >/dev/null 2>&1; then info "fail2ban installed"; fi
 
+# Firewall state: nftables/iptables/ufw — report active ruleset or warn.
+fw_active=0
+if command -v nft >/dev/null 2>&1 && nft list ruleset 2>/dev/null | grep -q .; then
+  ok "nftables ruleset active"
+  fw_active=1
+elif command -v iptables >/dev/null 2>&1 && iptables -S 2>/dev/null | grep -qE '^-P (INPUT|FORWARD) DROP|^-A INPUT'; then
+  ok "iptables rules present"
+  fw_active=1
+elif systemctl is-active --quiet ufw 2>/dev/null; then
+  ok "ufw active"
+  fw_active=1
+fi
+[ "$fw_active" -eq 0 ] && warn "No firewall ruleset detected — consider enabling one (nftables/ufw)"
+
+# Disk encryption: LUKS on the root device?
+root_src=$(findmnt -no SOURCE / 2>/dev/null || true)
+if [ -n "$root_src" ]; then
+  if lsblk -no TYPE "$root_src" 2>/dev/null | grep -qi crypt; then
+    ok "Root filesystem is on LUKS-encrypted device ($root_src)"
+  elif command -v cryptsetup >/dev/null 2>&1 && \
+       cryptsetup isLuks "${root_src#/dev/mapper/}" 2>/dev/null; then
+    ok "Root filesystem is on a LUKS device"
+  else
+    warn "Root filesystem ($root_src) does not appear to be LUKS-encrypted"
+  fi
+fi
+
+# Secure Boot: firmware state + enrolled keys.
+if [ -d /sys/firmware/efi ]; then
+  if command -v bootctl >/dev/null 2>&1; then
+    sb_state=$(bootctl status 2>/dev/null | grep -i "secure boot" | head -1)
+    case "$sb_state" in
+      *enabled*|*Enabled*) ok "Secure Boot enabled ($sb_state)" ;;
+      *disabled*|*Disabled*) warn "Secure Boot disabled in firmware" ;;
+      *) info "Secure Boot state: ${sb_state:-unknown}" ;;
+    esac
+  else
+    mok_state=$(mokutil --sb-state 2>/dev/null || true)
+    case "$mok_state" in
+      *enabled*|*Enabled*) ok "Secure Boot enabled" ;;
+      *disabled*|*Disabled*) warn "Secure Boot disabled" ;;
+      *) info "Secure Boot state: ${mok_state:-unknown}" ;;
+    esac
+  fi
+else
+  info "Not booted via UEFI — Secure Boot not applicable (BIOS/legacy boot)"
+fi
+
+# Pending security updates specifically.
+sec_pending=0
+if command -v checkupdates >/dev/null 2>&1; then
+  sec_pending=$(checkupdates 2>/dev/null | grep -icE 'linux|systemd|openssl|openssh|sudo|polkit|pacman|glibc|curl|wget' || true)
+fi
+if [ "${sec_pending:-0}" -gt 0 ]; then
+  warn "$sec_pending security-relevant package update(s) pending — run: sudo sigmaos-update --security-only"
+else
+  ok "No pending security-relevant updates"
+fi
+
 printf '\n== Summary ==\n'
 if [ "$FAIL" -eq 0 ] && [ "$WARN" -eq 0 ]; then
   printf '  \033[32mAll checks passed.\033[0m\n'
