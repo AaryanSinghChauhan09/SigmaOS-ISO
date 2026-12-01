@@ -1,4 +1,3 @@
-#!/bin/bash
 #!/bin/sh
 # SigmaOS component interconnect helper v2.1.
 # Usage: ./tools-sigmaos.sh <command>
