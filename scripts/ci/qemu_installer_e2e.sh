@@ -186,7 +186,7 @@ while time.time() < deadline:
             # DEVICE is positional AND must match --confirm-disk; without the
             # positional arg the installer drops into an interactive prompt.
             # sudo -v above cached credentials, so this sudo won't reprompt.
-            once("install", b"sudo sigmaos-install --destructive --confirm-disk /dev/vda /dev/vda\n")
+            once("install", b"sudo env SIGMAOS_NONINTERACTIVE=1 sigmaos-install --destructive --confirm-disk /dev/vda /dev/vda\n")
             state = "inst-rootpw"
             pass_since = time.time()
     elif state == "inst-rootpw":
