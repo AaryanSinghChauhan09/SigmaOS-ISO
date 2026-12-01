@@ -242,3 +242,17 @@ sigmaos-timesync
 # Bootloader configuration
 sigmaos-grub
 sigmaos-sigma-bootloader
+# Desktop environment management
+sigmaos-display-manager
+sigmaos-deskland
+# Application ecosystem
+sigmaos-browser
+sigmaos-libreoffice
+# Code editor
+sigmaos-vscode
+# System administration
+sigmaos-settings-manager
+# Hardware support
+sigmaos-printer
+sigmaos-bluetooth
+sigmaos-wifi
