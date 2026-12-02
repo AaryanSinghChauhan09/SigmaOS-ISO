@@ -77,6 +77,10 @@ choose() { # $1=prompt, $2..=options -> sets SELECT_IDX/SELECT_TXT
 
 # Non-interactive defaults (env-overridable for automation/e2e).
 SESSION_CHOICE="${SIGMAOS_SESSION:-hyprland}"
+# Tracks whether the session was explicitly requested (env or menu) —
+# the GPU-less auto-fallback below only applies to the default choice.
+SESSION_EXPLICIT=""
+[ -n "${SIGMAOS_SESSION:-}" ] && SESSION_EXPLICIT=1
 BOOTLOADER_CHOICE="${SIGMAOS_BOOTLOADER:-grub}"
 KERNEL_CHOICE="${SIGMAOS_KERNEL:-linux}"
 SHELL_CHOICE="${SIGMAOS_SHELL:-bash}"
@@ -97,6 +101,7 @@ if [[ $DRY_RUN -eq 0 && -n "$TTY_DEV" && "$TTY_DEV" != /dev/ttyS* \
         "i3       — i3 (X11)" \
         "plasma   — KDE Plasma (Wayland)"
     SESSION_CHOICE="$(echo "$SELECT_TXT" | awk '{print $1}')"
+    SESSION_EXPLICIT=1
     choose "Bootloader:" \
         "grub        — GRUB (default)" \
         "systemd-boot — systemd-boot (matches live ISO)"
@@ -130,6 +135,26 @@ if [[ $DRY_RUN -eq 0 && -n "$TTY_DEV" && "$TTY_DEV" != /dev/ttyS* \
                 "gruvbox     — Gruvbox"
             THEME_CHOICE="$(echo "$SELECT_TXT" | awk '{print $1}')" ;;
     esac
+fi
+
+# Hyprland needs an EGL-capable GPU — on GPU-less systems (VMs with
+# bochs/virtio-gpu without virgl) it modesets then renders black.
+# /dev/dri/renderD* only exists when a GPU driver with render support
+# is loaded. When the session was NOT explicitly chosen, fall back to
+# sway (wlroots/pixman renders on any dumb-buffer DRM device); when the
+# user explicitly picked Hyprland, warn but honor the choice.
+if ! compgen -G "/dev/dri/renderD*" >/dev/null; then
+    if [ "$SESSION_CHOICE" = "hyprland" ] && [ -z "$SESSION_EXPLICIT" ]; then
+        echo "No GPU render node detected — selecting sway (Hyprland cannot" >&2
+        echo "render without an EGL-capable GPU). Set SIGMAOS_SESSION=hyprland" >&2
+        echo "to override." >&2
+        SESSION_CHOICE="sway"
+    elif [ "$SESSION_CHOICE" = "hyprland" ]; then
+        echo "WARNING: no GPU render node detected (/dev/dri/renderD* absent)." >&2
+        echo "         Hyprland cannot create an EGL renderer on this system and" >&2
+        echo "         will show a black screen. Re-run with SIGMAOS_SESSION=sway" >&2
+        echo "         for a session that renders here." >&2
+    fi
 fi
 
 # Kernel → package + boot-artifact names. Each Arch kernel package ships its
