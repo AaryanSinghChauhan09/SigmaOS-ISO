@@ -88,16 +88,20 @@ if [[ -z "$FOUND" ]]; then
 fi
 echo "[vdesk] userspace reached (marker: '$FOUND') at ~${ELAPSED}s"
 
-# tty1 autologin -> .bash_profile -> Hyprland needs time to spawn the
-# compositor and paint the first frame (software rendering is slow).
-sleep "${SIGMAOS_VDESK_SETTLE:-45}"
+# tty1 autologin -> .bash_profile -> compositor needs time to spawn and
+# paint the first frame. On TCG (no KVM) this is slow, and the compositor
+# may show a solid background color before wallpaper/panel clients paint —
+# a uniform frame that is NOT a failure. Poll screendumps until the frame
+# is non-uniform or the settle budget runs out.
+SETTLE="${SIGMAOS_VDESK_SETTLE:-240}"
+POLL="${SIGMAOS_VDESK_POLL:-20}"
 
-echo "[vdesk] capturing screendump via monitor socket"
+screendump() {
 python3 - "$MON" "$SHOT" <<'PYEOF'
 import socket, sys, time
 mon, shot = sys.argv[1], sys.argv[2]
 s = None
-for _ in range(100):
+for _ in range(150):
     try:
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         s.connect(mon)
@@ -119,15 +123,11 @@ time.sleep(2)
 drain()
 s.close()
 PYEOF
+}
 
-kill "$QPID" 2>/dev/null || true
-wait "$QPID" 2>/dev/null || true
-
-if [[ ! -s "$SHOT" ]]; then
-    echo "[vdesk] FAIL — no screendump produced" >&2
-    exit 1
-fi
-
+# Exits 0 when the frame has rendered content (non-uniform), 1 when it
+# is still a blank/solid frame.
+frame_renders() {
 python3 - "$SHOT" <<'PYEOF'
 import sys, collections
 path = sys.argv[1]
@@ -150,12 +150,32 @@ total = sum(colors.values())
 dominant = (colors.most_common(1)[0][1] / total) if total else 1.0
 print(f"[vdesk] frame {w}x{h}: {uniq} sampled colors, dominant={dominant:.1%}")
 if uniq < 8 or dominant > 0.98:
-    sys.exit("screen appears blank/uniform — desktop did not render")
+    sys.exit("uniform frame")
 PYEOF
-RC=$?
-if (( RC == 0 )); then
+}
+
+echo "[vdesk] polling screendump for rendered frame (up to ${SETTLE}s)"
+ELAPSED=0
+PASS=0
+while (( ELAPSED < SETTLE )); do
+    if ! kill -0 "$QPID" 2>/dev/null; then
+        echo "[vdesk] QEMU exited during settle" >&2
+        break
+    fi
+    if screendump && [[ -s "$SHOT" ]] && frame_renders; then
+        PASS=1
+        break
+    fi
+    sleep "$POLL"
+    ELAPSED=$((ELAPSED + POLL))
+done
+
+kill "$QPID" 2>/dev/null || true
+wait "$QPID" 2>/dev/null || true
+
+if (( PASS )); then
     echo "[vdesk] PASS — graphical session rendered pixels"
     exit 0
 fi
-echo "[vdesk] FAIL — screendump analysis (rc=$RC)" >&2
-exit "$RC"
+echo "[vdesk] FAIL — no non-uniform frame within ${SETTLE}s" >&2
+exit 1
