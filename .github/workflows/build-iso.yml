@@ -112,11 +112,14 @@ jobs:
         ISO_NAME=$(basename "$ISO_FILE")
         echo "iso_name=$ISO_NAME" >> $GITHUB_OUTPUT
         
-    - name: Create release summary
+    - name: Create release summary with changelog
       run: |
+        STAMP=$(date +%Y.%m.%d)
+        VERSION="rolling-$STAMP"
         echo "## SigmaOS ISO Build Complete" >> $GITHUB_STEP_SUMMARY
         echo "" >> $GITHUB_STEP_SUMMARY
         echo "**ISO Name:** ${{ steps.iso-name.outputs.iso_name }}" >> $GITHUB_STEP_SUMMARY
+        echo "**Build Stamp:** $STAMP" >> $GITHUB_STEP_SUMMARY
         echo "" >> $GITHUB_STEP_SUMMARY
         echo "### Features" >> $GITHUB_STEP_SUMMARY
         echo "- Stock Arch Linux kernel" >> $GITHUB_STEP_SUMMARY
@@ -128,6 +131,9 @@ jobs:
         echo "" >> $GITHUB_STEP_SUMMARY
         echo "### Download" >> $GITHUB_STEP_SUMMARY
         echo "Download the ISO from the artifacts below." >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### Changelog" >> $GITHUB_STEP_SUMMARY
+        echo "This build corresponds to version \`$VERSION\`." >> $GITHUB_STEP_SUMMARY
 
     # Produce a Secure-Boot-signed ISO variant. Non-fatal: if signing or its
     # tooling fails, the standard (unsigned) ISO still publishes normally.
