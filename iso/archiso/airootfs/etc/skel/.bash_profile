@@ -14,9 +14,10 @@ export TERMINAL="${TERMINAL:-foot}"
 
 if [ -z "${SSH_TTY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ] && [ "${XDG_VTNR:-}" = "1" ]; then
     # Software-rendering fallbacks: lets Hyprland/Waybar run on VMs,
-    # remote desktops, and GPUs without working GL.
+    # remote desktops, and GPUs without working GL. WLR_DRM_NO_ATOMIC is
+    # deliberately NOT set — simple DRM drivers (bochs-drm) fail legacy
+    # modeset commits, and wlroots auto-selects atomic when supported.
     export WLR_RENDERER="${WLR_RENDERER:-pixman}"
-    export WLR_DRM_NO_ATOMIC="${WLR_DRM_NO_ATOMIC:-1}"
     export LIBGL_ALWAYS_SOFTWARE="${LIBGL_ALWAYS_SOFTWARE:-1}"
     export GALLIUM_DRIVER="${GALLIUM_DRIVER:-llvmpipe}"
     # Hyprland needs an EGL-capable GPU — it fails to create a renderer on

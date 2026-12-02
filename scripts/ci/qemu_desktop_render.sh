@@ -35,9 +35,13 @@ if [[ -w /dev/kvm ]]; then
 fi
 
 echo "[vdesk] booting $ISO via firmware path (bochs-display)"
+# -vga none: QEMU's default std VGA is itself a bochs-drm device, so adding
+# -device bochs-display would create TWO GPUs and make the screendump target
+# ambiguous. One GPU = one console surface.
 qemu-system-x86_64 "${QEMU_ACCEL[@]}" \
     -m 3072 -smp 2 \
     -display none \
+    -vga none \
     -serial "file:$LOG" \
     -monitor "unix:$MON,server=on,wait=off" \
     -device bochs-display \

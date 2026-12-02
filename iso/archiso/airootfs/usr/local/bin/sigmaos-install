@@ -609,8 +609,10 @@ EOF
     chown "$USERNAME:$USERNAME" "$MNT/home/$USERNAME/.bash_profile" 2>/dev/null || true
 }
 
+# WLR_DRM_NO_ATOMIC is deliberately omitted: simple DRM drivers (bochs-drm)
+# fail legacy modeset commits, and wlroots auto-selects atomic when the
+# kernel exposes it.
 SWAY_ENV='export WLR_RENDERER="${WLR_RENDERER:-pixman}"
-export WLR_DRM_NO_ATOMIC="${WLR_DRM_NO_ATOMIC:-1}"
 export LIBGL_ALWAYS_SOFTWARE="${LIBGL_ALWAYS_SOFTWARE:-1}"
 export GALLIUM_DRIVER="${GALLIUM_DRIVER:-llvmpipe}"'
 X11_ENV='export LIBGL_ALWAYS_SOFTWARE="${LIBGL_ALWAYS_SOFTWARE:-1}"
@@ -644,7 +646,6 @@ case "$SESSION_CHOICE" in
     hyprland|sway)
         cat > "$MNT/home/$USERNAME/.config/environment.d/90-sigmaos.conf" <<'ENV'
 WLR_RENDERER=pixman
-WLR_DRM_NO_ATOMIC=1
 LIBGL_ALWAYS_SOFTWARE=1
 GALLIUM_DRIVER=llvmpipe
 ENV
