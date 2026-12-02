@@ -19,5 +19,22 @@ if [ -z "${SSH_TTY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ] && [ "${XDG_VTNR:-}" =
     export WLR_DRM_NO_ATOMIC="${WLR_DRM_NO_ATOMIC:-1}"
     export LIBGL_ALWAYS_SOFTWARE="${LIBGL_ALWAYS_SOFTWARE:-1}"
     export GALLIUM_DRIVER="${GALLIUM_DRIVER:-llvmpipe}"
-    command -v Hyprland >/dev/null 2>&1 && Hyprland
+    # Hyprland needs an EGL-capable GPU — it fails to create a renderer on
+    # GPU-less virtual devices (bochs, virtio-gpu without virgl) and leaves
+    # a black screen. A DRM render node only exists when a GPU driver with
+    # render support is loaded, so its absence means sway (wlroots pixman)
+    # is the session that can actually display. SIGMAOS_SESSION overrides.
+    case "${SIGMAOS_SESSION:-auto}" in
+        hyprland)
+            command -v Hyprland >/dev/null 2>&1 && Hyprland ;;
+        sway)
+            command -v sway >/dev/null 2>&1 && sway ;;
+        *)
+            if compgen -G "/dev/dri/renderD*" >/dev/null \
+                && command -v Hyprland >/dev/null 2>&1; then
+                Hyprland
+            elif command -v sway >/dev/null 2>&1; then
+                sway
+            fi ;;
+    esac
 fi

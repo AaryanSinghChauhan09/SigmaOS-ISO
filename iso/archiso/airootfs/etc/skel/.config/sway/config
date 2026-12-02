@@ -1,0 +1,22 @@
+# SigmaOS live session — Sway fallback.
+# Used automatically on systems without a GPU render node (VMs, bochs,
+# virtio-gpu without virgl) where Hyprland cannot create an EGL renderer.
+# Inherits the default keybind/output set shipped by the sway package.
+
+include /etc/sway/config
+
+# SigmaOS defaults
+output * bg #1e1e2e solid_color
+output * gaps 5
+
+# Panel — reuse the dedicated Sway waybar config (the skel default targets
+# Hyprland-specific modules).
+bar {
+    position top
+    status_command waybar -c /usr/share/sigmaos/sessions/sway/waybar-config
+    height 36
+    font pango:JetBrainsMono Nerd Font 13
+}
+
+# Wallpaper
+exec swaybg -i "$HOME/.config/hypr/wallpaper.png" -m fill

@@ -98,6 +98,13 @@ jobs:
     - name: Installer dry-run test (QEMU)
       run: bash scripts/ci/qemu_installer_dryrun.sh "$(ls out/*.iso | head -1)" out/inst-test 1200
 
+    # Graphical-session test: boots the real firmware path with a virtual
+    # GPU, waits for multi-user, then requires a non-uniform screendump —
+    # proves the tty1 autologin -> compositor chain renders pixels, not
+    # just that systemd reached a target.
+    - name: Desktop render test (QEMU)
+      run: bash scripts/ci/qemu_desktop_render.sh "$(ls out/*.iso | head -1)" out/vdesk 1200
+
     - name: Get ISO filename
       id: iso-name
       run: |
