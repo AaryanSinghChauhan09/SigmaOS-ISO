@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 //! SigmaOS ISO Builder
 //! Multi-architecture ISO image builder with bootloader integration and live session creation
 //!
