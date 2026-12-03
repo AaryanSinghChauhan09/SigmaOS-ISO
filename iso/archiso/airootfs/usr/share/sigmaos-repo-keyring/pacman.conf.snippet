@@ -1,0 +1,11 @@
+# Client-side pacman.conf snippet for repo.sigmaos
+# Appended to /etc/pacman.conf by sigmaos-repo-keyring / customize_airootfs.
+#
+# The SigmaOS signing key is imported from
+# /usr/share/pacman/keyrings/sigmaos-repo.gpg (pacman-key --add).
+# For the rolling channel, duplicate this block as [sigmaos-unstable]
+# pointing at .../repo.sigmaos/unstable/x86_64.
+
+[sigmaos]
+SigLevel    = Required DatabaseOptional
+Server      = https://raw.githubusercontent.com/AaryanSinghChauhan09/SigmaOS-repo/main/repo.sigmaos/stable/x86_64

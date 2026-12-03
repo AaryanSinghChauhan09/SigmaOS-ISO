@@ -112,4 +112,25 @@ pacman-key --list-keys >/dev/null 2>&1 \
   && echo "customize: pacman keyring populated ($(pacman-key --list-keys 2>/dev/null | grep -c '^pub'))" \
   || echo "customize: WARNING pacman keyring still empty" >&2
 
+# SigmaOS overlay repo (repo.sigmaos): the signing key and pacman.conf
+# snippet ship in airootfs, but the [sigmaos] repo is only enabled when the
+# release public key is present — enabling it against an unpublished repo
+# would break `pacman -Sy` for the whole system. Drop
+# usr/share/pacman/keyrings/sigmaos-repo.gpg into airootfs at release time
+# to activate; until then this is a no-op.
+if [ -f /usr/share/pacman/keyrings/sigmaos-repo.gpg ]; then
+  pacman-key --add /usr/share/pacman/keyrings/sigmaos-repo.gpg >/dev/null 2>&1 || true
+  if [ -f /usr/share/sigmaos-repo-keyring/pacman.conf.snippet ] \
+     && ! grep -q '^\[sigmaos\]' /etc/pacman.conf; then
+    {
+      echo ""
+      echo "# SigmaOS overlay repository"
+      cat /usr/share/sigmaos-repo-keyring/pacman.conf.snippet
+    } >> /etc/pacman.conf
+    echo "customize: [sigmaos] repo enabled in /etc/pacman.conf"
+  fi
+else
+  echo "customize: sigmaos-repo.gpg absent — [sigmaos] repo left disabled"
+fi
+
 ls -l /boot/

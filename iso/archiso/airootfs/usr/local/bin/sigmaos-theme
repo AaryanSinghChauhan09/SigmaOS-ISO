@@ -8,6 +8,9 @@ set -euo pipefail
 THEMES_DIR=/usr/share/sigmaos/themes
 HYPR_CONF="$HOME/.config/hypr/hyprland.conf"
 WAYBAR_CSS="$HOME/.config/waybar/style.css"
+GTK3_INI="$HOME/.config/gtk-3.0/settings.ini"
+GTK4_INI="$HOME/.config/gtk-4.0/settings.ini"
+FOOT_INI="$HOME/.config/foot/foot.ini"
 BACKUP_DIR="$HOME/.config/sigmaos-backups/$(date +%Y%m%d-%H%M%S)"
 
 die() { echo "sigmaos-theme: $*" >&2; exit 1; }
@@ -21,9 +24,57 @@ list_themes() {
 
 backup() {
   mkdir -p "$BACKUP_DIR"
-  [ -f "$HYPR_CONF" ] && cp -a "$HYPR_CONF" "$BACKUP_DIR/hyprland.conf"
-  [ -f "$WAYBAR_CSS" ] && cp -a "$WAYBAR_CSS" "$BACKUP_DIR/style.css"
+  for f in "$HYPR_CONF:$BACKUP_DIR/hyprland.conf" \
+           "$WAYBAR_CSS:$BACKUP_DIR/style.css" \
+           "$GTK3_INI:$BACKUP_DIR/gtk3-settings.ini" \
+           "$GTK4_INI:$BACKUP_DIR/gtk4-settings.ini" \
+           "$FOOT_INI:$BACKUP_DIR/foot.ini"; do
+    src="${f%%:*}"; dst="${f##*:}"
+    [ -f "$src" ] && cp -a "$src" "$dst"
+  done
   echo "Backup saved to $BACKUP_DIR"
+}
+
+# Read KEY=VALUE pairs from a theme's theme.conf (optional manifest).
+theme_conf() {
+  local key="$1" file="$2"
+  [ -f "$file" ] && grep -m1 "^${key}=" "$file" | cut -d= -f2- || true
+}
+
+# Apply the toolkit layer: GTK settings (icons/cursor/font/dark-mode),
+# and the foot terminal palette. Values come from theme.conf; missing
+# keys fall back to the SigmaOS defaults.
+apply_toolkit() {
+  local tdir="$1"
+  local conf="$tdir/theme.conf"
+  [ -f "$conf" ] || return 0
+  local icon cursor font bg fg
+  icon="$(theme_conf ICON_THEME "$conf")";   icon="${icon:-Papirus-Dark}"
+  cursor="$(theme_conf CURSOR_THEME "$conf")"; cursor="${cursor:-Adwaita}"
+  font="$(theme_conf FONT "$conf")";         font="${font:-Sans 11}"
+  bg="$(theme_conf BG "$conf")";             bg="${bg:-#1a1b26}"
+  fg="$(theme_conf FG "$conf")";             fg="${fg:-#c0caf5}"
+
+  mkdir -p "$HOME/.config/gtk-3.0" "$HOME/.config/gtk-4.0" "$HOME/.config/foot"
+  for ini in "$GTK3_INI" "$GTK4_INI"; do
+    cat > "$ini" <<EOF
+[Settings]
+gtk-icon-theme-name=$icon
+gtk-cursor-theme-name=$cursor
+gtk-cursor-theme-size=24
+gtk-font-name=$font
+gtk-application-prefer-dark-theme=1
+gtk-theme-name=Adwaita
+EOF
+  done
+
+  # foot.ini colors: 0xAARRGGBB. Strip leading '#'.
+  local bgh="${bg#\#}" fgh="${fg#\#}"
+  cat > "$FOOT_INI" <<EOF
+[colors]
+foreground=0xFF$fgh
+background=0xFF$bgh
+EOF
 }
 
 # Detect the running desktop session so we only touch configs that session
@@ -52,6 +103,7 @@ apply() {
   fi
   # Both Hyprland and Sway read the waybar stylesheet.
   cp "$THEMES_DIR/$name/style.css" "$WAYBAR_CSS"
+  apply_toolkit "$THEMES_DIR/$name"
   # Reload the panel + compositor if running.
   if pgrep -x waybar >/dev/null 2>&1; then
     pkill -x waybar; sleep 0.5; waybar >/dev/null 2>&1 &

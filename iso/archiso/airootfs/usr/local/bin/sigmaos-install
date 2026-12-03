@@ -28,6 +28,11 @@ while [[ $# -gt 0 ]]; do
             echo "  SIGMAOS_SHELL      bash | zsh | fish               (default bash)"
             echo "  SIGMAOS_THEME      tokyo-night | catppuccin | gruvbox (waybar sessions)"
             echo "  SIGMAOS_DM         none | sddm   (console sessions; plasma always uses sddm)"
+            echo "  SIGMAOS_ENCRYPT    none | luks   (full-disk LUKS2 on root partition)"
+            echo "  SIGMAOS_LOCALE     e.g. en_US.UTF-8 (default en_US.UTF-8)"
+            echo "  SIGMAOS_KEYMAP     e.g. us (default us)"
+            echo "  SIGMAOS_TIMEZONE   e.g. UTC, Asia/Kolkata (default UTC)"
+            echo "  SIGMAOS_LUKS_PASSPHRASE  passphrase for LUKS (else prompted)"
             echo "  SIGMAOS_NONINTERACTIVE=1   skip all menus (use env/defaults)"
             echo "  Init=systemd and package manager=pacman are fixed."
             exit 0 ;;
@@ -89,6 +94,12 @@ THEME_CHOICE="${SIGMAOS_THEME:-tokyo-night}"
 # desktop, the SigmaOS default); "sddm" = graphical login screen.
 # Plasma always uses SDDM regardless of this setting.
 DM_CHOICE="${SIGMAOS_DM:-none}"
+# Full-disk LUKS2 encryption on the root partition (opt-in; secure default
+# stays none for VM/e2e friendliness, matching the live ISO's unencrypted root).
+ENCRYPT_CHOICE="${SIGMAOS_ENCRYPT:-none}"
+LOCALE_CHOICE="${SIGMAOS_LOCALE:-en_US.UTF-8}"
+KEYMAP_CHOICE="${SIGMAOS_KEYMAP:-us}"
+TIMEZONE_CHOICE="${SIGMAOS_TIMEZONE:-UTC}"
 # Only prompt on a real VT — serial consoles (ttyS*) are automation/e2e
 # and must never block on select menus; dry-run is a non-interactive
 # preview. SIGMAOS_NONINTERACTIVE=1 forces defaults anywhere.
@@ -135,6 +146,16 @@ if [[ $DRY_RUN -eq 0 && -n "$TTY_DEV" && "$TTY_DEV" != /dev/ttyS* \
                 "gruvbox     — Gruvbox"
             THEME_CHOICE="$(echo "$SELECT_TXT" | awk '{print $1}')" ;;
     esac
+    choose "Disk encryption:" \
+        "none — no encryption (default)" \
+        "luks — LUKS2 full-disk encryption on /"
+    ENCRYPT_CHOICE="$(echo "$SELECT_TXT" | awk '{print $1}')"
+    read -rp "Locale [${LOCALE_CHOICE}]: " _LOCALE_IN
+    LOCALE_CHOICE="${_LOCALE_IN:-$LOCALE_CHOICE}"
+    read -rp "Keyboard layout [${KEYMAP_CHOICE}]: " _KEYMAP_IN
+    KEYMAP_CHOICE="${_KEYMAP_IN:-$KEYMAP_CHOICE}"
+    read -rp "Timezone [${TIMEZONE_CHOICE}]: " _TZ_IN
+    TIMEZONE_CHOICE="${_TZ_IN:-$TIMEZONE_CHOICE}"
 fi
 
 # Hyprland needs an EGL-capable GPU — on GPU-less systems (VMs with
@@ -172,7 +193,7 @@ esac
 BASE_PKGS="base base-devel $K_PKG linux-firmware $K_HEADERS intel-ucode amd-ucode \
 systemd systemd-sysvcompat sudo btrfs-progs e2fsprogs dosfstools xfsprogs ntfs-3g \
 exfatprogs parted smartmontools efibootmgr grub os-prober gptfdisk \
-pacman-contrib arch-install-scripts sbctl \
+pacman-contrib arch-install-scripts sbctl cryptsetup \
 xdg-utils xdg-user-dirs \
 noto-fonts ttf-jetbrains-mono ttf-font-awesome papirus-icon-theme adw-gtk-theme \
 gnome-themes-extra qt5ct qt6ct kvantum nwg-look \
@@ -272,6 +293,8 @@ if [[ $DRY_RUN -eq 1 ]]; then
 [PLAN] Login:       $([ "$DM_CHOICE" = sddm ] && echo "SDDM greeter" || echo "tty1 autologin")
 [PLAN] Shell:       $SHELL_NAME
 [PLAN] Theme:       $THEME_CHOICE
+[PLAN] Encrypt:     $ENCRYPT_CHOICE$( [ "$ENCRYPT_CHOICE" = luks ] && echo " (LUKS2 on root partition — you will set a passphrase)" )
+[PLAN] Locale:      $LOCALE_CHOICE  keymap=$KEYMAP_CHOICE  tz=$TIMEZONE_CHOICE
 [PLAN] Init:        systemd (fixed — package manager: pacman, fixed)
 [PLAN] Packages:    desktop-parity set (see pacstrap below)
 To execute: sigmaos-install --destructive --confirm-disk $TARGET_DEV
@@ -303,11 +326,32 @@ done
 
 echo "[2/9] Formatting partitions..."
 mkfs.vfat -F32 -n SIGMAOS_EFI "$P_EFI"
-mkfs.btrfs -f -L SIGMAOS_ROOT "$P_ROOT"
+
+# Optional LUKS2 full-disk encryption on the root partition. The btrfs
+# filesystem keeps LABEL=SIGMAOS_ROOT inside the mapper device, so fstab
+# and boot entries are unchanged; /etc/crypttab + the mkinitcpio encrypt
+# hook (added post-install) make the boot chain ask for the passphrase.
+ROOT_DEV="$P_ROOT"
+LUKS_UUID=""
+if [[ "$ENCRYPT_CHOICE" == "luks" ]]; then
+    echo "[2/9] Creating LUKS2 container on $P_ROOT..."
+    if [[ -n "${SIGMAOS_LUKS_PASSPHRASE:-}" ]]; then
+        printf '%s' "$SIGMAOS_LUKS_PASSPHRASE" | \
+            cryptsetup luksFormat --type luks2 --batch-mode --key-file - "$P_ROOT"
+        printf '%s' "$SIGMAOS_LUKS_PASSPHRASE" | \
+            cryptsetup open --key-file - "$P_ROOT" sigmaos_root
+    else
+        cryptsetup luksFormat --type luks2 "$P_ROOT"
+        cryptsetup open "$P_ROOT" sigmaos_root
+    fi
+    ROOT_DEV=/dev/mapper/sigmaos_root
+    LUKS_UUID="$(cryptsetup luksUUID "$P_ROOT")"
+fi
+mkfs.btrfs -f -L SIGMAOS_ROOT "$ROOT_DEV"
 
 echo "[3/9] Creating Btrfs subvolumes..."
 mkdir -p "$MNT"
-mount "$P_ROOT" "$MNT"
+mount "$ROOT_DEV" "$MNT"
 for sv in @ @home @snapshots @var_log @var_tmp; do btrfs subvolume create "$MNT/$sv"; done
 umount "$MNT"
 
@@ -319,12 +363,12 @@ if grep -q '^0$' "/sys/block/$(basename "$TARGET_DEV")/queue/rotational" 2>/dev/
     echo "[INFO] SSD detected: enabling ssd,discard=async options"
 fi
 ROOT_OPTS="noatime,compress=zstd:3${SSD_OPTS}"
-mount -o ${ROOT_OPTS},subvol=@         "$P_ROOT" "$MNT"
+mount -o ${ROOT_OPTS},subvol=@         "$ROOT_DEV" "$MNT"
 mkdir -p "$MNT"/{boot,home,.snapshots,var/log,var/tmp}
-mount -o ${ROOT_OPTS},subvol=@home      "$P_ROOT" "$MNT/home"
-mount -o ${ROOT_OPTS},subvol=@snapshots "$P_ROOT" "$MNT/.snapshots"
-mount -o ${ROOT_OPTS},subvol=@var_log   "$P_ROOT" "$MNT/var/log"
-mount -o ${ROOT_OPTS},subvol=@var_tmp  "$P_ROOT" "$MNT/var/tmp"
+mount -o ${ROOT_OPTS},subvol=@home      "$ROOT_DEV" "$MNT/home"
+mount -o ${ROOT_OPTS},subvol=@snapshots "$ROOT_DEV" "$MNT/.snapshots"
+mount -o ${ROOT_OPTS},subvol=@var_log   "$ROOT_DEV" "$MNT/var/log"
+mount -o ${ROOT_OPTS},subvol=@var_tmp  "$ROOT_DEV" "$MNT/var/tmp"
 mount "$P_EFI" "$MNT/boot"
 
 echo "[5/9] Writing fstab..."
@@ -529,6 +573,21 @@ arch-chroot "$MNT" bash -c '
 '
 fi
 
+# LUKS installs: write /etc/crypttab and ensure the mkinitcpio encrypt hook
+# runs before filesystems so the initramfs can unlock the root device.
+# The passphrase is requested interactively at boot (crypttab option `none`).
+if [[ "$ENCRYPT_CHOICE" == "luks" && -n "$LUKS_UUID" ]]; then
+    arch-chroot "$MNT" bash -c "
+        printf 'sigmaos_root UUID=%s none discard\n' '$LUKS_UUID' > /etc/crypttab
+        chmod 600 /etc/crypttab
+        if ! grep -qw 'encrypt' /etc/mkinitcpio.conf; then
+            sed -i 's/^HOOKS=(/HOOKS=(encrypt /' /etc/mkinitcpio.conf
+        fi
+        mkinitcpio -P >/dev/null 2>&1 || true
+    "
+    echo "[7/9] LUKS crypttab + mkinitcpio encrypt hook configured"
+fi
+
 echo "[8/9] First-boot configuration..."
 read -rsp "Root password (leave empty to set later): " ROOT_PW || true
 echo
@@ -551,12 +610,12 @@ arch-chroot "$MNT" bash -c "
     useradd -m -G wheel,audio,video,storage,input -s /bin/$SHELL_CHOICE '$USERNAME' 2>/dev/null || true
     echo '$USERNAME ALL=(ALL) ALL' > /etc/sudoers.d/$USERNAME
     chmod 440 /etc/sudoers.d/$USERNAME
-    echo 'en_US.UTF-8 UTF-8' > /etc/locale.gen
+    echo '$LOCALE_CHOICE UTF-8' > /etc/locale.gen
     locale-gen
-    localectl set-locale LANG=en_US.UTF-8 2>/dev/null || echo 'LANG=en_US.UTF-8' > /etc/locale.conf
+    localectl set-locale LANG=$LOCALE_CHOICE 2>/dev/null || echo "LANG=$LOCALE_CHOICE" > /etc/locale.conf
+    localectl set-keymap $KEYMAP_CHOICE 2>/dev/null || printf 'KEYMAP=%s\n' "$KEYMAP_CHOICE" > /etc/vconsole.conf
+    timedatectl set-timezone $TIMEZONE_CHOICE 2>/dev/null || ln -sf "/usr/share/zoneinfo/$TIMEZONE_CHOICE" /etc/localtime
     echo 'sigmaos' > /etc/hostname
-    ln -sf /usr/share/zoneinfo/UTC /etc/localtime
-    timedatectl set-timezone UTC 2>/dev/null || true
 "
 printf '%s:%s\n' "$USERNAME" "$USER_PW" | arch-chroot "$MNT" chpasswd
 unset USER_PW USER_PW2 ROOT_PW
