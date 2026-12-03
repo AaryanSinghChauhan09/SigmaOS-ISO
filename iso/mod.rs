@@ -5,6 +5,7 @@ pub mod builder;
 // Zero-dependency implementation - no external libraries required
 //
 // Sovereign ISO Architecture module is in sovereign_iso_architecture.rs
+pub mod signoff;
 pub mod sovereign_iso_architecture;
 
 use core::fmt;
