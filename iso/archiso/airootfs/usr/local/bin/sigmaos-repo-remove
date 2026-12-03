@@ -2,15 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # sigmaos-repo-remove - Remove packages from a local repository
 #
-# Inspired by Arch Linux repo-remove (pacman-contrib)
+# Rebuilds the pacman repository database after removing package files.
 #
 # Usage: sigmaos-repo-remove [options] <package(s)>
-#
-# Options:
-#   -r, --repo <path>    Repository directory (default: /srv/repo)
-#   -d, --dbpath <path>  Package database path (default: /var/lib/pacman)
-#   -v, --verbose        Verbose output
-#   -h, --help           Show this help
 
 set -euo pipefail
 
@@ -26,7 +20,9 @@ warn()    { echo -e "${YELLOW}[repo-remove]${RESET} $*"; }
 err()     { echo -e "${RED}[repo-remove]${RESET} $*" >&2; }
 
 REPO_DIR="/srv/repo"
-DBPATH="/var/lib/pacman"
+KEY_ID="${SIGMAOS_GPG_KEY:-sigmaos@sigmaos.local}"
+DB_NAME="repo"
+SIGN=false
 VERBOSE=false
 PACKAGES=()
 
@@ -38,47 +34,24 @@ Usage: sigmaos-repo-remove [options] <package(s)>
 
 Options:
   -r, --repo <path>    Repository directory (default: /srv/repo)
-  -d, --dbpath <path>  Package database path (default: /var/lib/pacman)
+  -s, --sign           Re-sign the repository database with $SIGMAOS_GPG_KEY
   -v, --verbose        Verbose output
   -h, --help           Show this help
 
 Examples:
   sigmaos-repo-remove /path/to/package.pkg.tar.zst
   sigmaos-repo-remove package1.pkg.tar.zst package2.pkg.tar.zst
-  sigmaos-repo-remove --repo /custom/repo package.pkg.tar.zst
-
-This tool removes packages from a local pacman repository,
-similar to Arch's repo-remove.
 EOF
 }
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        -r|--repo)
-            REPO_DIR="$2"
-            shift 2
-            ;;
-        -d|--dbpath)
-            DBPATH="$2"
-            shift 2
-            ;;
-        -v|--verbose)
-            VERBOSE=true
-            shift
-            ;;
-        -h|--help)
-            usage
-            exit 0
-            ;;
-        -*)
-            err "Unknown option: $1"
-            usage
-            exit 2
-            ;;
-        *)
-            PACKAGES+=("$1")
-            shift
-            ;;
+        -r|--repo)   REPO_DIR="$2"; shift 2 ;;
+        -s|--sign)   SIGN=true; shift ;;
+        -v|--verbose) VERBOSE=true; shift ;;
+        -h|--help)   usage; exit 0 ;;
+        -*)          err "Unknown option: $1"; usage; exit 2 ;;
+        *)           PACKAGES+=("$1"); shift ;;
     esac
 done
 
@@ -88,49 +61,79 @@ if [[ ${#PACKAGES[@]} -eq 0 ]]; then
     exit 2
 fi
 
-# Check if repo directory exists
 if [[ ! -d "$REPO_DIR" ]]; then
     err "Repository directory does not exist: $REPO_DIR"
     exit 1
 fi
 
-# Check if repo-remove tools are available
-if ! command -v repo-remove >/dev/null 2>&1; then
-    err "repo-remove not found"
+info "Removing ${#PACKAGES[@]} package(s) from repository: $REPO_DIR"
+
+removed=0
+for pkg in "${PACKAGES[@]}"; do
+    base="$(basename "$pkg")"
+    target="$REPO_DIR/$base"
+    if [[ ! -f "$target" ]]; then
+        warn "Package not in repository: $base"
+        continue
+    fi
+    info "Removing: $base"
+    size="$(du -h "$target" 2>/dev/null | cut -f1 || echo '?')"
+    rm -f "$target" "$target.sig"
+    removed=$((removed + 1))
+    if [[ "$VERBOSE" == true ]]; then
+        info "  Was: $size"
+    fi
+done
+
+if [[ $removed -eq 0 ]]; then
+    err "No matching packages removed"
+    exit 1
+fi
+
+shopt -s nullglob
+repo_pkgs=()
+for pkg in "$REPO_DIR"/*.pkg.tar.*; do
+    [[ "$pkg" == *.sig ]] || repo_pkgs+=("$pkg")
+done
+
+rm -f "$REPO_DIR/$DB_NAME.db" "$REPO_DIR/$DB_NAME.db.tar.gz"* \
+      "$REPO_DIR/$DB_NAME.files" "$REPO_DIR/$DB_NAME.files.tar.gz"* \
+      "$REPO_DIR/$DB_NAME.db.sig" "$REPO_DIR/$DB_NAME.files.sig"
+
+if [[ ${#repo_pkgs[@]} -eq 0 ]]; then
+    success "Repository is now empty; database removed."
+    exit 0
+fi
+
+if ! command -v repo-add >/dev/null 2>&1; then
+    err "repo-add not found; cannot rebuild repository database"
     err "Install with: sudo pacman -S pacman-contrib"
     exit 1
 fi
 
-# Process packages
-info "Removing ${#PACKAGES[@]} package(s) from repository: $REPO_DIR"
-echo ""
+repo_args=()
+if [[ "$SIGN" == true ]]; then
+    missing=0
+    for pkg in "${repo_pkgs[@]}"; do
+        [[ -f "$pkg.sig" ]] || { err "missing signature for $(basename "$pkg")"; missing=1; }
+    done
+    [[ $missing -eq 0 ]] || exit 1
+    repo_args+=(--sign --include-sigs -k "$KEY_ID")
+else
+    warn "Repository database will be unsigned (use -s to re-sign)."
+fi
 
-for pkg in "${PACKAGES[@]}"; do
-    if [[ ! -f "$pkg" ]]; then
-        err "Package not found: $pkg"
-        continue
-    fi
+repo-add "${repo_args[@]}" "$REPO_DIR/$DB_NAME.db.tar.gz" "${repo_pkgs[@]}"
 
-    pkg_name=$(basename "$pkg")
-    info "Removing: $pkg_name"
-
-    # Remove from repository
-    if repo-remove "$REPO_DIR" "$pkg" 2>/dev/null; then
-        success "  Removed: $pkg_name"
-    else
-        # Fallback: manual removal and database update
-        warn "  repo-remove failed, using manual method..."
-        rm -f "$REPO_DIR/$pkg_name"
-        success "  Removed: $pkg_name"
-    fi
-
-    if [[ "$VERBOSE" == true ]]; then
-        info "  Package: $(basename "$pkg")"
-        info "  Size: $(du -h "$pkg" | cut -f1)"
+for link in "$REPO_DIR/$DB_NAME.db" "$REPO_DIR/$DB_NAME.files" \
+            "$REPO_DIR/$DB_NAME.db.sig" "$REPO_DIR/$DB_NAME.files.sig"; do
+    if [[ -L "$link" ]]; then
+        target="$(readlink "$link")"
+        rm -f "$link"
+        [[ -f "$REPO_DIR/$target" ]] && cp -f "$REPO_DIR/$target" "$link"
     fi
 done
 
-echo ""
 success "Repository updated: $REPO_DIR"
-info "Repository database: $REPO_DIR/repo.db"
+info "Repository database: $REPO_DIR/$DB_NAME.db"
 info "To refresh repository: sudo pacman -Sy"

@@ -125,9 +125,10 @@ jobs:
         echo "- Stock Arch Linux kernel" >> $GITHUB_STEP_SUMMARY
         echo "- Hyprland Wayland compositor" >> $GITHUB_STEP_SUMMARY
         echo "- Waybar status bar" >> $GITHUB_STEP_SUMMARY
-        echo "- Wallust dynamic theming" >> $GITHUB_STEP_SUMMARY
+        echo "- SigmaOS theme presets" >> $GITHUB_STEP_SUMMARY
         echo "- PipeWire audio stack" >> $GITHUB_STEP_SUMMARY
-        echo "- 105 curated packages (lean ~3.3 GB ISO)" >> $GITHUB_STEP_SUMMARY
+        PKG_COUNT=$(grep -v '^#' iso/archiso/packages.x86_64 | grep -v '^$' | wc -l)
+        echo "- $PKG_COUNT curated packages" >> $GITHUB_STEP_SUMMARY
         echo "" >> $GITHUB_STEP_SUMMARY
         echo "### Download" >> $GITHUB_STEP_SUMMARY
         echo "Download the ISO from the artifacts below." >> $GITHUB_STEP_SUMMARY
