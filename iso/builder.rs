@@ -3,6 +3,7 @@
 //! Principles: Zero-Copy (mmap), Fail-Fast, Least Privilege, Memory Safety.
 
 use std::collections::HashMap;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 /// ISO build profile variants inspired by real-world distro ISOs.
@@ -245,6 +246,102 @@ impl DistroIsoBuilder {
     }
 }
 
+/// An archiso-style profile directory (`profiledef.sh` +
+/// `packages.<arch>` + `airootfs/`), as produced by the ISO profile
+/// layout under `iso/archiso/`.
+#[derive(Debug, Clone, Default)]
+pub struct IsoProfile {
+    /// Scalar/array variables parsed from `profiledef.sh`.
+    pub vars: HashMap<String, String>,
+    /// Packages listed in `packages.<arch>` (comments stripped).
+    pub packages: Vec<String>,
+}
+
+impl IsoProfile {
+    /// Load a profile from a directory containing `profiledef.sh` and
+    /// `packages.<arch>` (arch taken from the `arch=` var or the file
+    /// present).
+    pub fn load(dir: impl AsRef<Path>) -> Result<Self, IsoError> {
+        let dir = dir.as_ref();
+        let def_path = dir.join("profiledef.sh");
+        let def = fs::read_to_string(&def_path)
+            .map_err(|e| IsoError::IoError(format!("cannot read {}: {e}", def_path.display())))?;
+        let mut vars = HashMap::new();
+        for raw in def.lines() {
+            let line = raw.split('#').next().unwrap_or("").trim();
+            if line.is_empty() {
+                continue;
+            }
+            let Some((k, v)) = line.split_once('=') else {
+                continue;
+            };
+            // Strip surrounding quotes; array values keep inner text.
+            let v = v.trim().trim_matches('"').trim_matches('\'').to_string();
+            vars.insert(k.trim().to_string(), v);
+        }
+        let arch = vars.get("arch").cloned().unwrap_or_else(|| "x86_64".into());
+        let pkg_path = dir.join(format!("packages.{arch}"));
+        let pkg_text = fs::read_to_string(&pkg_path)
+            .map_err(|e| IsoError::IoError(format!("cannot read {}: {e}", pkg_path.display())))?;
+        let packages = pkg_text
+            .lines()
+            .map(|l| l.split('#').next().unwrap_or("").trim().to_string())
+            .filter(|l| !l.is_empty())
+            .collect();
+        Ok(Self { vars, packages })
+    }
+
+    /// Map profile vars onto an `IsoBuildConfig`.
+    pub fn to_build_config(&self) -> IsoBuildConfig {
+        let mut cfg = IsoBuildConfig::default();
+        if !self.packages.is_empty() {
+            cfg.packages = self.packages.clone();
+        }
+        if let Some(label) = self.vars.get("iso_label") {
+            // ISO labels are uppercase, <=32 chars.
+            let l: String = label.chars().take(32).collect();
+            if !l.is_empty() {
+                cfg.volume_label = l;
+            }
+        }
+        if let Some(name) = self.vars.get("iso_name") {
+            cfg.output_name = format!("{name}-{}.iso", cfg.arch.as_str());
+        }
+        if let Some(a) = self.vars.get("arch") {
+            cfg.arch = match a.as_str() {
+                "aarch64" | "arm64" => TargetArch::Aarch64,
+                "riscv64" => TargetArch::Riscv64,
+                "armv7" | "arm" => TargetArch::Arm32,
+                "loongarch64" => TargetArch::LoongArch64,
+                _ => TargetArch::X86_64,
+            };
+            if let Some(name) = self.vars.get("iso_name") {
+                cfg.output_name = format!("{name}-{}.iso", cfg.arch.as_str());
+            }
+        }
+        if let Some(comp) = self.vars.get("airootfs_image_tool_options") {
+            // Options like (-comp zstd -Xcompression-level 19)
+            if comp.contains("lz4") {
+                cfg.squashfs_comp = SquashfsCompression::Lz4;
+            } else if comp.contains("xz") {
+                cfg.squashfs_comp = SquashfsCompression::Xz;
+            } else if comp.contains("lzo") {
+                cfg.squashfs_comp = SquashfsCompression::Lzo;
+            } else {
+                cfg.squashfs_comp = SquashfsCompression::Zstd;
+            }
+        }
+        if let Some(bm) = self.vars.get("bootmodes") {
+            if bm.contains("uefi.systemd-boot") {
+                cfg.bootloader = Bootloader::SystemdBoot;
+            } else if bm.contains("bios.syslinux") {
+                cfg.bootloader = Bootloader::Syslinux;
+            }
+        }
+        cfg
+    }
+}
+
 /// A single step in the ISO build pipeline.
 #[derive(Debug, Clone)]
 pub struct BuildStep {
@@ -333,5 +430,70 @@ mod tests {
         let path = result.unwrap();
         assert!(path.to_str().unwrap().ends_with(".iso"));
         assert!(!b.log_entries().is_empty());
+    }
+
+    fn write_profile(dir: &Path) {
+        fs::create_dir_all(dir).unwrap();
+        fs::write(
+            dir.join("profiledef.sh"),
+            "iso_name=\"sigmaos-test\"\n\
+             iso_label=\"SIGMAOS_TEST\"\n\
+             arch=\"x86_64\"\n\
+             bootmodes=('bios.syslinux' 'uefi.systemd-boot')\n\
+             airootfs_image_tool_options=('-comp' 'zstd' '-Xcompression-level' '19')\n",
+        )
+        .unwrap();
+        fs::write(
+            dir.join("packages.x86_64"),
+            "# comment\nbase\nlinux\n\nsigmaos-desktop # trailing\n",
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn test_profile_load_and_config() {
+        // Arrange
+        let dir = std::env::temp_dir().join(format!("sigma-iso-prof-{}", std::process::id()));
+        write_profile(&dir);
+        // Act
+        let profile = IsoProfile::load(&dir).unwrap();
+        let cfg = profile.to_build_config();
+        // Assert
+        assert_eq!(profile.packages, vec!["base", "linux", "sigmaos-desktop"]);
+        assert_eq!(cfg.packages, profile.packages);
+        assert_eq!(cfg.volume_label, "SIGMAOS_TEST");
+        assert_eq!(cfg.output_name, "sigmaos-test-x86_64.iso");
+        assert_eq!(cfg.squashfs_comp, SquashfsCompression::Zstd);
+        assert_eq!(cfg.bootloader, Bootloader::SystemdBoot);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_profile_load_missing_files_fails() {
+        // Arrange
+        let dir = std::env::temp_dir().join(format!("sigma-iso-empty-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        // Act & Assert
+        assert!(IsoProfile::load(&dir).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_profile_bootmode_syslinux() {
+        // Arrange
+        let dir = std::env::temp_dir().join(format!("sigma-iso-sl-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join("profiledef.sh"),
+            "iso_name=x\narch=\"aarch64\"\nbootmodes=('bios.syslinux')\n",
+        )
+        .unwrap();
+        fs::write(dir.join("packages.aarch64"), "base\n").unwrap();
+        // Act
+        let cfg = IsoProfile::load(&dir).unwrap().to_build_config();
+        // Assert
+        assert_eq!(cfg.bootloader, Bootloader::Syslinux);
+        assert_eq!(cfg.output_name, "x-aarch64.iso");
+        let _ = fs::remove_dir_all(&dir);
     }
 }

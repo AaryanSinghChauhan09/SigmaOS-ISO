@@ -184,8 +184,7 @@ impl MigrationInstallerPipeline {
                             .to_string()
                     }
                     MigrationInstallPath::MigrateFromHyprland => {
-                        "Importing Hyprland layout, Waybar CSS, and keybinds"
-                            .to_string()
+                        "Importing Hyprland layout, Waybar CSS, and keybinds".to_string()
                     }
                     _ => "Configuring default desktop shell and theme profile".to_string(),
                 };
