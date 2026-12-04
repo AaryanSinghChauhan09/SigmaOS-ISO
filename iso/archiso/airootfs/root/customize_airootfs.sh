@@ -120,6 +120,10 @@ pacman-key --list-keys >/dev/null 2>&1 \
 # to activate; until then this is a no-op.
 if [ -f /usr/share/pacman/keyrings/sigmaos-repo.gpg ]; then
   pacman-key --add /usr/share/pacman/keyrings/sigmaos-repo.gpg >/dev/null 2>&1 || true
+  # --add only imports the key; SigLevel = Required needs it ultimately
+  # trusted (lsign) or pacman aborts with "unknown trust" on db sync.
+  pacman-key --lsign-key 5D84C58BA3122A437E37D03A88FE92B1F8871302 >/dev/null 2>&1 \
+    || echo "customize: WARNING: sigmaos repo key lsign failed"
   if [ -f /usr/share/sigmaos-repo-keyring/pacman.conf.snippet ] \
      && ! grep -q '^\[sigmaos\]' /etc/pacman.conf; then
     {

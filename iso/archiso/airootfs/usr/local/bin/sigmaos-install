@@ -422,6 +422,12 @@ elif command -v pacman-key >/dev/null 2>&1; then
     pacman-key --gpgdir "$GNUPG_T" --populate archlinux >/dev/null 2>&1 || true
 fi
 chmod 700 "$GNUPG_T" 2>/dev/null || true
+# pacman-key --add leaves the sigmaos key imported-but-untrusted; the
+# [sigmaos] block uses SigLevel = Required, so pacstrap aborts on the db
+# signature ("unknown trust") unless the key is ultimately trusted (lsign).
+if pacman-key --gpgdir "$GNUPG_T" --list-keys 2>/dev/null | grep -q 'SigmaOS Repo Signing Key'; then
+    pacman-key --gpgdir "$GNUPG_T" --lsign-key 5D84C58BA3122A437E37D03A88FE92B1F8871302 >/dev/null 2>&1 || true
+fi
 
 # pacman has no per-package mirror failover: one stalled mirror aborts the
 # whole transaction. Retry a few times, refreshing the package lists so a
