@@ -516,6 +516,11 @@ for hook in /etc/pacman.d/hooks/*sigmaos*.hook /etc/pacman.d/hooks/clean_package
 done
 [[ -f /etc/sudoers.d/wheel ]] && cp -a /etc/sudoers.d/wheel "$MNT/etc/sudoers.d/"
 
+# Ship the default-deny firewall config: nftables.service is enabled on the
+# installed system below, and without this file the package default ships an
+# empty ruleset (no filtering at all).
+[[ -f /etc/nftables.conf ]] && cp -a /etc/nftables.conf "$MNT/etc/nftables.conf"
+
 echo "[7/9] Configuring bootloader ($BOOTLOADER) + initramfs..."
 # Kernel artifact names are consumed inside the single-quoted arch-chroot
 # shells below; export so the inner bash inherits them.
