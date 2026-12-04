@@ -144,18 +144,27 @@ qemu-system-x86_64 -m 4G -enable-kvm -cdrom out/*.iso
 - Full OS installation (`sigmaos-install --destructive`) is experimental;
   the dry-run and disk-safety paths are CI-tested, end-to-end install is
   not yet verified.
-- Snapshot/rollback features are not yet implemented end-to-end; do not
-  rely on them.
+- Snapshot/rollback is implemented (btrfs subvolumes + pacman hooks +
+  `sigmaos-snapshot`) but not yet verified end-to-end; treat as
+  best-effort until the QEMU rollback test lands.
 
 ## Recovery
 
 - **Bad theme/config:** `sigmaos-theme reset` restores defaults (backs up
   current config first); `sigmaos-doctor` (SUPER+/) diagnoses session,
   network, audio, disk, and update problems.
+- **Failed pacman transaction:** btrfs installs get automatic pre/post
+  snapshots via pacman hooks — `sigmaos-snapshot list` shows them,
+  `sigmaos-snapshot rollback <name>` restores (run from a live ISO or
+  recovery environment for root subvolume rollbacks).
+- **Manual snapshot:** `sigmaos-snapshot create "before-big-change"`.
+  Retention is audited by the post-transaction hook (`sigmaos-snapshot
+  clean --keep N`).
 - **Boot problems:** boot the ISO in a VM first; the live session needs no
   installation. Serial console (`console=ttyS0`) shows kernel logs.
-- **Failed updates:** boot the previous known-good environment; package
-  state can be inspected with `pacman -Q` / `journalctl -b -p err`.
+- **Failed updates:** `sigmaos-snapshot list` → rollback to the pre-update
+  snapshot; package state can be inspected with `pacman -Q` /
+  `journalctl -b -p err`.
 
 ## Support status
 
@@ -164,7 +173,7 @@ qemu-system-x86_64 -m 4G -enable-kvm -cdrom out/*.iso
 - **Experimental:** installer end-to-end install in VM, Secure Boot
   enforcement on enrolled hardware (the signed variant is built and
   signature-verified in CI, but no CI job boots it with SB policy
-  enforced), snapshot/rollback features, NVIDIA hardware.
+  enforced), snapshot/rollback end-to-end verification, NVIDIA hardware.
 
 Report issues: <https://github.com/AaryanSinghChauhan09/SigmaOS-ISO/issues>
 
