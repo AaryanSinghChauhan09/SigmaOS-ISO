@@ -53,7 +53,7 @@ while IFS= read -r line; do
         continue
     fi
 
-    field() { awk -F': *' -v k="$1" '$1==k {print $2; exit}' <<<"$info"; }
+    field() { awk -v k="$1" '{n=$1; gsub(/[ \t]/,"",n); if(n==k){v=$0; sub(/^[^:]*:[ \t]*/,"",v); gsub(/[ \t]+$/,"",v); print v; exit}}' <<<"$info"; }
     repo="$(field Repository)"
     ver="$(field Version)"
     lic="$(field Licenses)"
