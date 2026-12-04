@@ -33,45 +33,27 @@ done
 # ── Step 1: packages ─────────────────────────────────────────────────────────
 update_packages() {
   if [ "$SECURITY_ONLY" = "1" ]; then
-    info "Step 1/3 — security package update (pacman -Syu --security-only)"
+    info "Step 1/3 — security pass (full pacman -Syu)"
   else
     info "Step 1/3 — package update (pacman -Syu)"
   fi
   if command -v pacman >/dev/null 2>&1; then
     if [ "$SECURITY_ONLY" = "1" ]; then
-      # Arch has no --security-only flag and no security repo: approximate it
-      # by upgrading only packages with pending security-relevant updates.
-      local pkgs
-      pkgs=$(checkupdates 2>/dev/null | awk '{print $1}' | \
-             grep -xE 'linux|linux-lts|linux-zen|linux-hardened|systemd|systemd-libs|openssl|openssh|sudo|polkit|pacman|pacman-mirrorlist|glibc|curl|wget|openssh|openssh-askpass|gnutls|nghttp2|sqlite|zlib|xz|linux-firmware' || true)
-      if [ -z "$pkgs" ]; then
-        success "No pending security-relevant updates"
-        return 0
-      fi
-      info "Security-relevant updates: $(echo "$pkgs" | tr '\n' ' ')"
-      if [ "$DRY_RUN" = "1" ]; then
-        warn "[DRY-RUN] would run: pacman -S --needed --noconfirm $pkgs"
-        return 0
-      fi
-      if [ "$(id -u)" -eq 0 ]; then
-        pacman -S --needed --noconfirm $pkgs || { err "security package update failed"; return 1; }
-      else
-        sudo pacman -S --needed --noconfirm $pkgs || { err "security package update failed"; return 1; }
-      fi
-      success "Security-relevant packages updated"
-    else
-      # The systemd timer runs as root; interactive users need sudo.
-      if [ "$DRY_RUN" = "1" ]; then
-        warn "[DRY-RUN] would run: pacman -Syu --noconfirm"
-        return 0
-      fi
-      if [ "$(id -u)" -eq 0 ]; then
-        pacman -Syu --noconfirm || { err "pacman -Syu failed"; return 1; }
-      else
-        sudo pacman -Syu --noconfirm || { err "pacman -Syu failed"; return 1; }
-      fi
-      success "Packages up to date"
+      # Arch has no security repo or --security-only flag, and partial
+      # upgrades are unsupported — run the full system upgrade instead.
+      warn "No Arch security-only channel; running full pacman -Syu (partial upgrades unsupported)"
     fi
+    # The systemd timer runs as root; interactive users need sudo.
+    if [ "$DRY_RUN" = "1" ]; then
+      warn "[DRY-RUN] would run: pacman -Syu --noconfirm"
+      return 0
+    fi
+    if [ "$(id -u)" -eq 0 ]; then
+      pacman -Syu --noconfirm || { err "pacman -Syu failed"; return 1; }
+    else
+      sudo pacman -Syu --noconfirm || { err "pacman -Syu failed"; return 1; }
+    fi
+    success "Packages up to date"
   else
     warn "pacman not found; skipping package step"
   fi

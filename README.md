@@ -131,6 +131,10 @@ qemu-system-x86_64 -m 4G -enable-kvm -cdrom out/*.iso
   `sigmaos-install` offers SDDM as an opt-in greeter (`SIGMAOS_DM=sddm`).
 - **Telemetry:** none — no phone-home, analytics, or automatic update
   checks beyond standard pacman/AUR flows you invoke.
+- **Updates:** Arch is rolling — apply updates with `sigmaos-update`
+  (full `pacman -Syu` only; partial upgrades are unsupported). A daily
+  timer runs a **notify-only** check (`sigmaos-arch-update --check
+  --notify`); it never installs packages unattended.
 - **Vulnerability reports:** see `SECURITY.md` (private GitHub advisories).
 
 ## Known issues

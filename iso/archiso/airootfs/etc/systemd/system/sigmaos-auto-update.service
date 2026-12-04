@@ -1,11 +1,13 @@
 [Unit]
-Description=SigmaOS Automatic Security Updates
+Description=SigmaOS daily update check (notify-only)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/sigmaos-update --security-only
+# Notify-only: Arch has no security-only channel and unattended package
+# application is unsupported — the user runs `sigmaos-update` to apply.
+ExecStart=/usr/local/bin/sigmaos-arch-update --check --notify
 Nice=19
 IOSchedulingClass=idle
 IOSchedulingPriority=7

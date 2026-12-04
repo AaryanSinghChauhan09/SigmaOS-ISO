@@ -187,7 +187,7 @@ if command -v checkupdates >/dev/null 2>&1; then
   sec_pending=$(checkupdates 2>/dev/null | grep -icE 'linux|systemd|openssl|openssh|sudo|polkit|pacman|glibc|curl|wget' || true)
 fi
 if [ "${sec_pending:-0}" -gt 0 ]; then
-  warn "$sec_pending security-relevant package update(s) pending — run: sudo sigmaos-update --security-only"
+  warn "$sec_pending security-relevant package update(s) pending — run: sigmaos-update (full pacman -Syu)"
 else
   ok "No pending security-relevant updates"
 fi
