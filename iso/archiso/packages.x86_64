@@ -48,6 +48,7 @@ cryptsetup
 networkmanager
 network-manager-applet
 nm-connection-editor
+nftables
 wireless_tools
 wpa_supplicant
 iwd
