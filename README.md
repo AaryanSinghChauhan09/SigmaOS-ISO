@@ -117,6 +117,22 @@ qemu-system-x86_64 -m 4G -enable-kvm -cdrom out/*.iso
 | NVIDIA GPUs | Experimental — untested |
 | aarch64 / ARM | Not supported (x86_64 only) |
 
+## Security defaults
+
+- **Firewall:** `nftables` ships `/etc/nftables.conf` — inbound default-deny,
+  outbound allow, established/related return traffic permitted. Enabled by
+  `sigmaos-install` (`systemctl enable nftables`). Extend per-service rules
+  in that file rather than disabling the table.
+- **Bluetooth:** `bluetoothd` is enabled by default (desktop expectation).
+  Disable with `systemctl disable --now bluetooth` if unused.
+- **Printing:** CUPS is not enabled by default; install/enable `cups` only
+  when needed.
+- **Login:** console sessions default to tty1 autologin (one-step desktop);
+  `sigmaos-install` offers SDDM as an opt-in greeter (`SIGMAOS_DM=sddm`).
+- **Telemetry:** none — no phone-home, analytics, or automatic update
+  checks beyond standard pacman/AUR flows you invoke.
+- **Vulnerability reports:** see `SECURITY.md` (private GitHub advisories).
+
 ## Known issues
 
 - Releases before `sigmaos-desktop-2026.11.24-uefi` have a broken UEFI
