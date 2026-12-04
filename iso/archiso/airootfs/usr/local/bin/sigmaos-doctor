@@ -135,7 +135,10 @@ if command -v fail2ban-client >/dev/null 2>&1; then info "fail2ban installed"; f
 
 # Firewall state: nftables/iptables/ufw — report active ruleset or warn.
 fw_active=0
-if command -v nft >/dev/null 2>&1 && nft list ruleset 2>/dev/null | grep -q .; then
+if command -v nft >/dev/null 2>&1 && nft list table inet sigmaos 2>/dev/null | grep -q 'policy drop'; then
+  ok "nftables sigmaos table active (default-deny inbound)"
+  fw_active=1
+elif command -v nft >/dev/null 2>&1 && nft list ruleset 2>/dev/null | grep -q .; then
   ok "nftables ruleset active"
   fw_active=1
 elif command -v iptables >/dev/null 2>&1 && iptables -S 2>/dev/null | grep -qE '^-P (INPUT|FORWARD) DROP|^-A INPUT'; then
