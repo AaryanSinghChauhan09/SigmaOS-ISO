@@ -101,9 +101,10 @@ qemu-system-x86_64 -m 4G -enable-kvm -cdrom out/*.iso
 ## Repository layout
 
 - `iso/archiso/` — archiso profile (packages, bootloader entries, airootfs)
-- `iso_root/` — installer root filesystem bits
-- `scripts/` — build, signing, reassembly, CI helpers
-- `installer/` — `sigmaos-install` implementation
+- `iso_root/` — legacy installer bits, not consumed by the build (see `iso_root/README.md`)
+- `scripts/` — build, signing, reassembly, CI helpers, package inventory
+- `installer/` — experimental installer prototypes, quarantined (see `installer/README.md`)
+- Canonical installer: `iso/archiso/airootfs/usr/local/bin/sigmaos-install`
 
 ## Compatibility matrix
 
