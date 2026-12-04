@@ -47,6 +47,16 @@ while IFS= read -r line; do
     total=$((total + 1))
 
     info="$(pacman -Si "$pkg" 2>/dev/null || true)"
+    provided=""
+    if [[ -z "$info" ]]; then
+        # The manifest name may be satisfied by another package's Provides
+        # (e.g. p7zip -> 7zip). Resolve the provider and report its metadata.
+        prov="$(pacman -Ss "^${pkg}$" 2>/dev/null | awk 'NR==1{split($1,a,"/"); print a[2]}' || true)"
+        if [[ -n "$prov" && "$prov" != "$pkg" ]]; then
+            info="$(pacman -Si "$prov" 2>/dev/null || true)"
+            provided="$prov"
+        fi
+    fi
     if [[ -z "$info" ]]; then
         printf '%s\t%s\t%s\t%s\t%s\n' "$pkg" "MISSING" "-" "-" "not found in synced pacman db"
         missing=$((missing + 1))
@@ -60,6 +70,7 @@ while IFS= read -r line; do
     desc="$(field Description)"
     # Collapse tabs/newlines in description for TSV safety.
     desc="$(printf '%s' "$desc" | tr '\t\n' '  ')"
+    [[ -n "$provided" ]] && desc="$desc (provided by $provided)"
     printf '%s\t%s\t%s\t%s\t%s\n' "$pkg" "${repo:--}" "${ver:--}" "${lic:--}" "$desc"
 done < "$PKG_FILE"
 
