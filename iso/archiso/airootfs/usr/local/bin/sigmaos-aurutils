@@ -219,13 +219,13 @@ cmd_install() {
             # Check if already installed
             if ! pacman -Q "$dep" &>/dev/null; then
                 info "Installing dependency: $dep"
-                pacman -S --noconfirm "$dep" || warn "Failed to install $dep"
+                pacman -S "$dep" || warn "Failed to install $dep"
             fi
         done
     fi
 
     # Build package
-    if makepkg -si --noconfirm; then
+    if makepkg -si; then
         success "Package installed: $pkg"
         # Clean up source
         rm -rf "$pkg_src"
@@ -255,7 +255,7 @@ cmd_update() {
         git pull || { warn "Failed to pull $pkg"; ((failed++)); continue; }
 
         # Check if package needs rebuild
-        if makepkg -si --noconfirm; then
+        if makepkg -si; then
             success "Updated: $pkg"
             ((updated++))
         else

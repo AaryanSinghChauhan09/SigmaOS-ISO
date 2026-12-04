@@ -192,7 +192,7 @@ cmd_install() {
 
     # Build package
     info "Building and installing: $pkg"
-    if ! makepkg -si --noconfirm; then
+    if ! makepkg -si; then
         err "Failed to build/install $pkg"
         err "Check the output above for details"
         exit 1
