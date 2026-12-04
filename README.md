@@ -117,6 +117,22 @@ qemu-system-x86_64 -m 4G -enable-kvm -cdrom out/*.iso
 | NVIDIA GPUs | Experimental — untested |
 | aarch64 / ARM | Not supported (x86_64 only) |
 
+### Tested hardware matrix
+
+Support claims match this register, not package presence. QEMU rows prove
+the boot/install path in CI; physical-hardware rows are added as they are
+tested (firmware mode, GPU, kernel, session, result).
+
+| Platform | Firmware | GPU | Test | Result |
+|---|---|---|---|---|
+| QEMU (TCG) | BIOS + UEFI | virtual | ISO boot → live Hyprland render | Pass (CI) |
+| QEMU (TCG) | UEFI | virtual | `sigmaos-install --dry-run` disk safety | Pass (CI) |
+| QEMU (TCG) | UEFI | virtual | Full install + first boot | Pending (`installer-e2e.yml`) |
+| Physical hardware | — | — | — | Untested — experimental until verified |
+
+Untested: Secure Boot enforcement on enrolled hardware, NVIDIA/hybrid
+graphics, LUKS+TPM unlock, suspend/resume, HiDPI/multi-monitor.
+
 ## Security defaults
 
 - **Firewall:** `nftables` ships `/etc/nftables.conf` — inbound default-deny,
