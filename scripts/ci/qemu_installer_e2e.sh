@@ -376,6 +376,8 @@ order = [
     ("PKGCOUNT", "pacman -Q 2>/dev/null | wc -l"),
     ("FSTYPE",   "findmnt -no FSTYPE /"),
     ("TOOLS",    "for t in sigmaos-update sigmaos-snapshot sigmaos-doctor sigmaos-install sigmaos-rescue sigmaos-menu sigmaos-term sigmaos-calc; do command -v $t || echo MISSING-$t; done"),
+    # Default-deny firewall must be enabled with a drop-policy input chain.
+    ("NFTABLES", "systemctl is-enabled nftables >/dev/null 2>&1 && nft list ruleset 2>/dev/null | grep -q 'policy drop' && echo NFTABLES-OK"),
     ("FAILED",   "systemctl --failed --no-legend --plain 2>/dev/null | wc -l"),
     ("FAILEDNAMES", "systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | paste -sd, -"),
     # Phase C: snapshot -> mutate -> rollback -> verify (update/recovery milestone).
