@@ -189,6 +189,33 @@ jobs:
         '
         tail -1 release_parts/package-inventory.tsv >&2 || true
 
+    # Detached GPG signature for the ISO, published next to the checksums.
+    # Non-fatal and skipped unless the release signing key secret is set —
+    # same SIGMAOS_GPG_KEY_FILE convention as SigmaOS-repo builds.
+    - name: Sign ISO (detached GPG)
+      if: success()
+      continue-on-error: true
+      env:
+        SIGMAOS_GPG_KEY_FILE: ${{ secrets.SIGMAOS_GPG_KEY_FILE }}
+      run: |
+        set -euo pipefail
+        if [[ -z "${SIGMAOS_GPG_KEY_FILE:-}" ]]; then
+          echo "SIGMAOS_GPG_KEY_FILE not set; skipping ISO signing."
+          exit 0
+        fi
+        ISO=$(ls out/*.iso | head -1)
+        BASE=$(basename "$ISO")
+        export GNUPGHOME="$RUNNER_TEMP/sigmaos-gnupg"
+        mkdir -p "$GNUPGHOME" && chmod 700 "$GNUPGHOME"
+        KEYFILE="$RUNNER_TEMP/sigmaos-repo-key"
+        printf '%s' "$SIGMAOS_GPG_KEY_FILE" | base64 -d > "$KEYFILE" 2>/dev/null \
+          || printf '%s' "$SIGMAOS_GPG_KEY_FILE" > "$KEYFILE"
+        gpg --batch --import "$KEYFILE"
+        KEY_ID=$(gpg --batch --with-colons --list-secret-keys | awk -F: '/^sec/{print $5; exit}')
+        gpg --batch --yes --armor --detach-sign --local-user "$KEY_ID" \
+            --output "release_parts/${BASE}.sig" "$ISO"
+        echo "Detached signature staged: ${BASE}.sig (key $KEY_ID)"
+
     - name: Split ISO and publish rolling release
       if: success()
       env:
@@ -210,7 +237,7 @@ jobs:
         # successful build. Dated tags/releases are not created.
         TAG="sigmaos-rolling"
         STAMP=$(date +%Y.%m.%d)
-        NOTES="SigmaOS live ISO (BIOS+UEFI), rolling build from CI run ${{ github.run_number }} (${STAMP}). Assets include the standard ISO plus a Secure-Boot-signed variant (*-secureboot.iso) and SigmaOS-SecureBoot-CA.crt for one-time key enrolment. Reassemble parts with scripts/reassemble-iso.sh. See the Wiki 'ISO Build Guide'."
+        NOTES="SigmaOS live ISO (BIOS+UEFI), rolling build from CI run ${{ github.run_number }} (${STAMP}). Assets include the standard ISO plus a Secure-Boot-signed variant (*-secureboot.iso), SigmaOS-SecureBoot-CA.crt for one-time key enrolment, package-inventory.tsv provenance, and *.iso.sig detached GPG signature when the release key is configured. Reassemble parts with scripts/reassemble-iso.sh. See the Wiki 'ISO Build Guide'."
         if gh release view "$TAG" >/dev/null 2>&1; then
           # Remove assets from the previous build (filenames are dated,
           # so --clobber alone would leave stale parts behind). Note:
