@@ -173,6 +173,22 @@ jobs:
         SIGMAOS_SB_KEY: ${{ secrets.SIGMAOS_SB_KEY }}
         SIGMAOS_SB_CRT: ${{ secrets.SIGMAOS_SB_CRT }}
 
+    # Package provenance: resolve every packages.x86_64 entry against the
+    # live Arch repos (core/extra/multilib) and ship the TSV with the release.
+    - name: Generate package inventory
+      if: success()
+      run: |
+        set -euo pipefail
+        mkdir -p release_parts
+        docker run --rm -v "$PWD:/iso" archlinux bash -c '
+          set -euo pipefail
+          printf "\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n" >> /etc/pacman.conf
+          pacman -Sy >/dev/null
+          bash /iso/scripts/package-inventory.sh /iso/iso/archiso/packages.x86_64 \
+            > /iso/release_parts/package-inventory.tsv
+        '
+        tail -1 release_parts/package-inventory.tsv >&2 || true
+
     - name: Split ISO and publish rolling release
       if: success()
       env:
