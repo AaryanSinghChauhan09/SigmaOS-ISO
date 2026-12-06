@@ -49,6 +49,10 @@ cryptsetup
 networkmanager
 network-manager-applet
 nm-connection-editor
+networkmanager-openvpn
+networkmanager-wwan
+avahi
+nss-mdns
 nftables
 wireless_tools
 wpa_supplicant
