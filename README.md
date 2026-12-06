@@ -127,7 +127,7 @@ tested (firmware mode, GPU, kernel, session, result).
 |---|---|---|---|---|
 | QEMU (TCG) | BIOS + UEFI | virtual | ISO boot → live Hyprland render | Pass (CI) |
 | QEMU (TCG) | UEFI | virtual | `sigmaos-install --dry-run` disk safety | Pass (CI) |
-| QEMU (TCG) | UEFI | virtual | Full install + first boot | Pending (`installer-e2e.yml`) |
+| QEMU (TCG) | UEFI | virtual | Full install + first boot + snapshot rollback | Pass (installer-e2e, 2026-12-06) |
 | Physical hardware | — | — | — | Untested — experimental until verified |
 
 Untested: Secure Boot enforcement on enrolled hardware, NVIDIA/hybrid
@@ -157,12 +157,11 @@ graphics, LUKS+TPM unlock, suspend/resume, HiDPI/multi-monitor.
 
 - Releases before `sigmaos-desktop-2026.11.24-uefi` have a broken UEFI
   boot path — use BIOS mode or upgrade to the 2026.11.24 release.
-- Full OS installation (`sigmaos-install --destructive`) is experimental;
-  the dry-run and disk-safety paths are CI-tested, end-to-end install is
-  not yet verified.
-- Snapshot/rollback is implemented (btrfs subvolumes + pacman hooks +
-  `sigmaos-snapshot`) but not yet verified end-to-end; treat as
-  best-effort until the QEMU rollback test lands.
+- Full OS installation is CI-verified end-to-end in QEMU (UEFI, blank
+  disk, serial-driven prompts, first boot, snapshot rollback); physical
+  hardware installs remain experimental until listed in the matrix above.
+- Snapshot/rollback is verified end-to-end in QEMU via
+  `installer-e2e.yml`; physical-hardware rollback is untested.
 
 ## Recovery
 
@@ -185,11 +184,12 @@ graphics, LUKS+TPM unlock, suspend/resume, HiDPI/multi-monitor.
 ## Support status
 
 - **Verified:** BIOS + UEFI boot in QEMU, live Hyprland session, MVP tools
-  present in the shipped image, installer dry-run safety in QEMU.
-- **Experimental:** installer end-to-end install in VM, Secure Boot
-  enforcement on enrolled hardware (the signed variant is built and
+  present in the shipped image, installer dry-run safety in QEMU, and
+  full install→first-boot→snapshot-rollback in QEMU (installer-e2e).
+- **Experimental:** physical-hardware installs, Secure Boot enforcement
+  on enrolled hardware (the signed variant is built and
   signature-verified in CI, but no CI job boots it with SB policy
-  enforced), snapshot/rollback end-to-end verification, NVIDIA hardware.
+  enforced), snapshot/rollback on physical hardware, NVIDIA hardware.
 
 Report issues: <https://github.com/AaryanSinghChauhan09/SigmaOS-ISO/issues>
 
