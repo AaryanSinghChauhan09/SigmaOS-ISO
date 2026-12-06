@@ -77,6 +77,7 @@ file_permissions=(
   ["/etc/systemd/system/cups.target.wants/cups.service"]="0:0:777"
   ["/etc/systemd/system/cups.target.wants/cups.socket"]="0:0:777"
   ["/etc/sysctl.d/99-sigmaos-hardening.conf"]="0:0:644"
+  ["/etc/nsswitch.conf"]="0:0:644"
   ["/usr/share/sigmaos"]="0:0:755"
   ["/usr/share/sigmaos/welcome.txt"]="0:0:644"
   ["/etc/skel/.config/starship.toml"]="0:0:644"

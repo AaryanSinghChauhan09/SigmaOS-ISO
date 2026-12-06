@@ -543,6 +543,10 @@ done
 # empty ruleset (no filtering at all).
 [[ -f /etc/nftables.conf ]] && cp -a /etc/nftables.conf "$MNT/etc/nftables.conf"
 
+# nss-mdns is installed for .local resolution but only works if nsswitch.conf
+# lists mdns_minimal — pacstrap's stock file lacks it.
+[[ -f /etc/nsswitch.conf ]] && cp -a /etc/nsswitch.conf "$MNT/etc/nsswitch.conf"
+
 echo "[7/9] Configuring bootloader ($BOOTLOADER) + initramfs..."
 # Kernel artifact names are consumed inside the single-quoted arch-chroot
 # shells below; export so the inner bash inherits them.
