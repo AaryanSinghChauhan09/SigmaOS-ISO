@@ -567,7 +567,7 @@ LDR
         options root=LABEL=SIGMAOS_ROOT rootflags=subvol=@ rw quiet splash
 ENT
         bootctl install 2>/dev/null || true
-        systemctl enable NetworkManager bluetoothd apparmor nftables fstrim.timer avahi-daemon.service systemd-timesyncd.service 2>/dev/null || true
+        systemctl enable NetworkManager bluetoothd apparmor nftables fstrim.timer avahi-daemon.service systemd-timesyncd.service logrotate.timer 2>/dev/null || true
     '
 else
 arch-chroot "$MNT" bash -c '
@@ -599,7 +599,7 @@ arch-chroot "$MNT" bash -c '
     for f in /boot/EFI/*/BOOTX64.EFI; do
         [[ -f "$f" ]] && cp -f "$f" /boot/EFI/BOOT/BOOTX64.EFI && break
     done
-    systemctl enable NetworkManager bluetoothd apparmor nftables fstrim.timer avahi-daemon.service systemd-timesyncd.service 2>/dev/null || true
+    systemctl enable NetworkManager bluetoothd apparmor nftables fstrim.timer avahi-daemon.service systemd-timesyncd.service logrotate.timer 2>/dev/null || true
 '
 fi
 

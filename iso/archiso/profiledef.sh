@@ -72,6 +72,7 @@ file_permissions=(
   ["/etc/systemd/system/multi-user.target.wants/avahi-daemon.service"]="0:0:777"
   ["/etc/systemd/system/multi-user.target.wants/systemd-timesyncd.service"]="0:0:777"
   ["/etc/systemd/system/timers.target.wants/sigmaos-paccache.timer"]="0:0:777"
+  ["/etc/systemd/system/timers.target.wants/logrotate.timer"]="0:0:777"
   ["/etc/systemd/system/bluetooth.target.wants/bluetooth.service"]="0:0:777"
   ["/etc/systemd/system/cups.target.wants/cups.service"]="0:0:777"
   ["/etc/systemd/system/cups.target.wants/cups.socket"]="0:0:777"
