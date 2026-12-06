@@ -205,9 +205,11 @@ hyperfine gping doggo sd python python-pip \
 accountsservice upower power-profiles-daemon \
 gamemode mangohud mesa vulkan-icd-loader lib32-mesa lib32-vulkan-icd-loader \
 chromium tpm2-tools \
-networkmanager network-manager-applet nm-connection-editor iwd wpa_supplicant wireless_tools nftables bluez bluez-utils blueman \
-curl wget git openssh rsync \
-alsa-utils apparmor audit bash-completion man-db man-pages which reflector \
+networkmanager network-manager-applet nm-connection-editor networkmanager-openvpn modemmanager iwd wpa_supplicant wireless_tools nftables bluez bluez-utils blueman \
+avahi nss-mdns curl wget git openssh rsync \
+alsa-utils sof-firmware apparmor audit bash-completion man-db man-pages which reflector \
+earlyoom logrotate plocate fprintd bolt fwupd nvme-cli lm_sensors libappindicator-gtk3 \
+pciutils usbutils dmidecode lsof inxi gnome-disk-utility baobab \
 noto-fonts-cjk noto-fonts-emoji ttf-jetbrains-mono-nerd rust"
 
 # Per-session package sets (display server is implied by the session).
