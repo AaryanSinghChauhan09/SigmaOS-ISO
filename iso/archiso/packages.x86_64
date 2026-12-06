@@ -50,7 +50,7 @@ networkmanager
 network-manager-applet
 nm-connection-editor
 networkmanager-openvpn
-networkmanager-wwan
+modemmanager
 avahi
 nss-mdns
 nftables
