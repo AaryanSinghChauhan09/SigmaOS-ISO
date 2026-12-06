@@ -125,6 +125,23 @@ else
   bad "pacman not found — not an Arch-based system?"
 fi
 
+section "System Services"
+for svc in systemd-timesyncd avahi-daemon earlyoom thermald; do
+  systemctl is-active --quiet "$svc" 2>/dev/null \
+    && ok "$svc active" \
+    || warn "$svc not active (expected on SigmaOS)"
+done
+if timedatectl show-timesync --property=NTPSynchronized --value 2>/dev/null | grep -q yes; then
+  ok "Clock synchronized via NTP"
+else
+  warn "Clock not synchronized — check systemd-timesyncd / network"
+fi
+for t in fstrim.timer logrotate.timer sigmaos-paccache.timer plocate-updatedb.timer; do
+  systemctl is-enabled --quiet "$t" 2>/dev/null \
+    && ok "$t enabled" \
+    || info "$t not enabled"
+done
+
 section "Security"
 if [ -f /etc/shadow ] && [ "$(stat -c %a /etc/shadow)" = "640" -o "$(stat -c %a /etc/shadow)" = "600" ]; then
   ok "/etc/shadow permissions correct"
