@@ -16,7 +16,9 @@ on:
 jobs:
   installer-e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    # Phase A install (<=80min) + Phase B boot checks incl. pacman -Syu
+    # (<=60min) + setup/headroom — keep above the sum of both deadlines.
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
 
