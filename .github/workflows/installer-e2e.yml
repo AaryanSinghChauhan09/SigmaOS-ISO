@@ -41,7 +41,7 @@ jobs:
             # Test the ISO artifact from a specific build-iso run — lets
             # e2e validate commits that have not shipped in a release yet.
             gh run download "${{ inputs.iso_build_run }}" --repo "$GITHUB_REPOSITORY" \
-              --name sigmaos-desktop-iso --dir artifacts --clobber
+              --name sigmaos-desktop-iso --dir artifacts
             cp artifacts/*.iso artifacts/sigmaos-e2e.iso
             echo "iso=artifacts/sigmaos-e2e.iso" >> "$GITHUB_OUTPUT"
             exit 0
