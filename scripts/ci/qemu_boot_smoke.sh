@@ -23,8 +23,13 @@ fi
 if [[ -z "$ISO" || ! -f "$ISO" ]]; then
     echo "[boot-smoke] no local ISO — fetching latest published release"
     command -v gh >/dev/null || { echo "gh CLI required for release fallback" >&2; exit 1; }
-    TAG="$(gh release list --limit 50 --json tagName -q '.[].tagName' | grep '^sigmaos-desktop-' | head -1)"
-    [[ -n "$TAG" ]] || { echo "no sigmaos-desktop-* release found" >&2; exit 1; }
+    # The rolling release is tagged sigmaos-rolling (marked --latest);
+    # dated sigmaos-desktop-* tags are legacy. Prefer the latest release.
+    TAG="$(gh release list --limit 50 --json tagName,isLatest \
+        -q '.[] | select(.isLatest) | .tagName' | head -1)"
+    [[ -n "$TAG" ]] || TAG="$(gh release list --limit 50 --json tagName \
+        -q '.[].tagName' | grep -E '^(sigmaos-rolling|sigmaos-desktop-)' | head -1)"
+    [[ -n "$TAG" ]] || { echo "no sigmaos release found" >&2; exit 1; }
     DL="build/release-download"
     mkdir -p "$DL"
     gh release download "$TAG" --dir "$DL" --clobber \
