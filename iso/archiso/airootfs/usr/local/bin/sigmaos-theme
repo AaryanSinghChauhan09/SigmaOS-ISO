@@ -33,6 +33,10 @@ backup() {
     [ -f "$src" ] && cp -a "$src" "$dst"
   done
   echo "Backup saved to $BACKUP_DIR"
+  # Bound backup growth: keep the 10 most recent snapshots.
+  ls -1dt "$HOME/.config/sigmaos-backups"/*/ 2>/dev/null | tail -n +11 | while read -r old; do
+    rm -rf "$old"
+  done
 }
 
 # Read KEY=VALUE pairs from a theme's theme.conf (optional manifest).
@@ -96,6 +100,13 @@ apply() {
     plasma|i3) die "theme '$name' targets the waybar/hyprland sessions; $session uses its own toolkit theming" ;;
     *) die "no supported desktop session detected (Hyprland/Sway required)" ;;
   esac
+  # Preflight: verify every file we are about to install exists BEFORE
+  # touching user config, so a malformed theme can't leave a half-applied
+  # state (e.g. new hyprland.conf with the old waybar theme).
+  [ -f "$THEMES_DIR/$name/style.css" ] || die "theme '$name' is missing style.css"
+  if [ "$session" = hyprland ]; then
+    [ -f "$THEMES_DIR/$name/hyprland.conf" ] || die "theme '$name' is missing hyprland.conf"
+  fi
   backup
   mkdir -p "$HOME/.config/hypr" "$HOME/.config/waybar"
   if [ "$session" = hyprland ]; then
