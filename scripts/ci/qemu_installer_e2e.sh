@@ -378,6 +378,10 @@ order = [
     ("TOOLS",    "for t in sigmaos-update sigmaos-snapshot sigmaos-doctor sigmaos-install sigmaos-rescue sigmaos-menu sigmaos-term sigmaos-calc; do command -v $t || echo MISSING-$t; done"),
     # Default-deny firewall must be enabled with a drop-policy input chain.
     ("NFTABLES", "systemctl is-enabled nftables >/dev/null 2>&1 && nft list ruleset 2>/dev/null | grep -q 'policy drop' && echo NFTABLES-OK"),
+    # Mirrorlist hygiene: pacman cannot fetch rsync://, ftp:// is plaintext,
+    # file:// is host-local — the installed mirrorlist must be http(s)-only
+    # with at least one usable mirror (regression: e2e 47647210597).
+    ("MIRRORS",  "https=$(grep -cE '^Server = https?://' /etc/pacman.d/mirrorlist); bad=$(grep -cE '^Server = (rsync|ftp|file)://' /etc/pacman.d/mirrorlist || true); echo HTTPS=$https BAD=$bad"),
     ("FAILED",   "systemctl --failed --no-legend --plain 2>/dev/null | wc -l"),
     ("FAILEDNAMES", "systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | paste -sd, -"),
     # Phase C: snapshot -> mutate -> rollback -> verify (update/recovery milestone).
@@ -483,7 +487,7 @@ summary.append(f"VALUE_TOOLS={';'.join(toolslines)}")
 summary.append(f"VALUE_FAILED_UNITS={failedcnt}")
 failednames = last_matching(checks.get("FAILEDNAMES", ""), lambda l: l)
 summary.append(f"VALUE_FAILED_UNIT_NAMES={failednames}")
-for name in ("SNAP", "ROLLBACK", "VERIFY", "UPGRADE"):
+for name in ("SNAP", "ROLLBACK", "VERIFY", "UPGRADE", "MIRRORS"):
     seg = ";".join(l for l in clean(checks.get(name, "")) if l)
     summary.append(f"VALUE_{name}={seg}")
 for line in summary:
@@ -526,12 +530,17 @@ SNAP_OUT="$(grep -oE 'VALUE_SNAP=.*' "$BOOT_LOG" | tail -1 | cut -d= -f2-)"
 ROLLBACK_OUT="$(grep -oE 'VALUE_ROLLBACK=.*' "$BOOT_LOG" | tail -1 | cut -d= -f2-)"
 VERIFY_OUT="$(grep -oE 'VALUE_VERIFY=.*' "$BOOT_LOG" | tail -1 | cut -d= -f2-)"
 UPGRADE_OUT="$(grep -oE 'VALUE_UPGRADE=.*' "$BOOT_LOG" | tail -1 | cut -d= -f2-)"
-echo "[e2e] snapshot: ${SNAP_OUT:-?} | rollback: ${ROLLBACK_OUT:-?} | verify: ${VERIFY_OUT:-?} | upgrade: ${UPGRADE_OUT:-?}"
+MIRRORS_OUT="$(grep -oE 'VALUE_MIRRORS=.*' "$BOOT_LOG" | tail -1 | cut -d= -f2-)"
+echo "[e2e] snapshot: ${SNAP_OUT:-?} | rollback: ${ROLLBACK_OUT:-?} | verify: ${VERIFY_OUT:-?} | upgrade: ${UPGRADE_OUT:-?} | mirrors: ${MIRRORS_OUT:-?}"
 [[ "$SNAP_OUT" == *"Snapshot created"* ]] || { echo "[e2e] FAIL — snapshot was not created" >&2; exit 1; }
 [[ "$ROLLBACK_OUT" == *"Rollback restore complete"* ]] || { echo "[e2e] FAIL — rollback did not complete" >&2; exit 1; }
 [[ "$VERIFY_OUT" == *"MARKER-GONE"* ]] || { echo "[e2e] FAIL — post-rollback marker still present ($VERIFY_OUT)" >&2; exit 1; }
 UPGRADE_RC="$(printf '%s' "$UPGRADE_OUT" | grep -oE 'UPGRADE_RC=[0-9]+' | tail -1 | cut -d= -f2)"
 [[ "$UPGRADE_RC" == "0" ]] || { echo "[e2e] FAIL — pacman -Syu exited ${UPGRADE_RC:-unknown}: ${UPGRADE_OUT}" >&2; exit 1; }
+MIRROR_HTTPS="$(printf '%s' "$MIRRORS_OUT" | grep -oE 'HTTPS=[0-9]+' | tail -1 | cut -d= -f2)"
+MIRROR_BAD="$(printf '%s' "$MIRRORS_OUT" | grep -oE 'BAD=[0-9]+' | tail -1 | cut -d= -f2)"
+[[ "${MIRROR_HTTPS:-0}" -ge 1 ]] || { echo "[e2e] FAIL — installed mirrorlist has no http(s) mirrors" >&2; exit 1; }
+[[ "${MIRROR_BAD:-0}" == "0" ]] || { echo "[e2e] FAIL — installed mirrorlist has ${MIRROR_BAD} non-http(s) mirrors" >&2; exit 1; }
 
 echo "[e2e] PASS — installed system booted under OVMF, logged in, verified, snapshot/rollback cycle succeeded, and pacman -Syu completed (btrfs root, ${PKGCOUNT} packages, SigmaOS tools present)"
 exit 0
