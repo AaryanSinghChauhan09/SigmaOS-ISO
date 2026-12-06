@@ -200,6 +200,7 @@ powertop
 # Advanced thermal management via SigmaOS-thermal-manager (installed via airootfs)
 gnome-keyring
 libsecret
+fprintd
 xdg-terminal-exec
 libnotify
 # greetd/tuigreet intentionally excluded: SigmaOS uses autologin tty1 → Hyprland
@@ -229,6 +230,9 @@ system-config-printer
 evince
 gparted
 # timeshift intentionally excluded: SigmaOS ships its own sigmaos-snapshot
+
+# ── Hardware Support ──────────────────────────────────────────────────────────
+bolt
 
 # ── SigmaOS Native Distro Integration ─────────────────────────────────────────
 # (Overlay components installed via airootfs and sigmaos-install)
