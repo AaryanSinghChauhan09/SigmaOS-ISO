@@ -387,6 +387,11 @@ order = [
     ("MARKER",   "echo e2e-broken | sudo -S tee /etc/sigmaos-e2e-marker >/dev/null && echo MARKER-WRITTEN"),
     ("ROLLBACK", "echo test1234 | sudo -S sigmaos-snapshot rollback $(basename -a /.snapshots/sigmaos_*e2e-pre* | tail -1) --yes 2>&1 | tail -4"),
     ("VERIFY",   "test ! -e /etc/sigmaos-e2e-marker && echo MARKER-GONE || echo MARKER-PRESENT"),
+    # Phase D: full-system upgrade must complete cleanly on the installed
+    # system (Arch rolling contract — no partial upgrades). UPGRADE_RC is
+    # echoed explicitly because the trailing `; echo __NAME__=$?` sees the
+    # exit status of the whole compound command, not pacman's.
+    ("UPGRADE",  "echo test1234 | sudo -S pacman -Syu --noconfirm >/tmp/e2e-upgrade.log 2>&1; rc=$?; tail -8 /tmp/e2e-upgrade.log; echo UPGRADE_RC=$rc"),
 ]
 idx = 0
 result = "timeout"
@@ -478,7 +483,7 @@ summary.append(f"VALUE_TOOLS={';'.join(toolslines)}")
 summary.append(f"VALUE_FAILED_UNITS={failedcnt}")
 failednames = last_matching(checks.get("FAILEDNAMES", ""), lambda l: l)
 summary.append(f"VALUE_FAILED_UNIT_NAMES={failednames}")
-for name in ("SNAP", "ROLLBACK", "VERIFY"):
+for name in ("SNAP", "ROLLBACK", "VERIFY", "UPGRADE"):
     seg = ";".join(l for l in clean(checks.get(name, "")) if l)
     summary.append(f"VALUE_{name}={seg}")
 for line in summary:
@@ -520,10 +525,13 @@ fi
 SNAP_OUT="$(grep -oE 'VALUE_SNAP=.*' "$BOOT_LOG" | tail -1 | cut -d= -f2-)"
 ROLLBACK_OUT="$(grep -oE 'VALUE_ROLLBACK=.*' "$BOOT_LOG" | tail -1 | cut -d= -f2-)"
 VERIFY_OUT="$(grep -oE 'VALUE_VERIFY=.*' "$BOOT_LOG" | tail -1 | cut -d= -f2-)"
-echo "[e2e] snapshot: ${SNAP_OUT:-?} | rollback: ${ROLLBACK_OUT:-?} | verify: ${VERIFY_OUT:-?}"
+UPGRADE_OUT="$(grep -oE 'VALUE_UPGRADE=.*' "$BOOT_LOG" | tail -1 | cut -d= -f2-)"
+echo "[e2e] snapshot: ${SNAP_OUT:-?} | rollback: ${ROLLBACK_OUT:-?} | verify: ${VERIFY_OUT:-?} | upgrade: ${UPGRADE_OUT:-?}"
 [[ "$SNAP_OUT" == *"Snapshot created"* ]] || { echo "[e2e] FAIL — snapshot was not created" >&2; exit 1; }
 [[ "$ROLLBACK_OUT" == *"Rollback restore complete"* ]] || { echo "[e2e] FAIL — rollback did not complete" >&2; exit 1; }
 [[ "$VERIFY_OUT" == *"MARKER-GONE"* ]] || { echo "[e2e] FAIL — post-rollback marker still present ($VERIFY_OUT)" >&2; exit 1; }
+UPGRADE_RC="$(printf '%s' "$UPGRADE_OUT" | grep -oE 'UPGRADE_RC=[0-9]+' | tail -1 | cut -d= -f2)"
+[[ "$UPGRADE_RC" == "0" ]] || { echo "[e2e] FAIL — pacman -Syu exited ${UPGRADE_RC:-unknown}: ${UPGRADE_OUT}" >&2; exit 1; }
 
-echo "[e2e] PASS — installed system booted under OVMF, logged in, verified, and snapshot/rollback cycle succeeded (btrfs root, ${PKGCOUNT} packages, SigmaOS tools present)"
+echo "[e2e] PASS — installed system booted under OVMF, logged in, verified, snapshot/rollback cycle succeeded, and pacman -Syu completed (btrfs root, ${PKGCOUNT} packages, SigmaOS tools present)"
 exit 0

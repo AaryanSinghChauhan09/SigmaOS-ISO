@@ -56,7 +56,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Run end-to-end install test
-        run: bash scripts/ci/qemu_installer_e2e.sh "${{ steps.iso.outputs.iso }}" out/e2e 4800 1200
+        # Phase B now also runs a full `pacman -Syu` on the installed system;
+        # allow up to 60 min for downloads + transaction under TCG emulation.
+        run: bash scripts/ci/qemu_installer_e2e.sh "${{ steps.iso.outputs.iso }}" out/e2e 4800 3600
 
       - name: Upload serial log on failure
         if: failure()
