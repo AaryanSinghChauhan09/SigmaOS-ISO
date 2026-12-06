@@ -145,6 +145,12 @@ graphics, LUKS+TPM unlock, suspend/resume, HiDPI/multi-monitor.
   when needed.
 - **Login:** console sessions default to tty1 autologin (one-step desktop);
   `sigmaos-install` offers SDDM as an opt-in greeter (`SIGMAOS_DM=sddm`).
+- **Services:** `systemd-timesyncd` (clock sync), `avahi-daemon` (`.local`
+  mDNS), `logrotate.timer`, and weekly `sigmaos-paccache` (keeps last 3
+  package versions) are enabled on live and installed systems.
+- **Hardware support:** fingerprint readers (`fprintd`), Thunderbolt
+  (`bolt`), firmware updates (`fwupd`), `sof-firmware` audio, WWAN
+  (`modemmanager`), and the NetworkManager OpenVPN plugin are included.
 - **Telemetry:** none — no phone-home, analytics, or automatic update
   checks beyond standard pacman/AUR flows you invoke.
 - **Updates:** Arch is rolling — apply updates with `sigmaos-update`
