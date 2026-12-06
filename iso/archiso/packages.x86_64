@@ -237,6 +237,9 @@ gparted
 
 # ── Hardware Support ──────────────────────────────────────────────────────────
 bolt
+fwupd
+nvme-cli
+inxi
 
 # ── SigmaOS Native Distro Integration ─────────────────────────────────────────
 # (Overlay components installed via airootfs and sigmaos-install)
