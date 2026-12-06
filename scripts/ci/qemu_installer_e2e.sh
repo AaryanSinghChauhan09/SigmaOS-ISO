@@ -377,7 +377,8 @@ order = [
     ("FSTYPE",   "findmnt -no FSTYPE /"),
     ("TOOLS",    "for t in sigmaos-update sigmaos-snapshot sigmaos-doctor sigmaos-install sigmaos-rescue sigmaos-menu sigmaos-term sigmaos-calc; do command -v $t || echo MISSING-$t; done"),
     # Default-deny firewall must be enabled with a drop-policy input chain.
-    ("NFTABLES", "systemctl is-enabled nftables >/dev/null 2>&1 && nft list ruleset 2>/dev/null | grep -q 'policy drop' && echo NFTABLES-OK"),
+    # nft list ruleset needs CAP_NET_ADMIN — run it under sudo.
+    ("NFTABLES", "systemctl is-enabled nftables >/dev/null 2>&1 && echo test1234 | sudo -S nft list ruleset 2>/dev/null | grep -q 'policy drop' && echo NFTABLES-OK"),
     # Mirrorlist hygiene: pacman cannot fetch rsync://, ftp:// is plaintext,
     # file:// is host-local — the installed mirrorlist must be http(s)-only
     # with at least one usable mirror (regression: e2e 47647210597).
@@ -391,6 +392,11 @@ order = [
     ("MARKER",   "echo e2e-broken | sudo -S tee /etc/sigmaos-e2e-marker >/dev/null && echo MARKER-WRITTEN"),
     ("ROLLBACK", "echo test1234 | sudo -S sigmaos-snapshot rollback $(basename -a /.snapshots/sigmaos_*e2e-pre* | tail -1) --yes 2>&1 | tail -4"),
     ("VERIFY",   "test ! -e /etc/sigmaos-e2e-marker && echo MARKER-GONE || echo MARKER-PRESENT"),
+    # Phase D prep: under TCG emulation NM/DHCP can take a while to come up
+    # after boot, and the checks above run seconds after login. Wait for
+    # real connectivity (DNS resolution of a mirror host) before attempting
+    # the upgrade; dump network diagnostics either way for post-mortems.
+    ("NETWAIT", "ok=; for i in $(seq 1 90); do getent hosts geo.mirror.pkgbuild.com >/dev/null 2>&1 && { ok=1; break; }; sleep 2; done; echo NETWAIT=$([ -n \"$ok\" ] && echo ok || echo timeout); nmcli -t device status 2>/dev/null | head -5; ip -br addr 2>/dev/null | head -5; cat /etc/resolv.conf 2>/dev/null | head -5"),
     # Phase D: full-system upgrade must complete cleanly on the installed
     # system (Arch rolling contract — no partial upgrades). UPGRADE_RC is
     # echoed explicitly because the trailing `; echo __NAME__=$?` sees the
@@ -487,7 +493,7 @@ summary.append(f"VALUE_TOOLS={';'.join(toolslines)}")
 summary.append(f"VALUE_FAILED_UNITS={failedcnt}")
 failednames = last_matching(checks.get("FAILEDNAMES", ""), lambda l: l)
 summary.append(f"VALUE_FAILED_UNIT_NAMES={failednames}")
-for name in ("SNAP", "ROLLBACK", "VERIFY", "UPGRADE", "MIRRORS"):
+for name in ("SNAP", "ROLLBACK", "VERIFY", "NETWAIT", "UPGRADE", "MIRRORS"):
     seg = ";".join(l for l in clean(checks.get(name, "")) if l)
     summary.append(f"VALUE_{name}={seg}")
 for line in summary:
