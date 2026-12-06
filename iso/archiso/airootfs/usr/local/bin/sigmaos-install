@@ -210,6 +210,7 @@ avahi nss-mdns curl wget git openssh rsync \
 alsa-utils sof-firmware apparmor audit bash-completion man-db man-pages which reflector \
 earlyoom logrotate plocate fprintd bolt fwupd nvme-cli lm_sensors libappindicator-gtk3 \
 pciutils usbutils dmidecode lsof inxi gnome-disk-utility baobab \
+flatpak cups system-config-printer evince gparted yazi \
 noto-fonts-cjk noto-fonts-emoji ttf-jetbrains-mono-nerd rust"
 
 # Per-session package sets (display server is implied by the session).
