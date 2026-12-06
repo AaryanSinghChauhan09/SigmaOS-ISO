@@ -133,6 +133,7 @@ qt5ct
 qt6ct
 kvantum
 nwg-look
+libappindicator-gtk3
 
 # ── File Manager & Archives ───────────────────────────────────────────────────
 thunar
@@ -179,6 +180,7 @@ ouch
 dua-cli
 bandwhich
 plocate
+lm_sensors
 pciutils
 usbutils
 dmidecode
@@ -233,6 +235,8 @@ cups
 system-config-printer
 evince
 gparted
+gnome-disk-utility
+baobab
 # timeshift intentionally excluded: SigmaOS ships its own sigmaos-snapshot
 
 # ── Hardware Support ──────────────────────────────────────────────────────────
