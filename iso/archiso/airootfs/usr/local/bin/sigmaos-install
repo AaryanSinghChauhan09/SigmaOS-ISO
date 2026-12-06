@@ -400,7 +400,7 @@ echo "[6/9] Installing system with pacstrap (desktop-parity package set)..."
 # transaction down to KiB/s. reflector measures real download rates and
 # keeps only the fastest mirrors; on failure the shipped list stays.
 if command -v reflector >/dev/null 2>&1; then
-    if reflector --latest 20 --sort rate --save /etc/pacman.d/mirrorlist >/dev/null 2>&1 \
+    if reflector --protocol https --latest 20 --sort rate --save /etc/pacman.d/mirrorlist >/dev/null 2>&1 \
         && [[ -s /etc/pacman.d/mirrorlist ]]; then
         echo "[6/9] mirrorlist refreshed via reflector ($(grep -c '^Server' /etc/pacman.d/mirrorlist) mirrors)"
     else
@@ -455,11 +455,13 @@ grep -q '^DisableDownloadTimeout' "$MNT/etc/pacman.conf" 2>/dev/null || \
     sed -i '/^\[options\]/a DisableDownloadTimeout' "$MNT/etc/pacman.conf" 2>/dev/null || true
 # Carry the reflector-refreshed mirrorlist into the target so the installed
 # system keeps the fast mirrors measured during install; fall back to the
-# geo mirror only if nothing usable exists.
+# geo mirror only if nothing usable exists. pacman cannot fetch rsync://,
+# ftp:// is plaintext, and file:// is host-local — keep only http(s).
 if [[ -s /etc/pacman.d/mirrorlist ]]; then
-    cp -a /etc/pacman.d/mirrorlist "$MNT/etc/pacman.d/mirrorlist"
-else
-    [[ -s "$MNT/etc/pacman.d/mirrorlist" ]] || echo 'Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch' > "$MNT/etc/pacman.d/mirrorlist"
+    grep -E '^Server = https?://' /etc/pacman.d/mirrorlist > "$MNT/etc/pacman.d/mirrorlist" || true
+fi
+if [[ ! -s "$MNT/etc/pacman.d/mirrorlist" ]]; then
+    echo 'Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch' > "$MNT/etc/pacman.d/mirrorlist"
 fi
 
 # Enable the SigmaOS overlay repo on the installed system when the live ISO
