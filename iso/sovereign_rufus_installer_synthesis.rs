@@ -1,5 +1,5 @@
 #![allow(non_camel_case_types)]
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // SigmaOS Rufus & ISOHybrid USB Installer Creation Subsystem
 // (`src/iso/sovereign_rufus_installer_synthesis.rs`)
 //

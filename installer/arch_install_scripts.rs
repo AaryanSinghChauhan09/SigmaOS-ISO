@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // SigmaOS Sovereign Arch Install Scripts Engine
 // Inspired by https://github.com/archlinux/arch-install-scripts
 //

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT OR GPL-2.0
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! SigmaOS ISO Architecture Module
 //! Inspired by community live-ISO and installer tooling,
 //!              FreeBSD bsdinstall, OpenBSD autoinstall, ReactOS, DragonFlyBSD

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Sovereign Installer and System Tools Advancements V2 (`src/installer/sovereign_installer_and_system_tools_advancements_v2.rs`)
 //!
 //! Synthesizes Linux and BSD inspired installation frameworks, initramfs generators,

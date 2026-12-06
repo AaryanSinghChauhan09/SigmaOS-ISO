@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Multi-Distro ISO Live Installer Engine for SigmaOS (`src/installer/iso_installer.rs`)
 // Inspired by Linux ISO live installers (Archarchinstall, Calamares, Debian debian-installer, Alpine setup-alpine)
 // and BSD live installers (FreeBSD bsdinstall, OpenBSD autoinstall).
