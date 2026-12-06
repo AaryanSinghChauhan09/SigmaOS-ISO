@@ -184,6 +184,7 @@ jobs:
           set -euo pipefail
           printf "\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n" >> /etc/pacman.conf
           pacman -Sy >/dev/null
+          date -u +%Y-%m-%dT%H:%M:%SZ > /iso/release_parts/arch-repo-sync.txt
           bash /iso/scripts/package-inventory.sh /iso/iso/archiso/packages.x86_64 \
             > /iso/release_parts/package-inventory.tsv
         '
@@ -226,6 +227,17 @@ jobs:
         BASE=$(basename "$ISO")
         STAMP=$(date +%Y.%m.%d)
         mkdir -p release_parts
+        # Build provenance: maps the artifact back to the exact source
+        # revision and the Arch repository snapshot it was resolved against.
+        {
+          echo "sigmaos-commit: $(git rev-parse HEAD)"
+          echo "build-utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "github-run: ${{ github.run_number }} (${{ github.run_id }})"
+          if [[ -f release_parts/arch-repo-sync.txt ]]; then
+            echo "arch-repos-synced-utc: $(cat release_parts/arch-repo-sync.txt)"
+          fi
+        } > release_parts/build-metadata.txt
+        cat release_parts/build-metadata.txt >&2
         # Split into <2 GiB parts (GitHub asset limit) with .part suffix.
         split -d -b 1900m --additional-suffix=.part "$ISO" "release_parts/${BASE}."
         # Checksums for the whole ISO and for the parts.
@@ -237,7 +249,7 @@ jobs:
         # successful build. Dated tags/releases are not created.
         TAG="sigmaos-rolling"
         STAMP=$(date +%Y.%m.%d)
-        NOTES="SigmaOS live ISO (BIOS+UEFI), rolling build from CI run ${{ github.run_number }} (${STAMP}). Assets include the standard ISO plus a Secure-Boot-signed variant (*-secureboot.iso), SigmaOS-SecureBoot-CA.crt for one-time key enrolment, package-inventory.tsv provenance, and *.iso.sig detached GPG signature when the release key is configured. Reassemble parts with scripts/reassemble-iso.sh. See the Wiki 'ISO Build Guide'."
+        NOTES="SigmaOS live ISO (BIOS+UEFI), rolling build from CI run ${{ github.run_number }} (${STAMP}). Assets include the standard ISO plus a Secure-Boot-signed variant (*-secureboot.iso), SigmaOS-SecureBoot-CA.crt for one-time key enrolment, package-inventory.tsv provenance, build-metadata.txt (source commit + Arch repo sync timestamp), and *.iso.sig detached GPG signature when the release key is configured. Reassemble parts with scripts/reassemble-iso.sh. See the Wiki 'ISO Build Guide'."
         if gh release view "$TAG" >/dev/null 2>&1; then
           # Remove assets from the previous build (filenames are dated,
           # so --clobber alone would leave stale parts behind). Note:
