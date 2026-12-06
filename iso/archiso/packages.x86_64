@@ -29,6 +29,7 @@ bash-completion
 apparmor
 audit
 logrotate
+earlyoom
 # Firewall management via SigmaOS-pf-firewall (installed via airootfs)
 
 # ── Storage & Filesystems ─────────────────────────────────────────────────────
