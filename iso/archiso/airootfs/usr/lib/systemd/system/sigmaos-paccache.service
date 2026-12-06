@@ -1,0 +1,9 @@
+[Unit]
+Description=SigmaOS pacman cache cleanup (keep last 3 versions)
+Documentation=https://github.com/AaryanSinghChauhan09/SigmaOS/wiki
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/sigmaos-paccache --keep 3
+Nice=19
+IOSchedulingClass=idle

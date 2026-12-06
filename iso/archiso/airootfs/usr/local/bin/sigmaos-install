@@ -495,14 +495,16 @@ done
 [[ -d /usr/share/sigmaos ]] && cp -a /usr/share/sigmaos "$MNT/usr/share/"
 # sigmaos-update.service/.timer expect the tool; ship the units and enable
 # the weekly timer.
-for unit in sigmaos-update.service sigmaos-update.timer sigmaos-provision-owner.service; do
+for unit in sigmaos-update.service sigmaos-update.timer sigmaos-provision-owner.service sigmaos-paccache.service sigmaos-paccache.timer; do
     [[ -f "/usr/lib/systemd/system/$unit" ]] && \
         cp -a "/usr/lib/systemd/system/$unit" "$MNT/usr/lib/systemd/system/"
 done
 mkdir -p "$MNT/etc/systemd/system/timers.target.wants"
-[[ -f "$MNT/usr/lib/systemd/system/sigmaos-update.timer" ]] && \
-    ln -sf /usr/lib/systemd/system/sigmaos-update.timer \
-        "$MNT/etc/systemd/system/timers.target.wants/sigmaos-update.timer"
+for timer in sigmaos-update.timer sigmaos-paccache.timer; do
+    [[ -f "$MNT/usr/lib/systemd/system/$timer" ]] && \
+        ln -sf /usr/lib/systemd/system/$timer \
+            "$MNT/etc/systemd/system/timers.target.wants/$timer"
+done
 
 # Daily security-update timer (sigmaos-auto-update) — the live ISO ships it
 # under /etc/systemd/system; carry it into the installed system and enable.
