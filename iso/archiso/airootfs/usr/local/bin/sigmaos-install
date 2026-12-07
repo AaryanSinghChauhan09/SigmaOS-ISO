@@ -574,7 +574,6 @@ LDR
         options root=LABEL=SIGMAOS_ROOT rootflags=subvol=@ rw quiet splash
 ENT
         bootctl install 2>/dev/null || true
-        systemctl enable NetworkManager bluetoothd apparmor nftables fstrim.timer avahi-daemon.service systemd-timesyncd.service logrotate.timer earlyoom.service thermald.service 2>/dev/null || true
     '
 else
 arch-chroot "$MNT" bash -c '
@@ -606,9 +605,18 @@ arch-chroot "$MNT" bash -c '
     for f in /boot/EFI/*/BOOTX64.EFI; do
         [[ -f "$f" ]] && cp -f "$f" /boot/EFI/BOOT/BOOTX64.EFI && break
     done
-    systemctl enable NetworkManager bluetoothd apparmor nftables fstrim.timer avahi-daemon.service systemd-timesyncd.service logrotate.timer earlyoom.service thermald.service 2>/dev/null || true
 '
 fi
+
+# Enable core services on the installed system. systemd >=256 refuses
+# enable/disable inside a chroot ("Running in chroot, enabling command is
+# disabled"), so the enables must run from the installer via --root= against
+# the target tree — in-chroot calls silently enabled nothing, leaving
+# installed systems with no NetworkManager, nftables, or display manager.
+systemctl --root="$MNT" enable \
+    NetworkManager.service bluetooth.service apparmor.service nftables.service \
+    fstrim.timer avahi-daemon.service systemd-timesyncd.service \
+    logrotate.timer earlyoom.service thermald.service 2>/dev/null || true
 
 # LUKS installs: write /etc/crypttab and ensure the mkinitcpio encrypt hook
 # runs before filesystems so the initramfs can unlock the root device.
@@ -760,7 +768,7 @@ chown -R "$USERNAME:$USERNAME" "$MNT/home/$USERNAME/.config/environment.d" 2>/de
 # sessions when selected; it auto-detects session .desktop files. Sway/i3/
 # Plasma ship their own via packages — only Hyprland needs one written.
 if [ "$DM_CHOICE" = "sddm" ]; then
-    arch-chroot "$MNT" systemctl enable sddm 2>/dev/null || true
+    systemctl --root="$MNT" enable sddm.service 2>/dev/null || true
     if [ "$SESSION_CHOICE" = "hyprland" ]; then
         mkdir -p "$MNT/usr/share/wayland-sessions"
         cat > "$MNT/usr/share/wayland-sessions/sigmaos-hyprland.desktop" <<'DSK'

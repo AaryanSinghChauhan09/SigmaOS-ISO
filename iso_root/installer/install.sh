@@ -630,26 +630,21 @@ EOF
     # Set hostname
     echo "$HOSTNAME" > "$MOUNT_POINT/etc/hostname"
 
-    # Enable services via chroot (or directly if not in chroot environment)
+    # Enable services on the target. systemd >=256 refuses enable/disable
+    # inside a chroot, so use systemctl --root= from the installer context —
+    # it works offline against the target tree and honors each unit's own
+    # [Install] WantedBy= (the old symlink fallback forced everything into
+    # multi-user.target.wants, which is wrong for early-boot units).
+    systemctl --root="$MOUNT_POINT" enable \
+        sddm.service cups.service wireplumber.service plymouth-start.service \
+        sigmaos-provision-owner.service theme-system.service \
+        zram-generator.service sigmaos-desktop-session.service 2>/dev/null || true
+
+    # Rebuild initramfs with Plymouth hooks
     if command -v arch-chroot >/dev/null 2>&1; then
-        log_info "Using arch-chroot to enable services in target"
-        arch-chroot "$MOUNT_POINT" systemctl enable sddm.service 2>/dev/null || true
-        arch-chroot "$MOUNT_POINT" systemctl enable cups.service 2>/dev/null || true
-        arch-chroot "$MOUNT_POINT" systemctl enable wireplumber.service 2>/dev/null || true
-        arch-chroot "$MOUNT_POINT" systemctl enable plymouth-start.service 2>/dev/null || true
-        arch-chroot "$MOUNT_POINT" systemctl enable sigmaos-provision-owner.service 2>/dev/null || true
-        arch-chroot "$MOUNT_POINT" systemctl enable theme-system.service 2>/dev/null || true
-        arch-chroot "$MOUNT_POINT" systemctl enable zram-generator.service 2>/dev/null || true
-        arch-chroot "$MOUNT_POINT" systemctl enable sigmaos-desktop-session.service 2>/dev/null || true
-        # Rebuild initramfs with Plymouth hooks
+        log_info "Rebuilding initramfs in target via arch-chroot"
         arch-chroot "$MOUNT_POINT" mkinitcpio -P 2>/dev/null || \
         arch-chroot "$MOUNT_POINT" dracut -f 2>/dev/null || true
-    else
-        # Not in a chroot-capable environment; enable via symlinks directly
-        log_info "Enabling services via symlink (no chroot available)"
-        for svc in sddm cups wireplumber plymouth-start sigmaos-provision-owner theme-system zram-generator sigmaos-desktop-session; do
-            ln -sf "/usr/lib/systemd/system/${svc}.service" "$MOUNT_POINT/etc/systemd/system/multi-user.target.wants/${svc}.service" 2>/dev/null || true
-        done
     fi
 
     # Mark provisioning as not-yet-done (first-boot will run setup-form.sh)

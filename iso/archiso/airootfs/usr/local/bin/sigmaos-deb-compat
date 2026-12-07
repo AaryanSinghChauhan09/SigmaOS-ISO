@@ -1,0 +1,713 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# sigmaos-deb-compat — Debian application compatibility layer for SigmaOS
+#
+# Runs Debian .deb packages on Arch-based SigmaOS via three strategies:
+#   1. Direct .deb install  : convert with debtap → pacman package → install
+#   2. Flatpak              : install from Flathub if a Flatpak ID is known
+#   3. AUR                  : install the AUR package that provides the app
+#
+# Usage:
+#   sigmaos-deb-compat install <name-or-deb-file>  Install Debian app
+#   sigmaos-deb-compat search  <name>              Search all strategies
+#   sigmaos-deb-compat info    <name>              Show compatibility info
+#   sigmaos-deb-compat list                        List installed via this tool
+#   sigmaos-deb-compat setup                       Install debtap from AUR
+#   sigmaos-deb-compat help                        Show this help
+#
+# Exit codes: 0 success  1 failure  2 usage error.
+set -euo pipefail
+
+RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'
+CYAN='\033[0;36m'; BOLD='\033[1m'; RESET='\033[0m'
+
+info()    { echo -e "${CYAN}[deb-compat]${RESET} $*"; }
+success() { echo -e "${GREEN}[deb-compat]${RESET} $*"; }
+warn()    { echo -e "${YELLOW}[deb-compat]${RESET} $*"; }
+err()     { echo -e "${RED}[deb-compat]${RESET} $*" >&2; }
+
+# State file tracking what this tool installed.
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/sigmaos/deb-compat"
+STATE_FILE="$STATE_DIR/installed.tsv"   # app_name<TAB>strategy<TAB>date
+
+# ---------------------------------------------------------------------------
+# Debian package → Arch/AUR/Flatpak mapping table
+# Format: debian_name:arch_pkg:flatpak_id:aur_pkg
+# "arch_pkg" blank  → not in official repos; "flatpak_id" blank → no Flatpak
+# "aur_pkg" blank   → no AUR package known
+#
+# Covering the most popular Debian application categories:
+# browsers, productivity, dev, media, communication, utilities, games.
+# ---------------------------------------------------------------------------
+declare -A DEB_TO_ARCH DEB_TO_FLATPAK DEB_TO_AUR
+
+load_map() {
+    # web browsers
+    DEB_TO_ARCH[firefox]="firefox"
+    DEB_TO_FLATPAK[firefox]="org.mozilla.firefox"
+    DEB_TO_ARCH[chromium-browser]="chromium"
+    DEB_TO_FLATPAK[chromium-browser]="org.chromium.Chromium"
+    DEB_TO_ARCH[google-chrome-stable]=""
+    DEB_TO_FLATPAK[google-chrome-stable]="com.google.Chrome"
+    DEB_TO_AUR[google-chrome-stable]="google-chrome"
+    DEB_TO_ARCH[microsoft-edge-stable]=""
+    DEB_TO_FLATPAK[microsoft-edge-stable]="com.microsoft.Edge"
+    DEB_TO_AUR[microsoft-edge-stable]="microsoft-edge-stable"
+    DEB_TO_ARCH[opera-stable]=""
+    DEB_TO_FLATPAK[opera-stable]="com.opera.Opera"
+    DEB_TO_AUR[opera-stable]="opera"
+    DEB_TO_ARCH[brave-browser]=""
+    DEB_TO_FLATPAK[brave-browser]="com.brave.Browser"
+    DEB_TO_AUR[brave-browser]="brave-bin"
+    DEB_TO_ARCH[vivaldi-stable]=""
+    DEB_TO_AUR[vivaldi-stable]="vivaldi"
+
+    # communication
+    DEB_TO_ARCH[thunderbird]="thunderbird"
+    DEB_TO_FLATPAK[thunderbird]="org.mozilla.Thunderbird"
+    DEB_TO_ARCH[telegram-desktop]="telegram-desktop"
+    DEB_TO_FLATPAK[telegram-desktop]="org.telegram.desktop"
+    DEB_TO_ARCH[discord]=""
+    DEB_TO_FLATPAK[discord]="com.discordapp.Discord"
+    DEB_TO_AUR[discord]="discord"
+    DEB_TO_ARCH[slack-desktop]=""
+    DEB_TO_FLATPAK[slack-desktop]="com.slack.Slack"
+    DEB_TO_AUR[slack-desktop]="slack-desktop"
+    DEB_TO_ARCH[zoom]=""
+    DEB_TO_FLATPAK[zoom]="us.zoom.Zoom"
+    DEB_TO_AUR[zoom]="zoom"
+    DEB_TO_ARCH[signal-desktop]=""
+    DEB_TO_FLATPAK[signal-desktop]="org.signal.Signal"
+    DEB_TO_AUR[signal-desktop]="signal-desktop"
+    DEB_TO_ARCH[teams-for-linux]=""
+    DEB_TO_FLATPAK[teams-for-linux]="com.github.IsmaelMartinez.teams_for_linux"
+    DEB_TO_ARCH[element-desktop]=""
+    DEB_TO_FLATPAK[element-desktop]="im.riot.Riot"
+    DEB_TO_AUR[element-desktop]="element-desktop"
+    DEB_TO_ARCH[hexchat]="hexchat"
+    DEB_TO_FLATPAK[hexchat]="io.github.Hexchat"
+    DEB_TO_ARCH[pidgin]="pidgin"
+
+    # productivity / office
+    DEB_TO_ARCH[libreoffice]="libreoffice-fresh"
+    DEB_TO_FLATPAK[libreoffice]="org.libreoffice.LibreOffice"
+    DEB_TO_ARCH[libreoffice-writer]="libreoffice-fresh"
+    DEB_TO_FLATPAK[libreoffice-writer]="org.libreoffice.LibreOffice"
+    DEB_TO_ARCH[libreoffice-calc]="libreoffice-fresh"
+    DEB_TO_ARCH[libreoffice-impress]="libreoffice-fresh"
+    DEB_TO_ARCH[libreoffice-base]="libreoffice-fresh"
+    DEB_TO_ARCH[onlyoffice-desktopeditors]=""
+    DEB_TO_FLATPAK[onlyoffice-desktopeditors]="org.onlyoffice.desktopeditors"
+    DEB_TO_AUR[onlyoffice-desktopeditors]="onlyoffice-bin"
+    DEB_TO_ARCH[wps-office]=""
+    DEB_TO_AUR[wps-office]="wps-office"
+    DEB_TO_ARCH[calibre]="calibre"
+    DEB_TO_FLATPAK[calibre]="com.calibre_ebook.calibre"
+    DEB_TO_ARCH[evince]="evince"
+    DEB_TO_FLATPAK[evince]="org.gnome.Evince"
+    DEB_TO_ARCH[okular]="okular"
+    DEB_TO_FLATPAK[okular]="org.kde.okular"
+    DEB_TO_ARCH[zathura]="zathura"
+    DEB_TO_ARCH[mupdf]="mupdf"
+    DEB_TO_ARCH[xournalpp]="xournalpp"
+    DEB_TO_FLATPAK[xournalpp]="com.github.xournalpp.xournalpp"
+
+    # editors / dev tools
+    DEB_TO_ARCH[code]=""
+    DEB_TO_FLATPAK[code]="com.visualstudio.code"
+    DEB_TO_AUR[code]="visual-studio-code-bin"
+    DEB_TO_ARCH[vscodium]=""
+    DEB_TO_FLATPAK[vscodium]="com.vscodium.codium"
+    DEB_TO_AUR[vscodium]="vscodium-bin"
+    DEB_TO_ARCH[sublime-text]=""
+    DEB_TO_FLATPAK[sublime-text]="com.sublimetext.three"
+    DEB_TO_AUR[sublime-text]="sublime-text-4"
+    DEB_TO_ARCH[gedit]="gedit"
+    DEB_TO_FLATPAK[gedit]="org.gnome.gedit"
+    DEB_TO_ARCH[kate]="kate"
+    DEB_TO_FLATPAK[kate]="org.kde.kate"
+    DEB_TO_ARCH[mousepad]="mousepad"
+    DEB_TO_ARCH[atom]=""
+    DEB_TO_AUR[atom]="atom"
+    DEB_TO_ARCH[meld]="meld"
+    DEB_TO_FLATPAK[meld]="org.gnome.meld"
+    DEB_TO_ARCH[diffuse]="diffuse"
+    DEB_TO_ARCH[gitg]="gitg"
+    DEB_TO_FLATPAK[gitg]="org.gnome.gitg"
+    DEB_TO_ARCH[gitkraken]=""
+    DEB_TO_FLATPAK[gitkraken]="com.axosoft.GitKraken"
+    DEB_TO_AUR[gitkraken]="gitkraken"
+    DEB_TO_ARCH[dbeaver]=""
+    DEB_TO_FLATPAK[dbeaver]="io.dbeaver.DBeaverCommunity"
+    DEB_TO_AUR[dbeaver]="dbeaver"
+    DEB_TO_ARCH[docker.io]="docker"
+    DEB_TO_ARCH[docker-compose]="docker-compose"
+    DEB_TO_ARCH[podman]="podman"
+    DEB_TO_ARCH[qemu]="qemu-full"
+    DEB_TO_ARCH[virtualbox]="virtualbox"
+    DEB_TO_AUR[virtualbox]="virtualbox"
+    DEB_TO_ARCH[vagrant]=""
+    DEB_TO_AUR[vagrant]="vagrant"
+    DEB_TO_ARCH[ansible]="ansible"
+    DEB_TO_ARCH[terraform]=""
+    DEB_TO_AUR[terraform]="terraform-bin"
+
+    # media / graphics
+    DEB_TO_ARCH[gimp]="gimp"
+    DEB_TO_FLATPAK[gimp]="org.gimp.GIMP"
+    DEB_TO_ARCH[inkscape]="inkscape"
+    DEB_TO_FLATPAK[inkscape]="org.inkscape.Inkscape"
+    DEB_TO_ARCH[darktable]="darktable"
+    DEB_TO_FLATPAK[darktable]="org.darktable.Darktable"
+    DEB_TO_ARCH[rawtherapee]="rawtherapee"
+    DEB_TO_FLATPAK[rawtherapee]="com.rawtherapee.RawTherapee"
+    DEB_TO_ARCH[krita]="krita"
+    DEB_TO_FLATPAK[krita]="org.kde.krita"
+    DEB_TO_ARCH[kdenlive]="kdenlive"
+    DEB_TO_FLATPAK[kdenlive]="org.kde.kdenlive"
+    DEB_TO_ARCH[shotcut]="shotcut"
+    DEB_TO_FLATPAK[shotcut]="org.shotcut.Shotcut"
+    DEB_TO_ARCH[handbrake]="handbrake"
+    DEB_TO_FLATPAK[handbrake]="fr.handbrake.ghb"
+    DEB_TO_ARCH[obs-studio]="obs-studio"
+    DEB_TO_FLATPAK[obs-studio]="com.obsproject.Studio"
+    DEB_TO_ARCH[vlc]="vlc"
+    DEB_TO_FLATPAK[vlc]="org.videolan.VLC"
+    DEB_TO_ARCH[mpv]="mpv"
+    DEB_TO_FLATPAK[mpv]="io.mpv.Mpv"
+    DEB_TO_ARCH[rhythmbox]="rhythmbox"
+    DEB_TO_FLATPAK[rhythmbox]="org.gnome.Rhythmbox3"
+    DEB_TO_ARCH[audacity]="audacity"
+    DEB_TO_FLATPAK[audacity]="org.audacityteam.Audacity"
+    DEB_TO_ARCH[lmms]="lmms"
+    DEB_TO_FLATPAK[lmms]="io.lmms.LMMS"
+    DEB_TO_ARCH[blender]="blender"
+    DEB_TO_FLATPAK[blender]="org.blender.Blender"
+    DEB_TO_ARCH[freeglut]="freeglut"
+    DEB_TO_ARCH[imagemagick]="imagemagick"
+    DEB_TO_ARCH[ffmpeg]="ffmpeg"
+    DEB_TO_ARCH[gstreamer1.0-plugins-base]="gst-plugins-base"
+    DEB_TO_ARCH[gstreamer1.0-plugins-good]="gst-plugins-good"
+    DEB_TO_ARCH[gstreamer1.0-plugins-bad]="gst-plugins-bad"
+    DEB_TO_ARCH[gstreamer1.0-plugins-ugly]="gst-plugins-ugly"
+
+    # system utilities
+    DEB_TO_ARCH[gparted]="gparted"
+    DEB_TO_FLATPAK[gparted]="org.gnome.GParted"
+    DEB_TO_ARCH[gnome-disk-utility]="gnome-disk-utility"
+    DEB_TO_ARCH[baobab]="baobab"
+    DEB_TO_ARCH[stacer]=""
+    DEB_TO_FLATPAK[stacer]="io.github.oguzhaninan.Stacer"
+    DEB_TO_AUR[stacer]="stacer-bin"
+    DEB_TO_ARCH[timeshift]=""
+    DEB_TO_AUR[timeshift]="timeshift"
+    DEB_TO_ARCH[grsync]="grsync"
+    DEB_TO_ARCH[rsync]="rsync"
+    DEB_TO_ARCH[rclone]="rclone"
+    DEB_TO_ARCH[syncthing]="syncthing"
+    DEB_TO_FLATPAK[syncthing]="me.kozec.syncthingtk"
+    DEB_TO_ARCH[nextcloud-desktop]=""
+    DEB_TO_FLATPAK[nextcloud-desktop]="com.nextcloud.desktopclient.nextcloud"
+    DEB_TO_AUR[nextcloud-desktop]="nextcloud-client"
+    DEB_TO_ARCH[dropbox]=""
+    DEB_TO_AUR[dropbox]="dropbox"
+    DEB_TO_ARCH[nemo]="nemo"
+    DEB_TO_ARCH[nautilus]="nautilus"
+    DEB_TO_ARCH[dolphin]="dolphin"
+    DEB_TO_FLATPAK[dolphin]="org.kde.dolphin"
+    DEB_TO_ARCH[ranger]="ranger"
+    DEB_TO_ARCH[nnn]="nnn"
+    DEB_TO_ARCH[mc]="mc"
+    DEB_TO_ARCH[flameshot]="flameshot"
+    DEB_TO_FLATPAK[flameshot]="org.flameshot.Flameshot"
+    DEB_TO_ARCH[copyq]="copyq"
+    DEB_TO_FLATPAK[copyq]="com.github.hluk.copyq"
+    DEB_TO_ARCH[uget]="uget"
+    DEB_TO_ARCH[wget]="wget"
+    DEB_TO_ARCH[curl]="curl"
+    DEB_TO_ARCH[aria2]="aria2"
+    DEB_TO_ARCH[htop]="htop"
+    DEB_TO_ARCH[btop]="btop"
+    DEB_TO_ARCH[iotop]="iotop"
+    DEB_TO_ARCH[iftop]="iftop"
+    DEB_TO_ARCH[nethogs]="nethogs"
+    DEB_TO_ARCH[nload]="nload"
+    DEB_TO_ARCH[screen]="screen"
+    DEB_TO_ARCH[tmux]="tmux"
+    DEB_TO_ARCH[mosh]="mosh"
+    DEB_TO_ARCH[openssh-client]="openssh"
+    DEB_TO_ARCH[net-tools]="net-tools"
+    DEB_TO_ARCH[nmap]="nmap"
+    DEB_TO_ARCH[wireshark]="wireshark-qt"
+    DEB_TO_FLATPAK[wireshark]="org.wireshark.Wireshark"
+    DEB_TO_ARCH[tcpdump]="tcpdump"
+    DEB_TO_ARCH[iproute2]="iproute2"
+    DEB_TO_ARCH[dnsutils]="bind"
+    DEB_TO_ARCH[iputils-ping]="iputils"
+    DEB_TO_ARCH[traceroute]="traceroute"
+    DEB_TO_ARCH[mtr]="mtr"
+    DEB_TO_ARCH[ufw]="ufw"
+    DEB_TO_ARCH[gufw]="gufw"
+    DEB_TO_ARCH[clamav]="clamav"
+    DEB_TO_ARCH[rkhunter]="rkhunter"
+    DEB_TO_ARCH[lynis]="lynis"
+    DEB_TO_ARCH[chkrootkit]=""
+    DEB_TO_AUR[chkrootkit]="chkrootkit"
+
+    # gaming
+    DEB_TO_ARCH[steam]="steam"
+    DEB_TO_FLATPAK[steam]="com.valvesoftware.Steam"
+    DEB_TO_ARCH[lutris]="lutris"
+    DEB_TO_FLATPAK[lutris]="net.lutris.Lutris"
+    DEB_TO_ARCH[wine]="wine"
+    DEB_TO_ARCH[playonlinux]=""
+    DEB_TO_AUR[playonlinux]="playonlinux"
+    DEB_TO_ARCH[heroic]=""
+    DEB_TO_FLATPAK[heroic]="com.heroicgameslauncher.hgl"
+    DEB_TO_AUR[heroic]="heroic-games-launcher-bin"
+    DEB_TO_ARCH[gamemode]="gamemode"
+    DEB_TO_ARCH[mangohud]="mangohud"
+    DEB_TO_ARCH[0ad]="0ad"
+    DEB_TO_ARCH[supertux]="supertux"
+    DEB_TO_ARCH[supertuxkart]="supertuxkart"
+    DEB_TO_FLATPAK[supertuxkart]="net.supertuxkart.SuperTuxKart"
+    DEB_TO_ARCH[minetest]="minetest"
+    DEB_TO_FLATPAK[minetest]="net.minetest.Minetest"
+    DEB_TO_ARCH[wesnoth]="wesnoth"
+    DEB_TO_ARCH[openarena]="openarena"
+    DEB_TO_ARCH[xonotic]="xonotic"
+    DEB_TO_ARCH[scorched3d]="scorched3d"
+    DEB_TO_ARCH[freeciv]="freeciv"
+    DEB_TO_ARCH[gnome-chess]="gnome-chess"
+    DEB_TO_ARCH[stockfish]="stockfish"
+    DEB_TO_ARCH[gnuchess]="gnuchess"
+
+    # accessibility
+    DEB_TO_ARCH[orca]="orca"
+    DEB_TO_ARCH[espeak]="espeak-ng"
+    DEB_TO_ARCH[festival]="festival"
+    DEB_TO_ARCH[at-spi2-core]="at-spi2-core"
+    DEB_TO_ARCH[kmag]="kmag"
+
+    # fonts / themes (common Debian metapkg → arch equiv)
+    DEB_TO_ARCH[fonts-noto]="noto-fonts"
+    DEB_TO_ARCH[fonts-noto-cjk]="noto-fonts-cjk"
+    DEB_TO_ARCH[fonts-noto-color-emoji]="noto-fonts-emoji"
+    DEB_TO_ARCH[fonts-liberation]="ttf-liberation"
+    DEB_TO_ARCH[fonts-dejavu]="ttf-dejavu"
+    DEB_TO_ARCH[fonts-freefont-ttf]="font-mathematica"
+    DEB_TO_ARCH[ttf-mscorefonts-installer]=""
+    DEB_TO_AUR[ttf-mscorefonts-installer]="ttf-ms-fonts"
+
+    # dev libraries (common build-time / runtime deps)
+    DEB_TO_ARCH[build-essential]="base-devel"
+    DEB_TO_ARCH[libssl-dev]="openssl"
+    DEB_TO_ARCH[libxml2-dev]="libxml2"
+    DEB_TO_ARCH[libsqlite3-dev]="sqlite"
+    DEB_TO_ARCH[libpq-dev]="postgresql-libs"
+    DEB_TO_ARCH[libmysqlclient-dev]="mariadb-libs"
+    DEB_TO_ARCH[libudev-dev]="systemd"
+    DEB_TO_ARCH[libdbus-1-dev]="dbus"
+    DEB_TO_ARCH[libglib2.0-dev]="glib2"
+    DEB_TO_ARCH[libgtk-3-dev]="gtk3"
+    DEB_TO_ARCH[libgtk-4-dev]="gtk4"
+    DEB_TO_ARCH[libqt5-dev]="qt5-base"
+    DEB_TO_ARCH[qtbase5-dev]="qt5-base"
+    DEB_TO_ARCH[libkf5-dev]="kf5"
+    DEB_TO_ARCH[libpipewire-0.3-dev]="pipewire"
+    DEB_TO_ARCH[libpulse-dev]="libpulse"
+    DEB_TO_ARCH[libasound2-dev]="alsa-lib"
+    DEB_TO_ARCH[libvulkan-dev]="vulkan-headers"
+    DEB_TO_ARCH[libx11-dev]="libx11"
+    DEB_TO_ARCH[libxcb1-dev]="libxcb"
+    DEB_TO_ARCH[libwayland-dev]="wayland"
+    DEB_TO_ARCH[python3-dev]="python"
+    DEB_TO_ARCH[python3-pip]="python-pip"
+    DEB_TO_ARCH[python3-venv]="python"
+    DEB_TO_ARCH[ruby-dev]="ruby"
+    DEB_TO_ARCH[golang]="go"
+    DEB_TO_ARCH[rustc]="rust"
+    DEB_TO_ARCH[cargo]="rust"
+    DEB_TO_ARCH[nodejs]="nodejs"
+    DEB_TO_ARCH[npm]="npm"
+    DEB_TO_ARCH[default-jdk]="jdk-openjdk"
+    DEB_TO_ARCH[openjdk-21-jdk]="jdk21-openjdk"
+    DEB_TO_ARCH[openjdk-17-jdk]="jdk17-openjdk"
+    DEB_TO_ARCH[openjdk-11-jdk]="jdk11-openjdk"
+    DEB_TO_ARCH[php]="php"
+    DEB_TO_ARCH[php-cli]="php"
+    DEB_TO_ARCH[composer]=""
+    DEB_TO_AUR[composer]="php-composer2"
+    DEB_TO_ARCH[cmake]="cmake"
+    DEB_TO_ARCH[make]="make"
+    DEB_TO_ARCH[gcc]="gcc"
+    DEB_TO_ARCH[g++]="gcc"
+    DEB_TO_ARCH[clang]="clang"
+    DEB_TO_ARCH[llvm]="llvm"
+    DEB_TO_ARCH[gdb]="gdb"
+    DEB_TO_ARCH[valgrind]="valgrind"
+    DEB_TO_ARCH[strace]="strace"
+    DEB_TO_ARCH[ltrace]="ltrace"
+    DEB_TO_ARCH[perf]="perf"
+
+    # containers / cloud
+    DEB_TO_ARCH[kubectl]=""
+    DEB_TO_AUR[kubectl]="kubectl-bin"
+    DEB_TO_ARCH[helm]=""
+    DEB_TO_AUR[helm]="helm"
+    DEB_TO_ARCH[kind]=""
+    DEB_TO_AUR[kind]="kind-bin"
+    DEB_TO_ARCH[k3s]=""
+    DEB_TO_AUR[k3s]="k3s-bin"
+    DEB_TO_ARCH[awscli]=""
+    DEB_TO_AUR[awscli]="aws-cli-v2-bin"
+
+    # printing / scanning
+    DEB_TO_ARCH[cups]="cups"
+    DEB_TO_ARCH[cups-browsed]="cups-browsed"
+    DEB_TO_ARCH[hplip]="hplip"
+    DEB_TO_ARCH[printer-driver-gutenprint]="gutenprint"
+    DEB_TO_ARCH[simple-scan]="simple-scan"
+    DEB_TO_FLATPAK[simple-scan]="org.gnome.SimpleScan"
+    DEB_TO_ARCH[xsane]="xsane"
+    DEB_TO_ARCH[sane-utils]="sane"
+}
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+check_root() {
+    if [[ $EUID -ne 0 ]]; then
+        err "This action requires root (use sudo)"
+        exit 1
+    fi
+}
+
+ensure_state_dir() {
+    mkdir -p "$STATE_DIR"
+    touch "$STATE_FILE"
+}
+
+record_install() {
+    local name="$1" strategy="$2"
+    ensure_state_dir
+    echo -e "${name}\t${strategy}\t$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$STATE_FILE"
+}
+
+# Resolve the arch package name for a debian name (strips epoch/version suffix).
+resolve_arch() {
+    local name="${1%%:*}"   # strip :arch suffix  (e.g. libfoo:i386 → libfoo)
+    name="${name%%=*}"      # strip =version
+    echo "${DEB_TO_ARCH[$name]:-}"
+}
+resolve_flatpak() { echo "${DEB_TO_FLATPAK[${1%%:*}]:-}"; }
+resolve_aur()     { echo "${DEB_TO_AUR[${1%%:*}]:-}"; }
+
+# ---------------------------------------------------------------------------
+# Install strategies
+# ---------------------------------------------------------------------------
+
+install_via_pacman() {
+    local arch_pkg="$1"
+    info "Installing via pacman: $arch_pkg"
+    if pacman -Q "$arch_pkg" &>/dev/null; then
+        success "$arch_pkg already installed"
+        return 0
+    fi
+    pacman -S --noconfirm --needed "$arch_pkg"
+}
+
+install_via_aur() {
+    local aur_pkg="$1"
+    local helper=""
+    # Prefer sigma-aur (SigmaOS wrapper), then yay, paru, makepkg fallback.
+    for h in sigma-aur yay paru; do
+        if command -v "$h" &>/dev/null; then helper="$h"; break; fi
+    done
+
+    if [[ -z "$helper" ]]; then
+        warn "No AUR helper found; run 'sigmaos-deb-compat setup' first"
+        return 1
+    fi
+
+    info "Installing via AUR ($helper): $aur_pkg"
+    if [[ "$helper" == "sigma-aur" ]]; then
+        sigma-aur install "$aur_pkg"
+    else
+        "$helper" -S --noconfirm "$aur_pkg"
+    fi
+}
+
+install_via_flatpak() {
+    local flatpak_id="$1"
+    if ! command -v flatpak &>/dev/null; then
+        warn "flatpak not installed; run: sudo pacman -S flatpak"
+        return 1
+    fi
+    info "Installing via Flathub: $flatpak_id"
+    # Ensure flathub is configured.
+    if ! flatpak remotes --user 2>/dev/null | grep -q flathub && \
+       ! flatpak remotes --system 2>/dev/null | grep -q flathub; then
+        info "Adding Flathub remote..."
+        flatpak remote-add --if-not-exists flathub \
+            https://dl.flathub.org/repo/flathub.flatpakrepo 2>/dev/null || \
+        flatpak remote-add --if-not-exists --user flathub \
+            https://dl.flathub.org/repo/flathub.flatpakrepo
+    fi
+    flatpak install -y flathub "$flatpak_id"
+}
+
+install_via_debtap() {
+    local deb_file="$1"
+    if ! command -v debtap &>/dev/null; then
+        err "debtap not found; run: sigmaos-deb-compat setup"
+        exit 1
+    fi
+    info "Converting .deb with debtap: $deb_file"
+    debtap -u
+    debtap "$deb_file"
+    local pkg_file
+    pkg_file=$(ls "${deb_file%%.deb}"*.pkg.tar.* 2>/dev/null | head -1 || true)
+    if [[ -z "$pkg_file" ]]; then
+        err "debtap conversion produced no .pkg.tar file"
+        exit 1
+    fi
+    info "Installing converted package: $pkg_file"
+    pacman -U --noconfirm "$pkg_file"
+}
+
+# ---------------------------------------------------------------------------
+# Commands
+# ---------------------------------------------------------------------------
+
+cmd_setup() {
+    info "Installing debtap from AUR..."
+    if command -v debtap &>/dev/null; then
+        success "debtap already installed"
+        return 0
+    fi
+    # Ensure base-devel is present.
+    pacman -S --noconfirm --needed base-devel fakeroot binutils &>/dev/null || true
+    local helper=""
+    for h in sigma-aur yay paru; do
+        if command -v "$h" &>/dev/null; then helper="$h"; break; fi
+    done
+    if [[ -n "$helper" ]]; then
+        info "Installing debtap via $helper..."
+        if [[ "$helper" == "sigma-aur" ]]; then
+            sigma-aur install debtap
+        else
+            "$helper" -S --noconfirm debtap
+        fi
+    else
+        # Manual PKGBUILD install as last resort.
+        warn "No AUR helper; building debtap from PKGBUILD..."
+        local tmpdir
+        tmpdir=$(mktemp -d)
+        git clone https://aur.archlinux.org/debtap.git "$tmpdir/debtap"
+        (cd "$tmpdir/debtap" && makepkg -si --noconfirm)
+        rm -rf "$tmpdir"
+    fi
+    success "debtap installed"
+}
+
+cmd_install() {
+    local name="${1:-}"
+    if [[ -z "$name" ]]; then
+        err "Usage: sigmaos-deb-compat install <name-or-.deb-file>"
+        exit 2
+    fi
+
+    load_map
+
+    # Case 1: direct .deb file
+    if [[ "$name" == *.deb && -f "$name" ]]; then
+        check_root
+        install_via_debtap "$name"
+        record_install "$(basename "$name" .deb)" "debtap"
+        success "Installed $(basename "$name")"
+        return 0
+    fi
+
+    # Normalize name: strip version/arch suffix
+    local clean_name="${name%%:*}"; clean_name="${clean_name%%=*}"; clean_name="${clean_name%%+*}"
+
+    local arch_pkg flatpak_id aur_pkg
+    arch_pkg=$(resolve_arch "$clean_name")
+    flatpak_id=$(resolve_flatpak "$clean_name")
+    aur_pkg=$(resolve_aur "$clean_name")
+
+    # Strategy 1: official Arch repos
+    if [[ -n "$arch_pkg" ]]; then
+        if ! pacman -Si "$arch_pkg" &>/dev/null 2>&1; then
+            arch_pkg=""   # name exists in map but not in repos (optional package)
+        fi
+    fi
+
+    if [[ -n "$arch_pkg" ]]; then
+        check_root
+        install_via_pacman "$arch_pkg"
+        record_install "$clean_name" "pacman:$arch_pkg"
+        success "Installed '$clean_name' via pacman as '$arch_pkg'"
+        return 0
+    fi
+
+    # Strategy 2: Flatpak (no root needed for user install)
+    if [[ -n "$flatpak_id" ]] && command -v flatpak &>/dev/null; then
+        install_via_flatpak "$flatpak_id"
+        record_install "$clean_name" "flatpak:$flatpak_id"
+        success "Installed '$clean_name' via Flatpak as '$flatpak_id'"
+        return 0
+    fi
+
+    # Strategy 3: AUR
+    if [[ -n "$aur_pkg" ]]; then
+        install_via_aur "$aur_pkg"
+        record_install "$clean_name" "aur:$aur_pkg"
+        success "Installed '$clean_name' via AUR as '$aur_pkg'"
+        return 0
+    fi
+
+    # Fallback: try pacman search
+    warn "No direct mapping for '$clean_name'; trying pacman search..."
+    local candidate
+    candidate=$(pacman -Ss "$clean_name" 2>/dev/null | grep -m1 "^[a-z]" | awk '{print $1}' | cut -d/ -f2 || true)
+    if [[ -n "$candidate" ]]; then
+        info "Found candidate: $candidate"
+        read -r -p "Install '$candidate'? [Y/n] " yn
+        if [[ "${yn:-Y}" =~ ^[Yy] ]]; then
+            check_root
+            install_via_pacman "$candidate"
+            record_install "$clean_name" "pacman:$candidate"
+            return 0
+        fi
+    fi
+
+    err "No Arch/Flatpak/AUR mapping found for '$clean_name'"
+    info "Options:"
+    info "  1. Install from Flatpak: sigmaos-flatpak search $clean_name"
+    info "  2. Search AUR:           yay -Ss $clean_name"
+    info "  3. Install .deb file:    sigmaos-deb-compat install <file.deb>"
+    exit 1
+}
+
+cmd_search() {
+    local query="${1:-}"
+    if [[ -z "$query" ]]; then
+        err "Usage: sigmaos-deb-compat search <name>"
+        exit 2
+    fi
+    load_map
+    local clean="${query%%:*}"; clean="${clean%%=*}"
+
+    echo ""
+    info "Compatibility info for: $query"
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+    local arch_pkg flatpak_id aur_pkg
+    arch_pkg=$(resolve_arch "$clean")
+    flatpak_id=$(resolve_flatpak "$clean")
+    aur_pkg=$(resolve_aur "$clean")
+
+    printf "  ${BOLD}%-18s${RESET} %s\n" "Debian package:" "$query"
+    printf "  ${BOLD}%-18s${RESET} %s\n" "Arch package:" "${arch_pkg:-${YELLOW}not in official repos${RESET}}"
+    printf "  ${BOLD}%-18s${RESET} %s\n" "Flatpak ID:" "${flatpak_id:-${YELLOW}not in map${RESET}}"
+    printf "  ${BOLD}%-18s${RESET} %s\n" "AUR package:" "${aur_pkg:-${YELLOW}not in map${RESET}}"
+
+    # Fuzzy match against map keys
+    echo ""
+    local matches=()
+    for key in "${!DEB_TO_ARCH[@]}" "${!DEB_TO_FLATPAK[@]}" "${!DEB_TO_AUR[@]}"; do
+        if [[ "$key" == *"$clean"* ]] && [[ "$key" != "$clean" ]]; then
+            matches+=("$key")
+        fi
+    done
+    if [[ ${#matches[@]} -gt 0 ]]; then
+        info "Related entries:"
+        # sort + deduplicate
+        while IFS= read -r m; do
+            arch=$(resolve_arch "$m")
+            fp=$(resolve_flatpak "$m")
+            au=$(resolve_aur "$m")
+            printf "    %-35s arch:%-20s flatpak:%-40s aur:%s\n" \
+                "$m" "${arch:--}" "${fp:--}" "${au:--}"
+        done < <(printf '%s\n' "${matches[@]}" | sort -u | head -20)
+    fi
+
+    # Also search pacman
+    echo ""
+    info "Pacman search results for '$clean':"
+    pacman -Ss "$clean" 2>/dev/null | grep -E "^[a-z]" | head -10 | \
+        awk '{printf "    %-30s %s\n", $1, $2}' || echo "    (none)"
+    echo ""
+}
+
+cmd_info() {
+    local name="${1:-}"
+    if [[ -z "$name" ]]; then
+        err "Usage: sigmaos-deb-compat info <name>"
+        exit 2
+    fi
+    cmd_search "$name"
+}
+
+cmd_list() {
+    ensure_state_dir
+    if [[ ! -s "$STATE_FILE" ]]; then
+        info "No applications installed via sigmaos-deb-compat yet."
+        return 0
+    fi
+    echo ""
+    info "Applications installed via sigmaos-deb-compat:"
+    printf "  ${BOLD}%-35s %-30s %s${RESET}\n" "Name" "Strategy" "Date"
+    echo "  $(printf '%.0s─' {1..75})"
+    while IFS=$'\t' read -r name strategy date; do
+        printf "  %-35s %-30s %s\n" "$name" "$strategy" "$date"
+    done < "$STATE_FILE"
+    echo ""
+}
+
+usage() {
+    cat <<'EOF'
+sigmaos-deb-compat — Debian application compatibility for SigmaOS
+
+Usage: sigmaos-deb-compat <command> [args...]
+
+Commands:
+  install <name-or-.deb>   Install a Debian package using the best strategy:
+                           Arch repos → Flatpak → AUR → debtap (.deb only)
+  search  <name>           Show compatibility info for a Debian package name
+  info    <name>           Alias for search
+  list                     List apps installed via this tool
+  setup                    Install debtap from AUR (needed for .deb files)
+  help                     Show this help
+
+Strategies used (in priority order):
+  1. Official Arch repos (pacman) — same software, native build
+  2. Flatpak from Flathub         — sandboxed, vendor-maintained
+  3. AUR                          — community-built, Arch packaging
+  4. debtap conversion            — .deb file → pacman package (last resort)
+
+Examples:
+  sigmaos-deb-compat install firefox
+  sigmaos-deb-compat install code
+  sigmaos-deb-compat install libreoffice
+  sigmaos-deb-compat install ./vscode.deb
+  sigmaos-deb-compat search slack-desktop
+  sigmaos-deb-compat setup
+EOF
+    exit "${1:-2}"
+}
+
+# ---------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------
+case "${1:-help}" in
+    install)        shift; cmd_install "$@" ;;
+    search|info)    shift; cmd_search "$@" ;;
+    list)           cmd_list ;;
+    setup)          cmd_setup ;;
+    help|--help|-h) usage 0 ;;
+    *)  err "Unknown command: $1"; usage ;;
+esac
