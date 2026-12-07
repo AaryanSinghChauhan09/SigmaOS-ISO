@@ -396,7 +396,7 @@ order = [
     # after boot, and the checks above run seconds after login. Wait for
     # real connectivity (DNS resolution of a mirror host) before attempting
     # the upgrade; dump network diagnostics either way for post-mortems.
-    ("NETWAIT", "ok=; for i in $(seq 1 90); do getent hosts geo.mirror.pkgbuild.com >/dev/null 2>&1 && { ok=1; break; }; sleep 2; done; echo NETWAIT=$([ -n \"$ok\" ] && echo ok || echo timeout); echo NM=$(systemctl is-active NetworkManager); echo NFT=$(systemctl is-active nftables); nmcli -t device status 2>/dev/null | head -5; ip -br addr 2>/dev/null | head -5; cat /etc/resolv.conf 2>/dev/null | head -5; echo test1234 | sudo -S nft list ruleset 2>/dev/null | head -30; journalctl -b -u NetworkManager --no-pager 2>/dev/null | tail -8"),
+    ("NETWAIT", "ok=; for i in $(seq 1 90); do getent hosts geo.mirror.pkgbuild.com >/dev/null 2>&1 && { ok=1; break; }; sleep 2; done; echo NETWAIT=$([ -n \"$ok\" ] && echo ok || echo timeout); echo NM=$(systemctl is-active NetworkManager); echo NFT=$(systemctl is-active nftables); echo NFTEN=$(systemctl is-enabled nftables 2>/dev/null); nmcli -t device status 2>/dev/null | head -5; ip -br addr 2>/dev/null | head -5; cat /etc/resolv.conf 2>/dev/null | head -5; echo test1234 | sudo -S nft list ruleset 2>/dev/null | head -30; journalctl -b -u NetworkManager --no-pager 2>/dev/null | tail -8"),
     # Phase D: full-system upgrade must complete cleanly on the installed
     # system (Arch rolling contract — no partial upgrades). UPGRADE_RC is
     # echoed explicitly because the trailing `; echo __NAME__=$?` sees the
@@ -546,9 +546,14 @@ echo "[e2e] snapshot: ${SNAP_OUT:-?} | rollback: ${ROLLBACK_OUT:-?} | verify: ${
 # and nftables enabled+active on the installed system (chroot systemctl
 # enable silently no-ops on systemd >=256 — see d1534b0).
 NM_STATE="$(printf '%s' "$NETWAIT_OUT" | grep -oE 'NM=[a-z]+' | tail -1 | cut -d= -f2)"
-NFT_STATE="$(printf '%s' "$NETWAIT_OUT" | grep -oE 'NFT=[a-z]+' | tail -1 | cut -d= -f2)"
+# nftables.service is Type=oneshot: it loads the ruleset at boot and exits,
+# so is-active legitimately reports "inactive"/"dead" afterwards. The correct
+# persistence gate is is-enabled, plus proof the ruleset is actually loaded
+# (the NETWAIT dump contains the live `nft list ruleset` output).
+NFTEN_STATE="$(printf '%s' "$NETWAIT_OUT" | grep -oE 'NFTEN=[a-z-]+' | tail -1 | cut -d= -f2)"
 [[ "$NM_STATE" == "active" ]] || { echo "[e2e] FAIL — NetworkManager is '${NM_STATE:-unknown}' on installed system" >&2; exit 1; }
-[[ "$NFT_STATE" == "active" ]] || { echo "[e2e] FAIL — nftables is '${NFT_STATE:-unknown}' on installed system" >&2; exit 1; }
+[[ "$NFTEN_STATE" == "enabled" ]] || { echo "[e2e] FAIL — nftables is '${NFTEN_STATE:-unknown}' (not enabled) on installed system" >&2; exit 1; }
+printf '%s' "$NETWAIT_OUT" | grep -q 'policy drop' || { echo "[e2e] FAIL — nftables ruleset not loaded on installed system" >&2; exit 1; }
 UPGRADE_RC="$(printf '%s' "$UPGRADE_OUT" | grep -oE 'UPGRADE_RC=[0-9]+' | tail -1 | cut -d= -f2)"
 [[ "$UPGRADE_RC" == "0" ]] || { echo "[e2e] FAIL — pacman -Syu exited ${UPGRADE_RC:-unknown}: ${UPGRADE_OUT}" >&2; exit 1; }
 MIRROR_HTTPS="$(printf '%s' "$MIRRORS_OUT" | grep -oE 'HTTPS=[0-9]+' | tail -1 | cut -d= -f2)"
