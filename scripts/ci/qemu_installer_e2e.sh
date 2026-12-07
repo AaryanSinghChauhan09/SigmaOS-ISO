@@ -396,7 +396,7 @@ order = [
     # after boot, and the checks above run seconds after login. Wait for
     # real connectivity (DNS resolution of a mirror host) before attempting
     # the upgrade; dump network diagnostics either way for post-mortems.
-    ("NETWAIT", "ok=; for i in $(seq 1 90); do getent hosts geo.mirror.pkgbuild.com >/dev/null 2>&1 && { ok=1; break; }; sleep 2; done; echo NETWAIT=$([ -n \"$ok\" ] && echo ok || echo timeout); nmcli -t device status 2>/dev/null | head -5; ip -br addr 2>/dev/null | head -5; cat /etc/resolv.conf 2>/dev/null | head -5"),
+    ("NETWAIT", "ok=; for i in $(seq 1 90); do getent hosts geo.mirror.pkgbuild.com >/dev/null 2>&1 && { ok=1; break; }; sleep 2; done; echo NETWAIT=$([ -n \"$ok\" ] && echo ok || echo timeout); echo NM=$(systemctl is-active NetworkManager); echo NFT=$(systemctl is-active nftables); nmcli -t device status 2>/dev/null | head -5; ip -br addr 2>/dev/null | head -5; cat /etc/resolv.conf 2>/dev/null | head -5; echo test1234 | sudo -S nft list ruleset 2>/dev/null | head -30; journalctl -b -u NetworkManager --no-pager 2>/dev/null | tail -8"),
     # Phase D: full-system upgrade must complete cleanly on the installed
     # system (Arch rolling contract — no partial upgrades). UPGRADE_RC is
     # echoed explicitly because the trailing `; echo __NAME__=$?` sees the
