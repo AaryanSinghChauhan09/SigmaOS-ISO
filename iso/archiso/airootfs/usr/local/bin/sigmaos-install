@@ -613,10 +613,15 @@ fi
 # disabled"), so the enables must run from the installer via --root= against
 # the target tree — in-chroot calls silently enabled nothing, leaving
 # installed systems with no NetworkManager, nftables, or display manager.
-systemctl --root="$MNT" enable \
-    NetworkManager.service bluetooth.service apparmor.service nftables.service \
-    fstrim.timer avahi-daemon.service systemd-timesyncd.service \
-    logrotate.timer earlyoom.service thermald.service 2>/dev/null || true
+# Enable per-unit: a single missing unit makes systemctl abort the whole
+# transaction (verified: no symlinks written, RC=1), which would silently
+# reproduce the dead-service bug for every other unit.
+for unit in NetworkManager.service bluetooth.service apparmor.service \
+    nftables.service fstrim.timer avahi-daemon.service \
+    systemd-timesyncd.service logrotate.timer earlyoom.service thermald.service; do
+    systemctl --root="$MNT" enable "$unit" >/dev/null 2>&1 || \
+        echo "  [warn] could not enable $unit on target" >&2
+done
 
 # LUKS installs: write /etc/crypttab and ensure the mkinitcpio encrypt hook
 # runs before filesystems so the initramfs can unlock the root device.

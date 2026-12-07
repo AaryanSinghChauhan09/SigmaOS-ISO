@@ -635,10 +635,15 @@ EOF
     # it works offline against the target tree and honors each unit's own
     # [Install] WantedBy= (the old symlink fallback forced everything into
     # multi-user.target.wants, which is wrong for early-boot units).
-    systemctl --root="$MOUNT_POINT" enable \
-        sddm.service cups.service wireplumber.service plymouth-start.service \
-        sigmaos-provision-owner.service theme-system.service \
-        zram-generator.service sigmaos-desktop-session.service 2>/dev/null || true
+    # Enable per-unit: one missing unit aborts the whole systemctl
+    # transaction, so a single absent unit must not disable the rest.
+    for unit in sddm.service cups.service wireplumber.service \
+        plymouth-start.service sigmaos-provision-owner.service \
+        theme-system.service zram-generator.service \
+        sigmaos-desktop-session.service; do
+        systemctl --root="$MOUNT_POINT" enable "$unit" >/dev/null 2>&1 || \
+            log_warn "could not enable $unit on target"
+    done
 
     # Rebuild initramfs with Plymouth hooks
     if command -v arch-chroot >/dev/null 2>&1; then
