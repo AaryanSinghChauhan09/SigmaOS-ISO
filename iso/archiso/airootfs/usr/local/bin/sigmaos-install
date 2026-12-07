@@ -551,14 +551,33 @@ echo "[7/9] Configuring bootloader ($BOOTLOADER) + initramfs..."
 # Kernel artifact names are consumed inside the single-quoted arch-chroot
 # shells below; export so the inner bash inherits them.
 export K_VMLINUZ K_INITRD K_PRESET
+# Kernel packages are expected to ship /etc/mkinitcpio.d/<flavor>.preset,
+# but installs have been observed landing with an empty mkinitcpio.d —
+# mkinitcpio -P then skips every image ("No kernel version specified")
+# and the system gets no initramfs at all (unbootable, and every future
+# kernel upgrade hits the same scriptlet error). Emit a correct preset
+# up front, mirroring the airootfs preset format so image names match
+# K_INITRD. Written from the installer context so no chroot quoting is
+# needed; the in-chroot mkinitcpio -P below picks it up.
+if ! compgen -G "$MNT/etc/mkinitcpio.d/*.preset" >/dev/null; then
+    mkdir -p "$MNT/etc/mkinitcpio.d"
+    cat > "$MNT/etc/mkinitcpio.d/$K_PRESET.preset" <<PSET
+ALL_config="/etc/mkinitcpio.conf"
+ALL_kver="/boot/$K_VMLINUZ"
+PRESETS=('default' 'fallback')
+default_image="/boot/$K_INITRD"
+default_options=""
+fallback_image="/boot/${K_INITRD%.img}-fallback.img"
+fallback_options="-S autodetect"
+PSET
+    echo "[7/9] target had no mkinitcpio presets — wrote $K_PRESET.preset"
+fi
 if [[ "$BOOTLOADER_CHOICE" == "systemd-boot" ]]; then
     arch-chroot "$MNT" bash -c '
         set -e
         [[ -e "/boot/$K_VMLINUZ" ]] || cp /usr/lib/modules/*/vmlinuz "/boot/$K_VMLINUZ"
-        if ! compgen -G "/etc/mkinitcpio.d/*.preset" >/dev/null; then
-            printf "PRESETS=(\"default\" \"fallback\")\n" > "/etc/mkinitcpio.d/$K_PRESET.preset"
-        fi
         mkinitcpio -P
+        [[ -s "/boot/$K_INITRD" ]] || { echo "FATAL: $K_INITRD missing after mkinitcpio -P" >&2; exit 1; }
         # systemd-boot on the ESP: fallback loader + loader.conf + entry.
         mkdir -p /boot/EFI/BOOT /boot/loader/entries
         cp /usr/lib/systemd/boot/efi/systemd-bootx64.efi /boot/EFI/BOOT/BOOTX64.EFI
@@ -578,17 +597,13 @@ ENT
 else
 arch-chroot "$MNT" bash -c '
     set -e
-    # Ensure the kernel + initramfs exist, then build all presets.
+    # Ensure the kernel + initramfs exist, then build all presets. The
+    # preset itself is written by the installer before this chroot (see
+    # above) — a bare PRESETS=(...) array is NOT a valid preset and makes
+    # mkinitcpio skip every image.
     [[ -e "/boot/$K_VMLINUZ" ]] || cp /usr/lib/modules/*/vmlinuz "/boot/$K_VMLINUZ"
-    # Newer kernel packaging has shipped without /etc/mkinitcpio.d/*.preset;
-    # mkinitcpio -P then aborts with "No presets found". Emit a preset
-    # ourselves when none exists — /etc/mkinitcpio.conf still supplies HOOKS.
-    if ! compgen -G "/etc/mkinitcpio.d/*.preset" >/dev/null; then
-        echo "[7/9] no mkinitcpio presets found — writing $K_PRESET.preset"
-        ls -la /etc/mkinitcpio.d/ || true
-        printf "PRESETS=(\"default\" \"fallback\")\n" > "/etc/mkinitcpio.d/$K_PRESET.preset"
-    fi
     mkinitcpio -P
+    [[ -s "/boot/$K_INITRD" ]] || { echo "FATAL: $K_INITRD missing after mkinitcpio -P" >&2; exit 1; }
     # Install GRUB for UEFI into the ESP mounted at /boot. Some VMs and
     # containers lack efivarfs, so fall back to --no-nvram (files land on
     # the ESP; firmware picks them up via the removable path or manual entry).
@@ -601,10 +616,21 @@ arch-chroot "$MNT" bash -c '
     # efibootmgr cannot register an NVRAM entry when efivarfs is absent
     # (live env, some VMs/boards), and firmware without an entry only
     # finds the fallback path — without it the disk is unbootable.
+    # grub-install names the app BOOTX64.EFI or grubx64.efi depending on
+    # version — match either. This block is best-effort but MUST still
+    # exit 0: it is the last command of the chroot shell, and a nonzero
+    # status propagates through arch-chroot and trips the outer set -e,
+    # killing sigmaos-install silently right after grub-mkconfig.
     mkdir -p /boot/EFI/BOOT
-    for f in /boot/EFI/*/BOOTX64.EFI; do
-        [[ -f "$f" ]] && cp -f "$f" /boot/EFI/BOOT/BOOTX64.EFI && break
+    efi_app=""
+    for f in /boot/EFI/*/*.efi /boot/EFI/*/*.EFI; do
+        if [[ -f "$f" ]]; then efi_app="$f"; break; fi
     done
+    if [[ -n "$efi_app" ]]; then
+        cp -f "$efi_app" /boot/EFI/BOOT/BOOTX64.EFI
+    else
+        echo "warning: no EFI application under /boot/EFI — removable fallback not installed" >&2
+    fi
 '
 fi
 

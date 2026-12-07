@@ -645,10 +645,19 @@ EOF
             log_warn "could not enable $unit on target"
     done
 
-    # Rebuild initramfs with Plymouth hooks
+    # Rebuild initramfs with Plymouth hooks. Same empty-mkinitcpio.d hazard
+    # as sigmaos-install: kernel packages have been observed landing without
+    # /etc/mkinitcpio.d/*.preset, leaving mkinitcpio -P to skip every image
+    # (no initramfs → unbootable). Seed presets from the live ISO when the
+    # target has none — this installer always installs the 'linux' flavor
+    # the live preset's ALL_kver was built for.
+    if ! compgen -G "$MOUNT_POINT/etc/mkinitcpio.d/*.preset" >/dev/null; then
+        mkdir -p "$MOUNT_POINT/etc/mkinitcpio.d"
+        cp -a /etc/mkinitcpio.d/*.preset "$MOUNT_POINT/etc/mkinitcpio.d/" 2>/dev/null || true
+    fi
     if command -v arch-chroot >/dev/null 2>&1; then
         log_info "Rebuilding initramfs in target via arch-chroot"
-        arch-chroot "$MOUNT_POINT" mkinitcpio -P 2>/dev/null || \
+        arch-chroot "$MOUNT_POINT" mkinitcpio -P || \
         arch-chroot "$MOUNT_POINT" dracut -f 2>/dev/null || true
     fi
 
