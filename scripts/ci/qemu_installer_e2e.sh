@@ -537,10 +537,18 @@ ROLLBACK_OUT="$(grep -oE 'VALUE_ROLLBACK=.*' "$BOOT_LOG" | tail -1 | cut -d= -f2
 VERIFY_OUT="$(grep -oE 'VALUE_VERIFY=.*' "$BOOT_LOG" | tail -1 | cut -d= -f2-)"
 UPGRADE_OUT="$(grep -oE 'VALUE_UPGRADE=.*' "$BOOT_LOG" | tail -1 | cut -d= -f2-)"
 MIRRORS_OUT="$(grep -oE 'VALUE_MIRRORS=.*' "$BOOT_LOG" | tail -1 | cut -d= -f2-)"
-echo "[e2e] snapshot: ${SNAP_OUT:-?} | rollback: ${ROLLBACK_OUT:-?} | verify: ${VERIFY_OUT:-?} | upgrade: ${UPGRADE_OUT:-?} | mirrors: ${MIRRORS_OUT:-?}"
+NETWAIT_OUT="$(grep -oE 'VALUE_NETWAIT=.*' "$BOOT_LOG" | tail -1 | cut -d= -f2-)"
+echo "[e2e] snapshot: ${SNAP_OUT:-?} | rollback: ${ROLLBACK_OUT:-?} | verify: ${VERIFY_OUT:-?} | upgrade: ${UPGRADE_OUT:-?} | mirrors: ${MIRRORS_OUT:-?} | netwait: ${NETWAIT_OUT:-?}"
 [[ "$SNAP_OUT" == *"Snapshot created"* ]] || { echo "[e2e] FAIL — snapshot was not created" >&2; exit 1; }
 [[ "$ROLLBACK_OUT" == *"Rollback restore complete"* ]] || { echo "[e2e] FAIL — rollback did not complete" >&2; exit 1; }
 [[ "$VERIFY_OUT" == *"MARKER-GONE"* ]] || { echo "[e2e] FAIL — post-rollback marker still present ($VERIFY_OUT)" >&2; exit 1; }
+# Service-enable regression gate: the installer must leave NetworkManager
+# and nftables enabled+active on the installed system (chroot systemctl
+# enable silently no-ops on systemd >=256 — see d1534b0).
+NM_STATE="$(printf '%s' "$NETWAIT_OUT" | grep -oE 'NM=[a-z]+' | tail -1 | cut -d= -f2)"
+NFT_STATE="$(printf '%s' "$NETWAIT_OUT" | grep -oE 'NFT=[a-z]+' | tail -1 | cut -d= -f2)"
+[[ "$NM_STATE" == "active" ]] || { echo "[e2e] FAIL — NetworkManager is '${NM_STATE:-unknown}' on installed system" >&2; exit 1; }
+[[ "$NFT_STATE" == "active" ]] || { echo "[e2e] FAIL — nftables is '${NFT_STATE:-unknown}' on installed system" >&2; exit 1; }
 UPGRADE_RC="$(printf '%s' "$UPGRADE_OUT" | grep -oE 'UPGRADE_RC=[0-9]+' | tail -1 | cut -d= -f2)"
 [[ "$UPGRADE_RC" == "0" ]] || { echo "[e2e] FAIL — pacman -Syu exited ${UPGRADE_RC:-unknown}: ${UPGRADE_OUT}" >&2; exit 1; }
 MIRROR_HTTPS="$(printf '%s' "$MIRRORS_OUT" | grep -oE 'HTTPS=[0-9]+' | tail -1 | cut -d= -f2)"
