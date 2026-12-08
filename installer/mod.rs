@@ -14,18 +14,3 @@ pub mod migration_installer_pipeline;
 pub mod recovery;
 pub mod safe_installer;
 pub use migration_installer_pipeline::*;
-
-pub mod sovereign_installer_and_system_tools_advancements;
-pub use sovereign_installer_and_system_tools_advancements::*;
-pub mod sovereign_installer_and_system_tools_advancements_v2;
-pub use sovereign_installer_and_system_tools_advancements_v2::*;
-pub mod sovereign_installer_and_system_tools_advancements_v3;
-pub use sovereign_installer_and_system_tools_advancements_v3::*;
-pub mod sovereign_installer_and_system_tools_advancements_v4_pr;
-pub use sovereign_installer_and_system_tools_advancements_v4_pr::*;
-pub mod sovereign_installer_and_system_tools_advancements_v5_pr;
-pub use sovereign_installer_and_system_tools_advancements_v5_pr::*;
-pub mod sovereign_installer_and_system_tools_advancements_v6_pr;
-pub use sovereign_installer_and_system_tools_advancements_v6_pr::*;
-pub mod sovereign_installer_and_system_tools_advancements_v7_pr;
-pub use sovereign_installer_and_system_tools_advancements_v7_pr::*;
