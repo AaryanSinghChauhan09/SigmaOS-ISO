@@ -22,6 +22,9 @@ on:
   release:
     types: [published]
 
+permissions:
+  contents: read
+
 jobs:
   secureboot-e2e:
     runs-on: ubuntu-latest

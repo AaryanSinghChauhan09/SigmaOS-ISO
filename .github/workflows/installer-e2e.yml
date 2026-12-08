@@ -18,6 +18,9 @@ on:
   schedule:
     - cron: '0 6 * * 1'   # Mondays 06:00 UTC
 
+permissions:
+  contents: read
+
 jobs:
   installer-e2e:
     runs-on: ubuntu-latest
