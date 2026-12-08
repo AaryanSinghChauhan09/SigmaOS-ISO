@@ -55,11 +55,44 @@ pub struct BootstrapResult {
     pub success: bool,
 }
 
+/// Sum regular-file sizes under `dir` (bounded walk; 0 on error).
+fn dir_size_bytes(dir: &std::path::Path) -> u64 {
+    let mut total = 0u64;
+    let mut stack = vec![dir.to_path_buf()];
+    let mut visited = 0usize;
+    while let Some(p) = stack.pop() {
+        if visited >= 1_000_000 {
+            break;
+        }
+        visited += 1;
+        let Ok(rd) = std::fs::read_dir(&p) else {
+            continue;
+        };
+        for e in rd.flatten() {
+            let ft = match e.file_type() {
+                Ok(ft) => ft,
+                Err(_) => continue,
+            };
+            if ft.is_dir() {
+                stack.push(e.path());
+            } else if ft.is_file() {
+                total = total.saturating_add(e.metadata().map(|m| m.len()).unwrap_or(0));
+            }
+        }
+    }
+    total
+}
+
 /// Sovereign Arch Install Scripts Coordinator
 pub struct SovereignArchInstallScripts;
 
 impl SovereignArchInstallScripts {
-    /// Execute pacstrap bootstrap into target root directory
+    /// Execute pacstrap bootstrap into target root directory.
+    ///
+    /// Runs the real `pacstrap(8)` tool (`pacstrap <target> <pkgs...>`).
+    /// Returns `Err` when pacstrap is unavailable, the config is invalid,
+    /// or pacstrap exits non-zero. `bytes_written` is measured by walking
+    /// the target directory after a successful run.
     pub fn pacstrap(config: PacstrapConfig) -> Result<BootstrapResult, &'static str> {
         if config.target_directory.is_empty() {
             return Err("Target directory cannot be empty");
@@ -68,14 +101,20 @@ impl SovereignArchInstallScripts {
             return Err("Base package list cannot be empty");
         }
 
-        let pkg_count = config.base_packages.len();
-        // Estimated write size: ~15MB per package average
-        let written = pkg_count as u64 * 15_000_000;
+        let mut cmd = std::process::Command::new("pacstrap");
+        cmd.arg(&config.target_directory);
+        for pkg in &config.base_packages {
+            cmd.arg(pkg);
+        }
+        let output = cmd.output().map_err(|_| "pacstrap not available")?;
+        if !output.status.success() {
+            return Err("pacstrap failed");
+        }
 
         Ok(BootstrapResult {
+            bytes_written: dir_size_bytes(std::path::Path::new(&config.target_directory)),
             target_root: config.target_directory,
-            packages_installed: pkg_count,
-            bytes_written: written,
+            packages_installed: config.base_packages.len(),
             success: true,
         })
     }
@@ -120,21 +159,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_pacstrap_execution() {
-        let cfg = PacstrapConfig {
+    fn test_pacstrap_validation() {
+        let base = PacstrapConfig {
             target_directory: "/mnt".to_string(),
-            base_packages: vec![
-                "base".to_string(),
-                "linux".to_string(),
-                "linux-firmware".to_string(),
-            ],
+            base_packages: vec!["base".to_string()],
             copy_mirrorlist: true,
             use_host_cache: false,
         };
 
-        let res = SovereignArchInstallScripts::pacstrap(cfg).unwrap();
-        assert_eq!(res.packages_installed, 3);
-        assert!(res.success);
+        let mut empty_target = base.clone();
+        empty_target.target_directory = String::new();
+        assert!(SovereignArchInstallScripts::pacstrap(empty_target).is_err());
+
+        let mut empty_pkgs = base.clone();
+        empty_pkgs.base_packages = Vec::new();
+        assert!(SovereignArchInstallScripts::pacstrap(empty_pkgs).is_err());
+
+        // With valid input the call must reach the real pacstrap binary:
+        // it either succeeds (Arch host, root) or fails honestly
+        // (pacstrap absent or non-zero exit).
+        if let Ok(r) = SovereignArchInstallScripts::pacstrap(base) {
+            assert!(r.success);
+            assert_eq!(r.packages_installed, 1);
+        }
     }
 
     #[test]

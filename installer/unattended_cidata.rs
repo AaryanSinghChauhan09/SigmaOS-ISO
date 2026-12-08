@@ -64,11 +64,13 @@ impl CiDataUnattendedEngine {
         &mut self,
         files: &BTreeMap<String, String>,
     ) -> Result<CiDataUnattendedConfig, String> {
-        let mut config = CiDataUnattendedConfig::default();
-        config.volume_label = self
-            .detected_drive_label
-            .clone()
-            .unwrap_or_else(|| "cidata".to_string());
+        let mut config = CiDataUnattendedConfig {
+            volume_label: self
+                .detected_drive_label
+                .clone()
+                .unwrap_or_else(|| "cidata".to_string()),
+            ..Default::default()
+        };
 
         // Check for defer-provisioning flag
         if files.contains_key("defer-provisioning") || files.contains_key("defer_provisioning") {
@@ -174,8 +176,11 @@ impl CiDataUnattendedEngine {
             );
         }
 
+        // This engine produces the provisioning plan consumed by the
+        // canonical installer (`sigmaos-install`); it performs no disk or
+        // account mutations itself.
         let summary = format!(
-            "Unattended SigmaOS cidata installation completed successfully for hostname '{}' across {} steps.",
+            "Unattended SigmaOS cidata provisioning plan generated for hostname '{}' across {} step(s).",
             config.hostname,
             steps.len()
         );
@@ -230,9 +235,7 @@ impl CiDataUnattendedEngine {
         if let Some(pass_hash) = extract_json_value(json, "password_hash") {
             config.password_hash = Some(pass_hash);
         } else if let Some(pass) = extract_json_value(json, "password") {
-            // In production, compute SHA-256 hash of the password
-            // For now, store placeholder indicating hashing needed
-            config.password_hash = Some(format!("SHA256_HASH_PLACEHOLDER:{}", pass));
+            config.password_hash = Some(hash_password_sha512crypt(&pass)?);
         }
         Ok(())
     }
@@ -244,7 +247,60 @@ impl Default for CiDataUnattendedEngine {
     }
 }
 
-#[cfg(test)]
+/// Hash a plaintext password into sha512crypt (`$6$...`) using the system
+/// `openssl` tool — the format Linux `/etc/shadow` and cloud-init expect.
+/// Returns `Err` when openssl is unavailable or hashing fails; the
+/// plaintext is never stored.
+fn hash_password_sha512crypt(plaintext: &str) -> Result<String, String> {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.subsec_nanos())
+        .unwrap_or(0);
+    let salt = format!("{:08x}{:08x}", nanos, std::process::id());
+    let output = std::process::Command::new("openssl")
+        .args(["passwd", "-6", "-salt", &salt])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .and_then(|mut child| {
+            use std::io::Write;
+            if let Some(mut stdin) = child.stdin.take() {
+                stdin.write_all(plaintext.as_bytes())?;
+            }
+            child.wait_with_output()
+        })
+        .map_err(|_| "openssl not available for password hashing".to_string())?;
+    if !output.status.success() {
+        return Err("openssl passwd failed".to_string());
+    }
+    let hash = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if hash.starts_with("$6$") {
+        Ok(hash)
+    } else {
+        Err("unexpected hash output".to_string())
+    }
+}
+
+/// Helper function to extract string value for key from simple JSON object
+fn extract_json_value(json: &str, key: &str) -> Option<String> {
+    let pattern = format!("\"{}\"", key);
+    if let Some(pos) = json.find(&pattern) {
+        let remainder = &json[pos + pattern.len()..];
+        if let Some(colon_pos) = remainder.find(':') {
+            let val_part = remainder[colon_pos + 1..].trim();
+            if let Some(stripped) = val_part.strip_prefix('"') {
+                let inner = stripped;
+                if let Some(end_quote) = inner.find('"') {
+                    return Some(inner[..end_quote].to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -333,22 +389,4 @@ mod tests {
         let res = engine.execute_unattended_provisioning(&cfg);
         assert!(res.is_ok());
     }
-}
-
-/// Helper function to extract string value for key from simple JSON object
-fn extract_json_value(json: &str, key: &str) -> Option<String> {
-    let pattern = format!("\"{}\"", key);
-    if let Some(pos) = json.find(&pattern) {
-        let remainder = &json[pos + pattern.len()..];
-        if let Some(colon_pos) = remainder.find(':') {
-            let val_part = remainder[colon_pos + 1..].trim();
-            if val_part.starts_with('"') {
-                let inner = &val_part[1..];
-                if let Some(end_quote) = inner.find('"') {
-                    return Some(inner[..end_quote].to_string());
-                }
-            }
-        }
-    }
-    None
 }

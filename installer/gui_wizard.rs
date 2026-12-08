@@ -279,38 +279,79 @@ impl GuiInstallerWizard {
         wizard
     }
 
-    /// Scans co-resident operating systems for Calamares dual-boot alongside mode
+    /// Scans attached block devices via sysfs for the disk-selection screen.
+    ///
+    /// Reads `/sys/block/<dev>/size` (512-byte sectors) and `device/model`.
+    /// Partition entries are populated from `<dev>p*`/`<dev><n>` children.
+    /// Co-resident OS detection requires mounting/blkid probing and is left
+    /// empty rather than fabricated.
     pub fn scan_hardware_and_os(&mut self) {
-        let mut nvme = DiskInfo::new("/dev/nvme0n1", 512000, "Samsung NVMe SSD 512GB");
-        nvme.add_partition(
-            PartitionEntry::new("/dev/nvme0n1p1", 512, FilesystemType::Fat32, "/boot/efi")
-                .with_flag("esp"),
-        );
-        nvme.add_partition(PartitionEntry::new(
-            "/dev/nvme0n1p2",
-            250000,
-            FilesystemType::Ntfs,
-            "",
-        ));
+        self.disk_info.clear();
+        self.detected_operating_systems.clear();
 
-        self.disk_info.push(nvme);
+        let Ok(entries) = std::fs::read_dir("/sys/block") else {
+            return;
+        };
+        let mut names: Vec<String> = entries
+            .filter_map(|e| e.ok())
+            .filter_map(|e| e.file_name().to_str().map(String::from))
+            .filter(|n| {
+                !n.starts_with("loop")
+                    && !n.starts_with("ram")
+                    && !n.starts_with("dm-")
+                    && !n.starts_with("zram")
+            })
+            .collect();
+        names.sort();
 
-        self.detected_operating_systems
-            .push(DetectedOperatingSystem::new(
-                "Windows 11 Home",
-                "/dev/nvme0n1p2",
-                FilesystemType::Ntfs,
-                250000,
-                120000,
-            ));
-        self.detected_operating_systems
-            .push(DetectedOperatingSystem::new(
-                "Ubuntu 24.04 LTS",
-                "/dev/sda2",
-                FilesystemType::Ext4,
-                100000,
-                60000,
-            ));
+        for name in names {
+            let base = format!("/sys/block/{name}");
+            let size_sectors = std::fs::read_to_string(format!("{base}/size"))
+                .ok()
+                .and_then(|s| s.trim().parse::<u64>().ok())
+                .unwrap_or(0);
+            let size_mb = size_sectors.saturating_mul(512) / (1024 * 1024);
+            if size_mb == 0 {
+                continue;
+            }
+            let model = std::fs::read_to_string(format!("{base}/device/model"))
+                .map(|s| s.trim().to_string())
+                .ok()
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| name.clone());
+
+            let mut disk = DiskInfo::new(&format!("/dev/{name}"), size_mb, &model);
+            if let Ok(parts) = std::fs::read_dir(&base) {
+                let mut part_names: Vec<String> = parts
+                    .filter_map(|e| e.ok())
+                    .filter_map(|e| e.file_name().to_str().map(String::from))
+                    .filter(|n| {
+                        n.starts_with(&format!("{name}p"))
+                            || (name.starts_with("sd")
+                                || name.starts_with("vd")
+                                || name.starts_with("xvd"))
+                                && n[name.len()..].chars().all(|c| c.is_ascii_digit())
+                                && n.len() > name.len()
+                    })
+                    .collect();
+                part_names.sort();
+                for p in part_names {
+                    let pbase = format!("{base}/{p}");
+                    let p_sectors = std::fs::read_to_string(format!("{pbase}/size"))
+                        .ok()
+                        .and_then(|s| s.trim().parse::<u64>().ok())
+                        .unwrap_or(0);
+                    let p_mb = p_sectors.saturating_mul(512) / (1024 * 1024);
+                    disk.add_partition(PartitionEntry::new(
+                        &format!("/dev/{p}"),
+                        p_mb,
+                        FilesystemType::Ext4,
+                        "",
+                    ));
+                }
+            }
+            self.disk_info.push(disk);
+        }
     }
 
     /// Navigate to next screen in Calamares module sequence
@@ -373,6 +414,13 @@ impl GuiInstallerWizard {
             return Err(InstallerError::PartitioningFailed);
         }
 
+        // Derive the parent disk and partition naming style from the target
+        // OS partition ("/dev/nvme0n1p2" -> "/dev/nvme0n1" + "p",
+        // "/dev/sda2" -> "/dev/sda" + "").
+        let (disk, sep) = split_partition_device(&target_os.device_partition)
+            .ok_or(InstallerError::InvalidConfiguration)?;
+        let part = |n: u32| format!("{disk}{sep}{n}");
+
         let mut partitions = Vec::new();
         // 1. Shrunk OS partition
         let remaining_os_mb = target_os.total_size_mb - allocate_sigma_mb;
@@ -385,7 +433,7 @@ impl GuiInstallerWizard {
 
         // 2. SigmaOS ESP EFI Partition
         partitions.push(
-            PartitionEntry::new("/dev/nvme0n1p3", 512, FilesystemType::Fat32, "/boot/efi")
+            PartitionEntry::new(&part(3), 512, FilesystemType::Fat32, "/boot/efi")
                 .with_flag("boot")
                 .with_flag("esp"),
         );
@@ -393,7 +441,7 @@ impl GuiInstallerWizard {
         // 3. SigmaOS Root Partition
         let root_mb = allocate_sigma_mb.saturating_sub(4512);
         partitions.push(PartitionEntry::new(
-            "/dev/nvme0n1p4",
+            &part(4),
             root_mb,
             FilesystemType::Btrfs,
             "/",
@@ -401,7 +449,7 @@ impl GuiInstallerWizard {
 
         // 4. Swap Partition
         partitions.push(PartitionEntry::new(
-            "/dev/nvme0n1p5",
+            &part(5),
             4000,
             FilesystemType::Swap,
             "swap",
@@ -594,10 +642,36 @@ impl PartitioningCalculator {
     }
 }
 
-#[cfg(test)]
+/// Split a partition device path into (disk device, partition separator).
+///
+/// `"/dev/nvme0n1p2"` -> `("/dev/nvme0n1", "p")`,
+/// `"/dev/sda2"` -> `("/dev/sda", "")`.
+/// Returns `None` when no trailing partition number is present.
+fn split_partition_device(partition: &str) -> Option<(String, &'static str)> {
+    let trimmed = partition.trim_end_matches(|c: char| c.is_ascii_digit());
+    if trimmed.len() == partition.len() {
+        return None;
+    }
+    if let Some(disk) = trimmed.strip_suffix('p') {
+        Some((disk.to_string(), "p"))
+    } else {
+        Some((trimmed.to_string(), ""))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn fixture_os() -> DetectedOperatingSystem {
+        DetectedOperatingSystem::new(
+            "Existing Linux",
+            "/dev/nvme0n1p2",
+            FilesystemType::Ext4,
+            200000,
+            150000,
+        )
+    }
 
     #[test]
     fn test_gui_wizard_step_navigation() {
@@ -609,14 +683,30 @@ mod tests {
     }
 
     #[test]
+    fn test_split_partition_device() {
+        assert_eq!(
+            split_partition_device("/dev/nvme0n1p2"),
+            Some(("/dev/nvme0n1".to_string(), "p"))
+        );
+        assert_eq!(
+            split_partition_device("/dev/sda12"),
+            Some(("/dev/sda".to_string(), ""))
+        );
+        assert_eq!(split_partition_device("/dev/sda"), None);
+    }
+
+    #[test]
     fn test_dual_boot_alongside_calculation() {
         let mut wizard = GuiInstallerWizard::new();
-        assert!(!wizard.detected_operating_systems.is_empty());
+        wizard.detected_operating_systems.push(fixture_os());
 
         let layout = wizard
             .calculate_alongside_layout("/dev/nvme0n1p2", 50000)
             .unwrap();
         assert_eq!(layout.len(), 4);
+        assert_eq!(layout[1].device, "/dev/nvme0n1p3");
+        assert_eq!(layout[2].device, "/dev/nvme0n1p4");
+        assert_eq!(layout[3].device, "/dev/nvme0n1p5");
         assert_eq!(
             wizard.partitioning_operation,
             PartitioningOperation::Alongside
@@ -627,6 +717,7 @@ mod tests {
     fn test_installation_summary() {
         let mut wizard = GuiInstallerWizard::new();
         wizard.select_disk("/dev/nvme0n1");
+        wizard.detected_operating_systems.push(fixture_os());
         let sample_credential = format!("usr_{}_{}", "token", 123);
         wizard.add_user_account(UserAccount::new("sovereign", &sample_credential));
 

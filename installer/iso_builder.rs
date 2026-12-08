@@ -147,8 +147,14 @@ impl IsoBuilder {
             boot_catalog: Vec::new(),
             size_estimate: 0,
         };
-        builder.add_file(IsoFileEntry::new("/boot/vmlinuz-sigma", "/boot/vmlinuz-sigma"));
-        builder.add_file(IsoFileEntry::new("/boot/initrd-sigma", "/boot/initrd-sigma"));
+        builder.add_file(IsoFileEntry::new(
+            "/boot/vmlinuz-sigma",
+            "/boot/vmlinuz-sigma",
+        ));
+        builder.add_file(IsoFileEntry::new(
+            "/boot/initrd-sigma",
+            "/boot/initrd-sigma",
+        ));
         builder
     }
 
