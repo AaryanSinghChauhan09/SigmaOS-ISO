@@ -11,7 +11,7 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 - **Implementation:** Rust crate — 1 source file(s), ~21 LOC
 - **Language:** rust · **Maturity:** Stable
 - **Tests:** no `tests/` dir · **CI workflows:** 5
-- **Last commit:** chore: mark shebang scripts executable (fleet exec-bit normalization) (11 hours ago)
+- **Last commit:** docs: add AI-AGENT-STATUS.md (generated component status + agent rules) (3 hours ago)
 - **Working tree:** clean
 
 ## Connection status
