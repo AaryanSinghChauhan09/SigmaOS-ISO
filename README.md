@@ -27,8 +27,9 @@ kernel and official Arch packages (`pacman`).
 
 - The `liveuser` account starts with a locked password. Each boot creates a
   fresh random password, shown once in the first-run welcome terminal and
-  used by `sudo` for that live session. It is held only in volatile `/run`
-  storage and is not included in the image or installation.
+  used by `sudo` for that live session. It is held only in a `liveuser`-private
+  directory in volatile `/run`, and is consumed when revealed. It is not
+  included in the image or installation.
 - The live image disables SSH password authentication. The live account is
   not copied to an installed system; the installer creates the installed
   user's credentials separately.

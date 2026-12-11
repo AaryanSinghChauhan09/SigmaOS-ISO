@@ -33,8 +33,10 @@ check "serial console autologin is limited to the live account" \
     bash -c 'grep -q -- "--autologin liveuser" iso/archiso/airootfs/etc/systemd/system/serial-getty@ttyS0.service.d/autologin.conf'
 check "live credential generator uses a random source and chpasswd" \
     bash -c 'grep -q "openssl rand -hex" iso/archiso/airootfs/usr/local/bin/sigmaos-init-live-credentials && grep -q chpasswd iso/archiso/airootfs/usr/local/bin/sigmaos-init-live-credentials'
-check "live credential handoff is owner-only and one-time" \
-    bash -c 'grep -q "chmod 0600" iso/archiso/airootfs/usr/local/bin/sigmaos-init-live-credentials && grep -q "rm -f -- \"\$password_file\"" iso/archiso/airootfs/usr/local/bin/sigmaos-live-password'
+check "live credential directory is private to liveuser" \
+    bash -c 'grep -q '\''install -d -o "$user" -g "$user" -m 0700'\'' iso/archiso/airootfs/usr/local/bin/sigmaos-init-live-credentials'
+check "live credential handoff is owner-only and atomically one-time" \
+    bash -c 'grep -q "chmod 0600" iso/archiso/airootfs/usr/local/bin/sigmaos-init-live-credentials && grep -q "mv -T -- \"\$password_file\" \"\$claimed_file\"" iso/archiso/airootfs/usr/local/bin/sigmaos-live-password && grep -q "rm -f -- \"\$claimed_file\"" iso/archiso/airootfs/usr/local/bin/sigmaos-live-password'
 check "live welcome consumes the one-time password" \
     bash -c 'grep -q sigmaos-live-password iso/archiso/airootfs/usr/local/bin/sigmaos-welcome'
 

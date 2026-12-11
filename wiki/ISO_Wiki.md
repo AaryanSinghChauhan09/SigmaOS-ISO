@@ -19,9 +19,10 @@ scripts produce the bootable artifact.
 
 The image contains a locked `liveuser` password. Before login targets start,
 `sigmaos-live-credentials.service` creates a fresh random password, writes it
-to the shadow database, and places a mode-0600 copy in volatile `/run`. The
-welcome terminal calls `sigmaos-live-password`, which displays and removes
-that copy. If the welcome window is closed first, run that command once.
+to the shadow database, and places a mode-0600 copy in a liveuser-private
+mode-0700 directory in volatile `/run`. The welcome terminal calls
+`sigmaos-live-password`, which atomically claims, displays, and removes that
+copy. If the welcome window is closed first, run that command once.
 Password authentication through SSH is disabled in the live image. The
 installer provisions installed-user credentials independently. Local
 virtual consoles, including the serial console, autolog in as `liveuser`;
