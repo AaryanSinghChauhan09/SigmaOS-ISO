@@ -12,6 +12,7 @@ scripts produce the bootable artifact.
 - `iso/archiso/`: packages, boot entries, live root filesystem, and profile
 - `scripts/build_archiso.sh`: profile validation and ISO build entry point
 - `scripts/ci/`: boot, installer, firmware, and repository checks
+- `installer/gui_wizard.rs`: checked sysfs disk and partition discovery
 - `iso/archiso/airootfs/usr/local/bin/sigmaos-install`: canonical installer
 - `COMPONENT.toml`: component contract and maturity evidence
 

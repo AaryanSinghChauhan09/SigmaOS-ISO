@@ -325,14 +325,7 @@ impl GuiInstallerWizard {
                 let mut part_names: Vec<String> = parts
                     .filter_map(|e| e.ok())
                     .filter_map(|e| e.file_name().to_str().map(String::from))
-                    .filter(|n| {
-                        n.starts_with(&format!("{name}p"))
-                            || (name.starts_with("sd")
-                                || name.starts_with("vd")
-                                || name.starts_with("xvd"))
-                                && n[name.len()..].chars().all(|c| c.is_ascii_digit())
-                                && n.len() > name.len()
-                    })
+                    .filter(|candidate| is_partition_name(&name, candidate))
                     .collect();
                 part_names.sort();
                 for p in part_names {
@@ -659,6 +652,14 @@ fn split_partition_device(partition: &str) -> Option<(String, &'static str)> {
     }
 }
 
+fn is_partition_name(disk: &str, candidate: &str) -> bool {
+    let Some(suffix) = candidate.strip_prefix(disk) else {
+        return false;
+    };
+    let digits = suffix.strip_prefix('p').unwrap_or(suffix);
+    !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -693,6 +694,16 @@ mod tests {
             Some(("/dev/sda".to_string(), ""))
         );
         assert_eq!(split_partition_device("/dev/sda"), None);
+    }
+
+    #[test]
+    fn test_partition_name_requires_numeric_suffix() {
+        assert!(is_partition_name("sda", "sda1"));
+        assert!(is_partition_name("nvme0n1", "nvme0n1p2"));
+        assert!(!is_partition_name("sda", "sda"));
+        assert!(!is_partition_name("sda", "sda-extra"));
+        assert!(!is_partition_name("nvme0n1", "nvme0n1p"));
+        assert!(!is_partition_name("long-device", "xy"));
     }
 
     #[test]
