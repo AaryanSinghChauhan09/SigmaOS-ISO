@@ -2,7 +2,7 @@
 # qemu_installer_e2e.sh — full destructive-install test in QEMU.
 #
 # Phase A: boots the ISO (direct kernel/initramfs), attaches a blank virtio
-# disk and user-mode networking, logs in as liveuser, and runs
+# disk and user-mode networking, uses the serial live-user autologin, and runs
 # `sigmaos-install --destructive --confirm-disk /dev/vda`, answering the
 # installer's interactive prompts over the serial console.
 #
@@ -118,9 +118,7 @@ def connect():
 
 s = connect()
 state = "boot"
-pass_since = None
 sudook_since = None
-user_mark = 0
 sudo_mark = 0
 sent = set()
 result = "timeout"
@@ -149,35 +147,17 @@ while time.time() < deadline:
         break
     text = buf.decode("utf-8", "replace")
 
-    if state == "boot" and "login:" in text:
-        once("user", b"liveuser\n")
-        state = "user"
-        user_mark = len(text)
-    elif state == "user" and "assword" in text[user_mark:]:
-        once("pass", b"sigmaos\n")
-        state = "shell"
-        pass_since = time.time()
-    elif state == "shell":
-        # Wait for a shell prompt (or a generous fallback), then validate
-        # sudo credentials so the installer can run non-interactively.
+    if state == "boot":
+        # Consume the per-boot password into a shell variable so it is never
+        # echoed into this serial log, then validate sudo's password path.
         prompted = re.search(r"[\$#%❯>]\s*(?:\x1b\[[0-9;]*m)*\s*$", text)
-        if prompted or (pass_since and time.time() - pass_since > 60):
-            once("sudo-v", b"sudo -v\n")
+        if prompted:
+            once("sudo-v", b'LIVE_PASSWORD="$(sigmaos-live-password --quiet)"; printf \'%s\\n\' "$LIVE_PASSWORD" | sudo -S -v >/dev/null 2>&1; SUDO_RC=$?; unset LIVE_PASSWORD; test "$SUDO_RC" -eq 0 && echo SUDO-READY\n')
             state = "sudo"
             sudo_mark = len(text)
     elif state == "sudo":
-        # Only match prompts emitted AFTER sudo -v was sent — the login
-        # "Password:" text is still in the buffer and would otherwise fire
-        # instantly, feeding the password to the shell's readline instead
-        # of sudo (observed: password echoed at the shell, sudo then ate
-        # the installer command as its password attempt).
         newtext = text[sudo_mark:]
-        if "try again" in newtext:
-            sent.discard("sudo-pw")
-            sudo_mark = len(text)
-            newtext = ""
-        if "sudo-pw" not in sent and "assword" in newtext:
-            once("sudo-pw", b"sigmaos\n")
+        if "SUDO-READY" in newtext:
             state = "sudook"
             sudook_since = time.time()
     elif state == "sudook":

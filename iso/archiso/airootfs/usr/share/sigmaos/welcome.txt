@@ -12,6 +12,10 @@ This is the live environment. To install SigmaOS to your disk:
   2. Follow the prompts to partition, format, and install
   3. Reboot into your new SigmaOS installation
 
+The live account uses a unique password generated for this boot. The welcome
+terminal displays it once; `sudo` asks for that password during this session.
+If you close the welcome terminal first, run `sigmaos-live-password` once.
+
 First Boot After Installation
 ================================================================================
 

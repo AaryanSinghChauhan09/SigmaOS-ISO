@@ -22,27 +22,47 @@ echo "== SigmaOS-ISO hygiene checks =="
 check "no makepkg --noconfirm in shipped helpers" \
     bash -c '! rg -n "makepkg[^#]*--noconfirm" iso/archiso/airootfs/usr/local/bin/ >/dev/null'
 
-# 2. No passwordless sudo anywhere in the image tree.
-check "no NOPASSWD sudoers rules" \
+# 2. Live credentials are locked in the image and provisioned per boot.
+check "no password hash for liveuser in image" \
+    bash -c 'grep -Eq "^liveuser:!:" iso/archiso/airootfs/etc/shadow'
+check "README does not publish a shared live password" \
+    bash -c '! grep -Fq "**password:** \`sigmaos\`" README.md'
+check "live credential service enabled" \
+    test -L iso/archiso/airootfs/etc/systemd/system/multi-user.target.wants/sigmaos-live-credentials.service
+check "serial console autologin is limited to the live account" \
+    bash -c 'grep -q -- "--autologin liveuser" iso/archiso/airootfs/etc/systemd/system/serial-getty@ttyS0.service.d/autologin.conf'
+check "live credential generator uses a random source and chpasswd" \
+    bash -c 'grep -q "openssl rand -hex" iso/archiso/airootfs/usr/local/bin/sigmaos-init-live-credentials && grep -q chpasswd iso/archiso/airootfs/usr/local/bin/sigmaos-init-live-credentials'
+check "live credential handoff is owner-only and one-time" \
+    bash -c 'grep -q "chmod 0600" iso/archiso/airootfs/usr/local/bin/sigmaos-init-live-credentials && grep -q "rm -f -- \"\$password_file\"" iso/archiso/airootfs/usr/local/bin/sigmaos-live-password'
+check "live welcome consumes the one-time password" \
+    bash -c 'grep -q sigmaos-live-password iso/archiso/airootfs/usr/local/bin/sigmaos-welcome'
+
+# 3. Interactive sudo remains password-required.
+check "sudoers has no NOPASSWD rules" \
     bash -c '! rg -n "NOPASSWD" iso/archiso/airootfs/etc/ >/dev/null'
 
-# 3. pacman.conf must not pin or ignore packages silently.
+# 4. ssh password authentication is disabled in the live image.
+check "live SSH password authentication disabled" \
+    bash -c 'grep -q "^PasswordAuthentication no$" iso/archiso/airootfs/etc/ssh/sshd_config.d/10-sigmaos-live.conf'
+
+# 5. pacman.conf must not pin or ignore packages silently.
 check "no HoldPkg/IgnorePkg in pacman.conf files" \
     bash -c '! rg -n "^(HoldPkg|IgnorePkg)" iso/archiso/ >/dev/null'
 
-# 4. Default-deny inbound firewall config must ship.
+# 6. Default-deny inbound firewall config must ship.
 check "nftables.conf present with input policy drop" \
     bash -c 'grep -q "policy drop" iso/archiso/airootfs/etc/nftables.conf'
 
-# 5. Canonical installer must exist and be executable.
+# 7. Canonical installer must exist and be executable.
 check "canonical sigmaos-install present" \
     test -x iso/archiso/airootfs/usr/local/bin/sigmaos-install
 
-# 6. Package manifest must be non-empty.
+# 8. Package manifest must be non-empty.
 check "packages.x86_64 non-empty" \
     bash -c 'grep -qv "^#" iso/archiso/packages.x86_64 && grep -vq "^[[:space:]]*$" iso/archiso/packages.x86_64'
 
-# 7. Quarantined trees must stay marked.
+# 9. Quarantined trees must stay marked.
 check "installer/README.md marks tree experimental" \
     bash -c 'grep -qi "experimental" installer/README.md'
 check "iso_root/README.md marks tree legacy" \

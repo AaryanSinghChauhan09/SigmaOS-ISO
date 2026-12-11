@@ -3,6 +3,9 @@
 SigmaOS component: **SigmaOS-ISO**.
 
 Automated agents working on this component must:
+- Read `.agents/skills/sigmaos-iso-maintenance/SKILL.md` before changing
+  boot credentials, the live image profile, signing, release automation, or
+  QEMU boot verification.
 - Maintain `#![forbid(unsafe_code)]` where applicable (except low-level kernel/MM/driver modules).
 - Keep all code and documentation SigmaOS-native (no foreign distro references).
 - Run `cargo test --offline` (with `--lib` for `#![no_std]` kernel crates) before committing.
