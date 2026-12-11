@@ -2,7 +2,7 @@
 # qemu_installer_dryrun.sh — installer dry-run + disk-safety test in QEMU.
 #
 # Boots the ISO (direct kernel/initramfs boot, same as qemu_iso_boot.sh),
-# attaches a blank raw disk, logs in on the serial console as liveuser,
+# attaches a blank raw disk, uses the serial live-user autologin,
 # and runs `sigmaos-install --dry-run` against the virtual disk. Asserts:
 #
 #   1. The installer prints its DRY RUN plan and exits without writing.
@@ -142,16 +142,9 @@ while time.time() < deadline:
     # escape sequences, so the pass-state also has a time fallback: the
     # serial tty line-buffers input, so sending the command a bit early is
     # safe — bash reads it as soon as the login shell starts.
-    if state == "boot" and "login:" in text:
-        s.sendall(b"liveuser\n")
-        state = "user"
-    elif state == "user" and "assword:" in text:
-        s.sendall(b"sigmaos\n")
-        state = "pass"
-        pass_since = time.time()
-    elif state == "pass":
+    if state == "boot":
         prompted = re.search(r"[\$#%❯>]\s*(?:\x1b\[[0-9;]*m)*\s*$", text)
-        if prompted or (pass_since and time.time() - pass_since > 90):
+        if prompted:
             s.sendall(b"sigmaos-install --dry-run /dev/vda\n")
             state = "install"
     elif state == "install":

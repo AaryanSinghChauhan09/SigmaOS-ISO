@@ -32,5 +32,5 @@ fi
 if [ -n "$term_cmd" ]; then
     mkdir -p "$(dirname "$MARKER")"
     touch "$MARKER"
-    $term_cmd --title "SigmaOS Welcome" bash -c 'cat /usr/share/sigmaos/welcome.txt; echo; read -p "Press Enter to close..."' >/dev/null 2>&1 &
+    $term_cmd --title "SigmaOS Welcome" bash -c 'cat /usr/share/sigmaos/welcome.txt; if [ -r /run/sigmaos/liveuser-password ]; then echo; sigmaos-live-password; fi; echo; read -p "Press Enter to close..."' >/dev/null 2>&1 &
 fi

@@ -506,7 +506,7 @@ cmd_setup() {
         local tmpdir
         tmpdir=$(mktemp -d)
         git clone https://aur.archlinux.org/debtap.git "$tmpdir/debtap"
-        (cd "$tmpdir/debtap" && makepkg -si --noconfirm)
+        (cd "$tmpdir/debtap" && makepkg -si)
         rm -rf "$tmpdir"
     fi
     success "debtap installed"

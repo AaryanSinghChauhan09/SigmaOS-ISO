@@ -25,8 +25,18 @@ kernel and official Arch packages (`pacman`).
 
 ## Live session credentials
 
-- **user:** `liveuser` — **password:** `sigmaos`
-- `liveuser` is in `wheel`; `sudo` uses the same password.
+- The `liveuser` account starts with a locked password. Each boot creates a
+  fresh random password, shown once in the first-run welcome terminal and
+  used by `sudo` for that live session. It is held only in a `liveuser`-private
+  directory in volatile `/run`, and is consumed when revealed. It is not
+  included in the image or installation.
+- The live image disables SSH password authentication. The live account is
+  not copied to an installed system; the installer creates the installed
+  user's credentials separately.
+- Local virtual consoles, including the serial console, autolog in as
+  `liveuser`; privileged commands still require the per-boot password.
+- If the welcome terminal was closed before showing it, run
+  `sigmaos-live-password` to reveal the one-time password.
 - `root` is locked in the live image. `sigmaos-install` prompts for new
   credentials on install.
 

@@ -88,18 +88,25 @@ MARKERS=(
 )
 
 FOUND=""
+CREDENTIAL_READY=0
 ELAPSED=0
 while (( ELAPSED < TIMEOUT )); do
     if ! kill -0 "$QPID" 2>/dev/null; then
         echo "[qemu-boot] QEMU exited early" >&2
         break
     fi
+    if grep -qF 'sigmaos-live-credentials: per-boot live password provisioned' "$LOG" 2>/dev/null; then
+        CREDENTIAL_READY=1
+    fi
     for m in "${MARKERS[@]}"; do
         if grep -qF "$m" "$LOG" 2>/dev/null; then
             FOUND="$m"
-            break 2
+            break
         fi
     done
+    if [[ -n "$FOUND" && "$CREDENTIAL_READY" -eq 1 ]]; then
+        break
+    fi
     # Panic / emergency shell are definitive failures — bail early.
     if grep -qE 'Kernel panic|Failed to mount|Emergency shell' "$LOG" 2>/dev/null; then
         echo "[qemu-boot] boot failure detected in log" >&2
@@ -122,12 +129,15 @@ done
 kill "$QPID" 2>/dev/null || true
 wait "$QPID" 2>/dev/null || true
 
-if [[ -n "$FOUND" ]]; then
-    echo "[qemu-boot] PASS — live environment reached userspace (marker: '$FOUND')"
+if [[ -n "$FOUND" && "$CREDENTIAL_READY" -eq 1 ]]; then
+    echo "[qemu-boot] PASS — credentials provisioned and userspace reached ('$FOUND')"
     exit 0
 fi
 
 echo "[qemu-boot] FAIL — no boot marker within ${TIMEOUT}s" >&2
+if [[ "$CREDENTIAL_READY" -ne 1 ]]; then
+    echo "[qemu-boot] missing live credential provisioning marker" >&2
+fi
 echo "--- last 60 lines of serial log ---" >&2
 tail -60 "$LOG" >&2 || true
 exit 1
