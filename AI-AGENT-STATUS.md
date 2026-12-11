@@ -8,11 +8,11 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 - **Component:** SigmaOS-ISO
 - **Description:** (no description)
-- **Implementation:** Rust crate — 1 source file(s), ~21 LOC
+- **Implementation:** Rust crate — 2 source file(s), ~78 LOC
 - **Language:** rust · **Maturity:** Stable
-- **Tests:** no `tests/` dir · **CI workflows:** 5
-- **Last commit:** fix: mark sigmaos-deb-compat executable (2026-12-10)
-- **Working tree:** 18 uncommitted change(s)
+- **Tests:** no `tests/` dir · **CI workflows:** 6
+- **Last commit:** fix(ci): skip ISO release publishing on pull requests (2026-12-11)
+- **Working tree:** clean
 
 ## Connection status
 
