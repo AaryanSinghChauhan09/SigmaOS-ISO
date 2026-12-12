@@ -83,10 +83,15 @@ validate_live_build_config() {
   local validation_dir
   validation_dir="$(mktemp -d "${TMPDIR:-/tmp}/sigmaos-debian-profile.XXXXXX")"
   trap 'rm -rf "$validation_dir"' RETURN
-  cp -a "$PROFILE_DIR/." "$validation_dir/"
+  cp -a "$PROFILE_DIR" "$validation_dir/config"
   (
     configure_live_build "$validation_dir"
   )
+  [[ -s "$validation_dir/config/package-lists/sigmaos.list.chroot" \
+     && -s "$validation_dir/config/includes.chroot/usr/local/lib/systemd/system/sigmaos-live-credentials.service" ]] || {
+    echo "live-build configuration did not preserve the SigmaOS package list and chroot includes." >&2
+    return 1
+  }
 }
 
 validate_live_build_config
@@ -111,7 +116,7 @@ mkdir -p "$WORK_ROOT" "$OUT_DIR"
 rm -rf "$WORK_ROOT/config" "$WORK_ROOT/auto" "$WORK_ROOT/local" \
   "$WORK_ROOT/chroot" "$WORK_ROOT/binary" "$WORK_ROOT/cache" \
   "$WORK_ROOT/.build" "$WORK_ROOT/.stage"
-cp -a "$PROFILE_DIR/." "$WORK_ROOT/"
+cp -a "$PROFILE_DIR" "$WORK_ROOT/config"
 configure_live_build "$WORK_ROOT"
 cd "$WORK_ROOT"
 lb build 2>&1 | tee "$OUT_DIR/build.log"
