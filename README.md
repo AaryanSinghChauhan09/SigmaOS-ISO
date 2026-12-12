@@ -108,9 +108,11 @@ sudo scripts/build_debian_live.sh --build
 ```
 
 Output: `out/debian/sigmaos-debian-amd64.hybrid.iso`, with a SHA-256 file.
-The `debian-live-build.yml` workflow builds the image and boots it in QEMU to
-verify per-boot credential initialization before uploading it separately from
-the Arch release channel.
+The `debian-live-build.yml` workflow builds the image and runs a QEMU check for
+per-boot credential initialization. The current image build passes, but that
+credential check does not yet see the service marker; the Debian credential
+flow remains unverified until the startup issue is resolved. The workflow keeps
+Debian artifacts separate from the Arch release channel.
 
 ## Verification
 

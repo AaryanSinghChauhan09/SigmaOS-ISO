@@ -22,7 +22,7 @@ depends_on = []
 
 [maturity]
 status = "In Progress"
-test_evidence = "Arch live image and installer have QEMU CI coverage; Debian stable image build and per-boot credential initialization are verified in QEMU CI"
-next_milestone = "Implement a Debian-native installer path and QEMU installation coverage"
+test_evidence = "Arch live image and installer have QEMU CI coverage; Debian stable image build passes, while its per-boot credential QEMU check currently fails to observe service initialization"
+next_milestone = "Resolve Debian live credential service startup and pass QEMU boot verification; then implement a Debian-native installer path and QEMU installation coverage"
 
 # ---
