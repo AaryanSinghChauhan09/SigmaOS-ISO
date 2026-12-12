@@ -11,25 +11,55 @@ command -v qemu-system-x86_64 >/dev/null 2>&1 || {
 	echo "qemu-system-x86_64 is required" >&2
 	exit 1
 }
-command -v timeout >/dev/null 2>&1 || { echo "timeout is required" >&2; exit 1; }
+command -v xorriso >/dev/null 2>&1 || { echo "xorriso is required" >&2; exit 1; }
 
 mkdir -p "$log_dir"
-set +e
-timeout --signal=TERM 180 qemu-system-x86_64 \
+work_dir="$(mktemp -d "${TMPDIR:-/tmp}/sigmaos-debian-boot.XXXXXX")"
+qemu_pid=
+cleanup() {
+	if [[ -n "$qemu_pid" ]]; then
+		kill "$qemu_pid" 2>/dev/null || true
+		wait "$qemu_pid" 2>/dev/null || true
+	fi
+	rm -rf "$work_dir"
+}
+trap cleanup EXIT
+xorriso -osirrox on -indev "$iso" \
+	-extract /live/vmlinuz "$work_dir/vmlinuz" \
+	-extract /live/initrd.img "$work_dir/initrd.img" >/dev/null
+[[ -s "$work_dir/vmlinuz" && -s "$work_dir/initrd.img" ]] || {
+	echo "Could not extract the Debian live kernel and initrd." >&2
+	exit 1
+}
+
+qemu-system-x86_64 \
 	-machine accel=tcg \
-	-m 3072 \
-	-cdrom "$iso" \
-	-boot order=d \
+	-m 3072 -smp 2 \
 	-display none \
 	-monitor none \
-	-serial stdio \
-	-no-reboot >"$log_file" 2>&1
-qemu_status=$?
-set -e
+	-serial "file:$log_file" \
+	-cdrom "$iso" \
+	-kernel "$work_dir/vmlinuz" \
+	-initrd "$work_dir/initrd.img" \
+	-append "boot=live components username=sigmaos hostname=sigmaos locales=en_US.UTF-8 console=ttyS0,115200n8" \
+	-no-reboot &
+qemu_pid=$!
+
+elapsed=0
+while (( elapsed < 240 )); do
+	if grep -Fq 'SIGMAOS_LIVE_CREDENTIAL_READY' "$log_file"; then
+		echo "Debian live boot initialized per-boot credentials."
+		exit 0
+	fi
+	if ! kill -0 "$qemu_pid" 2>/dev/null; then
+		break
+	fi
+	sleep 5
+	elapsed=$((elapsed + 5))
+done
 
 if ! grep -Fq 'SIGMAOS_LIVE_CREDENTIAL_READY' "$log_file"; then
 	cat "$log_file" >&2
-	echo "Debian live ISO did not initialize its per-boot credential (QEMU status $qemu_status)." >&2
+	echo "Debian live ISO did not initialize its per-boot credential within ${elapsed}s." >&2
 	exit 1
 fi
-echo "Debian live boot initialized per-boot credentials; QEMU stopped with status $qemu_status."

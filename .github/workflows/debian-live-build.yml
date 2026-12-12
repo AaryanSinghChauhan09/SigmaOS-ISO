@@ -28,7 +28,7 @@ jobs:
       - name: Install QEMU boot verifier
         run: |
           sudo apt-get update
-          sudo apt-get install -y qemu-system-x86
+          sudo apt-get install -y qemu-system-x86 xorriso
       - name: Validate and build inside Debian stable
         run: |
           sudo docker run --privileged --rm \
@@ -42,6 +42,14 @@ jobs:
               bash scripts/build_debian_live.sh --build'
       - name: Boot Debian ISO and verify credential setup
         run: sudo bash scripts/ci/qemu_debian_live_boot.sh out/debian/sigmaos-debian-amd64.hybrid.iso
+      - name: Upload QEMU serial log
+        if: always()
+        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        with:
+          name: sigmaos-debian-qemu-serial-log
+          path: out/debian/qemu-boot/serial.log
+          if-no-files-found: warn
+          retention-days: 7
       - name: Upload Debian ISO
         uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
         with:
