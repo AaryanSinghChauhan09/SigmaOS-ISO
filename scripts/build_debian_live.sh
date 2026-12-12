@@ -71,6 +71,7 @@ configure_live_build() (
   lb config --ignore-system-defaults \
     --mode debian \
     --distribution stable \
+    --archive-areas "main contrib non-free non-free-firmware" \
     --architectures amd64 \
     --binary-image iso-hybrid \
     --iso-volume SIGMAOS_DEBIAN \
