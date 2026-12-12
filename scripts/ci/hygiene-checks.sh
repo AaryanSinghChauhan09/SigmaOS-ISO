@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# hygiene-checks.sh — repo guards for the Arch-derivative contract.
+# hygiene-checks.sh — image profile and security guards.
 # Runs on ubuntu-latest in repository-hygiene.yml; pure grep/test, no root.
 set -euo pipefail
 cd "$(dirname "$0")/../.."

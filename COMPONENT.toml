@@ -14,15 +14,15 @@ license = "GPL-3.0-or-later"
 category = "sigmaos"
 branch = "main"
 docs = "github-wiki"
-description = "Bootable SigmaOS live ISO with installer and release pipeline"
+description = "Bootable SigmaOS live images and installer pipeline for Arch and Debian stable"
 
 [contract]
 provides = ["component"]
 depends_on = []
 
 [maturity]
-status = "Stable"
-test_evidence = "Unit tests passing"
-next_milestone = "Integration testing"
+status = "In Progress"
+test_evidence = "Arch live image and installer have QEMU CI coverage; Debian live-build configuration passes local validation and a dedicated image-build workflow is configured"
+next_milestone = "Boot and verify the Debian live image in QEMU; implement a Debian-native installer path"
 
 # ---

@@ -1,0 +1,12 @@
+# SigmaOS Debian stable live desktop package set.
+task-xfce-desktop
+live-boot
+live-config
+live-config-systemd
+network-manager
+sudo
+firefox-esr
+curl
+git
+ca-certificates
+firmware-linux
