@@ -25,6 +25,8 @@ check "Debian desktop reveals credential through one-time handoff" \
     bash -c 'grep -q "mv -T" iso/debian-live/config/includes.chroot/usr/local/bin/sigmaos-live-password && grep -q "sigmaos-live-password" iso/debian-live/config/includes.chroot/etc/xdg/autostart/sigmaos-live-credential.desktop'
 check "Debian credential and QEMU scripts parse" \
     bash -c 'sh -n iso/debian-live/config/includes.chroot/usr/local/sbin/sigmaos-init-live-credentials iso/debian-live/config/includes.chroot/usr/local/bin/sigmaos-live-password && bash -n scripts/ci/qemu_debian_live_boot.sh'
+check "Debian live image-content verifier parses" \
+    bash -n scripts/ci/verify_debian_live_contents.sh
 
 # 1. AUR/package-build helpers must not bypass pacman's user-review prompts.
 check "no makepkg --noconfirm in shipped helpers" \
