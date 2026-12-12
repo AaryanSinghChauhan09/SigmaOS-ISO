@@ -57,6 +57,7 @@ done
 configure_live_build() (
   cd "$1"
   lb config --ignore-system-defaults \
+    --mode debian \
     --distribution stable \
     --architectures amd64 \
     --binary-image iso-hybrid \

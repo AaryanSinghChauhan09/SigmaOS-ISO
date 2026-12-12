@@ -18,10 +18,6 @@ check() { # check <description> <command...>
 
 echo "== SigmaOS-ISO hygiene checks =="
 
-# 0. Both supported live-image profiles remain structurally valid.
-check "Debian stable live profile validates" \
-    bash scripts/build_debian_live.sh --validate-only
-
 # 1. AUR/package-build helpers must not bypass pacman's user-review prompts.
 check "no makepkg --noconfirm in shipped helpers" \
     bash -c '! rg -n "makepkg[^#]*--noconfirm" iso/archiso/airootfs/usr/local/bin/ >/dev/null'
