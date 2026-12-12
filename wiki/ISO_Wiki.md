@@ -30,12 +30,12 @@ The Debian image currently has no SigmaOS installer. The canonical installer
 and its disk safety/QEMU coverage remain attached to the Arch live image until
 a Debian-native installation path is implemented and verified.
 
-The Debian live account receives a random password during live-config's boot
-sequence. The account is locked before credential replacement, the password is
-handed off through a live-user-private directory under volatile `/run`, and an
-XFCE autostart terminal consumes and displays it once. CI boots the generated
-ISO in QEMU and waits for a credential-ready marker without logging the
-password.
+After live-config creates the Debian live account, a systemd oneshot service
+locks the account and replaces its shared password with a random value before
+login services start. The password is handed off through a live-user-private
+directory under volatile `/run`, and an XFCE autostart terminal consumes and
+displays it once. CI boots the generated ISO in QEMU and waits for a
+credential-ready marker without logging the password.
 
 ## Live-session credential lifecycle
 

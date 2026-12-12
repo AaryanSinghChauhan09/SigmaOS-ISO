@@ -20,11 +20,11 @@ echo "== SigmaOS-ISO hygiene checks =="
 
 # Debian live media must replace the shared account password at boot.
 check "Debian live account gets a random per-boot credential" \
-    bash -c 'grep -q "passwd -l" iso/debian-live/config/includes.chroot/lib/live/config/2000-sigmaos-password && grep -q "chpasswd" iso/debian-live/config/includes.chroot/lib/live/config/2000-sigmaos-password && grep -q "/dev/urandom" iso/debian-live/config/includes.chroot/lib/live/config/2000-sigmaos-password'
+    bash -c 'grep -q "passwd -l" iso/debian-live/config/includes.chroot/usr/local/sbin/sigmaos-init-live-credentials && grep -q "chpasswd" iso/debian-live/config/includes.chroot/usr/local/sbin/sigmaos-init-live-credentials && grep -q "/dev/urandom" iso/debian-live/config/includes.chroot/usr/local/sbin/sigmaos-init-live-credentials'
 check "Debian desktop reveals credential through one-time handoff" \
     bash -c 'grep -q "mv -T" iso/debian-live/config/includes.chroot/usr/local/bin/sigmaos-live-password && grep -q "sigmaos-live-password" iso/debian-live/config/includes.chroot/etc/xdg/autostart/sigmaos-live-credential.desktop'
 check "Debian credential and QEMU scripts parse" \
-    bash -c 'sh -n iso/debian-live/config/includes.chroot/lib/live/config/2000-sigmaos-password iso/debian-live/config/includes.chroot/usr/local/bin/sigmaos-live-password && bash -n scripts/ci/qemu_debian_live_boot.sh'
+    bash -c 'sh -n iso/debian-live/config/includes.chroot/usr/local/sbin/sigmaos-init-live-credentials iso/debian-live/config/includes.chroot/usr/local/bin/sigmaos-live-password && bash -n scripts/ci/qemu_debian_live_boot.sh'
 
 # 1. AUR/package-build helpers must not bypass pacman's user-review prompts.
 check "no makepkg --noconfirm in shipped helpers" \

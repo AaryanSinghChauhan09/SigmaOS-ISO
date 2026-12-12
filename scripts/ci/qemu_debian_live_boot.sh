@@ -14,6 +14,7 @@ command -v qemu-system-x86_64 >/dev/null 2>&1 || {
 command -v xorriso >/dev/null 2>&1 || { echo "xorriso is required" >&2; exit 1; }
 
 mkdir -p "$log_dir"
+: > "$log_file"
 work_dir="$(mktemp -d "${TMPDIR:-/tmp}/sigmaos-debian-boot.XXXXXX")"
 qemu_pid=
 cleanup() {
