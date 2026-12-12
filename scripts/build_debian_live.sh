@@ -34,6 +34,14 @@ fi
 
 package_list="$PROFILE_DIR/package-lists/sigmaos.list.chroot"
 [[ -s "$package_list" ]] || { echo "Missing Debian live package list: $package_list" >&2; exit 1; }
+credential_hook="$PROFILE_DIR/includes.chroot/lib/live/config/2000-sigmaos-password"
+password_reveal="$PROFILE_DIR/includes.chroot/usr/local/bin/sigmaos-live-password"
+desktop_autostart="$PROFILE_DIR/includes.chroot/etc/xdg/autostart/sigmaos-live-credential.desktop"
+[[ -x "$credential_hook" && -x "$password_reveal" && -s "$desktop_autostart" ]] || {
+  echo "Debian live credential hook, reveal command, or desktop autostart is missing." >&2
+  exit 1
+}
+sh -n "$credential_hook" "$password_reveal"
 if awk 'NF && $1 !~ /^#/ && $1 !~ /^[[:alnum:]][[:alnum:]+.-]*$/ { bad = 1 } END { exit bad }' "$package_list"; then
   :
 else
@@ -64,7 +72,7 @@ configure_live_build() (
     --iso-volume SIGMAOS_DEBIAN \
     --apt-recommends true \
     --debian-installer none \
-    --bootappend-live "boot=live components username=sigmaos hostname=sigmaos locales=en_US.UTF-8"
+    --bootappend-live "boot=live components username=sigmaos hostname=sigmaos locales=en_US.UTF-8 console=ttyS0,115200n8"
 )
 
 validate_live_build_config() {

@@ -5,6 +5,7 @@ live-config
 live-config-systemd
 network-manager
 sudo
+xfce4-terminal
 firefox-esr
 curl
 git

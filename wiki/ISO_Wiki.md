@@ -30,6 +30,13 @@ The Debian image currently has no SigmaOS installer. The canonical installer
 and its disk safety/QEMU coverage remain attached to the Arch live image until
 a Debian-native installation path is implemented and verified.
 
+The Debian live account receives a random password during live-config's boot
+sequence. The account is locked before credential replacement, the password is
+handed off through a live-user-private directory under volatile `/run`, and an
+XFCE autostart terminal consumes and displays it once. CI boots the generated
+ISO in QEMU and waits for a credential-ready marker without logging the
+password.
+
 ## Live-session credential lifecycle
 
 The image contains a locked `liveuser` password. Before login targets start,
@@ -64,8 +71,9 @@ live credential service to complete before the boot test passes.
 
 - QEMU and CI are the supported verification environment; physical hardware
   coverage is recorded separately in `README.md`.
-- Debian ISO build is CI-verified when its workflow completes. Boot, installer,
-  Secure Boot, and physical-device support are not claimed for that target yet.
+- Debian ISO build and credential initialization are CI-verified when its
+  workflow completes. Installer, Secure Boot, and physical-device support are
+  not claimed for that target yet.
 - Develop a Debian-native installer integration and QEMU boot verification
   before presenting Debian media as installation-ready.
 - The component Wiki Git endpoint must be initialized through the repository
