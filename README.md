@@ -95,6 +95,10 @@ The Debian target is a separate XFCE live image built from the stable suite.
 It uses the Debian kernel, APT, and live-boot/live-config stack. It does not
 currently include the SigmaOS installer.
 
+Each boot replaces the live user's shared image password with a random
+credential, stores its one-time handoff in volatile `/run`, and opens a
+terminal to reveal it once. SSH is not included in this target's package set.
+
 ```bash
 # Validate the package profile without building:
 scripts/build_debian_live.sh --validate-only
@@ -104,8 +108,11 @@ sudo scripts/build_debian_live.sh --build
 ```
 
 Output: `out/debian/sigmaos-debian-amd64.hybrid.iso`, with a SHA-256 file.
-The `debian-live-build.yml` workflow builds and uploads this image separately
-from the Arch release channel.
+The `debian-live-build.yml` workflow builds the image and runs a QEMU check for
+per-boot credential initialization. The current image build passes, but that
+credential check does not yet see the service marker; the Debian credential
+flow remains unverified until the startup issue is resolved. The workflow keeps
+Debian artifacts separate from the Arch release channel.
 
 ## Verification
 

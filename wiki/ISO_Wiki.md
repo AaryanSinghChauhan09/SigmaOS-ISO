@@ -30,12 +30,20 @@ The Debian image currently has no SigmaOS installer. The canonical installer
 and its disk safety/QEMU coverage remain attached to the Arch live image until
 a Debian-native installation path is implemented and verified.
 
+The Debian image includes a systemd oneshot service intended to replace the
+live account's shared password with a random value after live-config runs. The
+password handoff uses a live-user-private directory under volatile `/run`, and
+an XFCE autostart terminal consumes and displays it once. The current QEMU
+check reaches Debian's login targets but does not observe the credential-ready
+marker; this startup integration is unresolved and the security flow is not
+verified for Debian yet.
+
 ## Live-session credential lifecycle
 
-The image contains a locked `liveuser` password. Before login targets start,
-`sigmaos-live-credentials.service` creates a fresh random password, writes it
-to the shadow database, and places a mode-0600 copy in a liveuser-private
-mode-0700 directory in volatile `/run`. The welcome terminal calls
+The intended image flow starts with a locked `sigmaos` password.
+`sigmaos-live-credentials.service` is configured to create a fresh random
+password, write it to the shadow database, and place a mode-0600 copy in a
+sigmaos-private mode-0700 directory in volatile `/run`. The welcome terminal calls
 `sigmaos-live-password`, which atomically claims, displays, and removes that
 copy. If the welcome window is closed first, run that command once.
 Password authentication through SSH is disabled in the live image. The
@@ -43,9 +51,12 @@ installer provisions installed-user credentials independently. Local
 virtual consoles, including the serial console, autolog in as `liveuser`;
 privileged commands still require the per-boot password.
 
-If provisioning fails, the account remains locked and the QEMU boot smoke
-check fails because it requires the service success marker. Inspect
-`journalctl -u sigmaos-live-credentials.service` in the live environment.
+If provisioning fails, the account remains locked. The current QEMU smoke test
+fails because it requires the service success marker. The available serial
+log confirms login targets are reached but does not identify why the service
+did not emit its marker; inspect
+`journalctl -u sigmaos-live-credentials.service` after resolving access to the
+failed-run artifact.
 
 ## Verification
 
@@ -57,15 +68,17 @@ bash scripts/ci/hygiene-checks.sh
 cargo test --offline
 ```
 
-The image build and QEMU boot jobs verify profile integration and require the
-live credential service to complete before the boot test passes.
+The image build succeeds. The latest QEMU credential boot check failed to see
+the service marker within 240 seconds, so do not claim Debian credential
+initialization as verified until that check passes.
 
 ## Current gaps and next work
 
 - QEMU and CI are the supported verification environment; physical hardware
   coverage is recorded separately in `README.md`.
-- Debian ISO build is CI-verified when its workflow completes. Boot, installer,
-  Secure Boot, and physical-device support are not claimed for that target yet.
+- Debian stable ISO build passes, but credential initialization currently
+  fails its QEMU smoke check. Installer, Secure Boot, and physical-device
+  support are not claimed for that target yet.
 - Develop a Debian-native installer integration and QEMU boot verification
   before presenting Debian media as installation-ready.
 - The component Wiki Git endpoint must be initialized through the repository
