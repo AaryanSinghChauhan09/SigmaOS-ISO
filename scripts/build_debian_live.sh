@@ -34,13 +34,14 @@ fi
 
 package_list="$PROFILE_DIR/package-lists/sigmaos.list.chroot"
 [[ -s "$package_list" ]] || { echo "Missing Debian live package list: $package_list" >&2; exit 1; }
-credential_service="$PROFILE_DIR/includes.chroot/etc/systemd/system/sigmaos-live-credentials.service"
+credential_service="$PROFILE_DIR/includes.chroot/usr/local/lib/systemd/system/sigmaos-live-credentials.service"
 credential_initializer="$PROFILE_DIR/includes.chroot/usr/local/sbin/sigmaos-init-live-credentials"
 password_reveal="$PROFILE_DIR/includes.chroot/usr/local/bin/sigmaos-live-password"
 desktop_autostart="$PROFILE_DIR/includes.chroot/etc/xdg/autostart/sigmaos-live-credential.desktop"
 credential_enablement="$PROFILE_DIR/includes.chroot/etc/systemd/system/multi-user.target.wants/sigmaos-live-credentials.service"
 [[ -s "$credential_service" && -x "$credential_initializer" && -x "$password_reveal" \
-   && -s "$desktop_autostart" && -L "$credential_enablement" ]] || {
+   && -s "$desktop_autostart" && -L "$credential_enablement" \
+   && "$(readlink "$credential_enablement")" == /usr/local/lib/systemd/system/sigmaos-live-credentials.service ]] || {
   echo "Debian live credential service, initializer, reveal command, or desktop autostart is missing." >&2
   exit 1
 }

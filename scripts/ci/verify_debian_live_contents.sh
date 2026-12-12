@@ -26,13 +26,13 @@ xorriso -osirrox on -indev "$iso" -extract /live/filesystem.squashfs "$squashfs"
 
 root="$work_dir/root"
 unsquashfs -f -d "$root" "$squashfs" \
-	etc/systemd/system/sigmaos-live-credentials.service \
+	usr/local/lib/systemd/system/sigmaos-live-credentials.service \
 	etc/systemd/system/multi-user.target.wants/sigmaos-live-credentials.service \
 	usr/local/sbin/sigmaos-init-live-credentials \
 	usr/local/bin/sigmaos-live-password \
 	etc/xdg/autostart/sigmaos-live-credential.desktop >/dev/null
 
-service="$root/etc/systemd/system/sigmaos-live-credentials.service"
+service="$root/usr/local/lib/systemd/system/sigmaos-live-credentials.service"
 enablement="$root/etc/systemd/system/multi-user.target.wants/sigmaos-live-credentials.service"
 for required_file in \
 	"$service" \
@@ -52,7 +52,7 @@ for executable in "$root/usr/local/sbin/sigmaos-init-live-credentials" "$root/us
 		exit 1
 	fi
 done
-[[ -L "$enablement" && "$(readlink "$enablement")" == ../sigmaos-live-credentials.service ]] || {
+[[ -L "$enablement" && "$(readlink "$enablement")" == /usr/local/lib/systemd/system/sigmaos-live-credentials.service ]] || {
 	echo "Debian live credential service is not enabled for multi-user.target" >&2
 	exit 1
 }
