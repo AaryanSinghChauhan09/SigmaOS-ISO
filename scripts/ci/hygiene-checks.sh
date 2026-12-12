@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# hygiene-checks.sh — repo guards for the Arch-derivative contract.
+# hygiene-checks.sh — image profile and security guards.
 # Runs on ubuntu-latest in repository-hygiene.yml; pure grep/test, no root.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -17,6 +17,10 @@ check() { # check <description> <command...>
 }
 
 echo "== SigmaOS-ISO hygiene checks =="
+
+# 0. Both supported live-image profiles remain structurally valid.
+check "Debian stable live profile validates" \
+    bash scripts/build_debian_live.sh --validate-only
 
 # 1. AUR/package-build helpers must not bypass pacman's user-review prompts.
 check "no makepkg --noconfirm in shipped helpers" \

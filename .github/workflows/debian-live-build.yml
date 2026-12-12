@@ -1,0 +1,42 @@
+name: Debian stable live image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'iso/debian-live/**'
+      - 'scripts/build_debian_live.sh'
+      - '.github/workflows/debian-live-build.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'iso/debian-live/**'
+      - 'scripts/build_debian_live.sh'
+      - '.github/workflows/debian-live-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-debian-live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install Debian live build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y debootstrap live-build xorriso
+      - name: Validate profile and live-build configuration
+        run: bash scripts/build_debian_live.sh --validate-only
+      - name: Build Debian stable hybrid ISO
+        run: sudo bash scripts/build_debian_live.sh --build
+      - name: Upload Debian ISO
+        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        with:
+          name: sigmaos-debian-stable-live-iso
+          path: |
+            out/debian/*.iso
+            out/debian/*.sha256
+          if-no-files-found: error
+          retention-days: 14

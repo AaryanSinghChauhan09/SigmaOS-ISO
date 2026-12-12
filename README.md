@@ -1,11 +1,13 @@
 # SigmaOS-ISO
 
 The bootable SigmaOS system: an Arch-based live ISO with a pre-configured
-SigmaOS-inspired Hyprland desktop, plus the installer and release pipeline.
-This is the repository that produces the downloadable `.iso`.
+Hyprland desktop and a Debian stable XFCE live image, plus the installer and
+release pipeline. This repository produces downloadable `.iso` images.
 
-SigmaOS is **not** a custom-kernel project — it ships the stock standard Linux
-kernel and official Arch packages (`pacman`).
+The Arch image ships the standard Linux kernel and Arch packages (`pacman`).
+The Debian live image uses the Debian stable kernel and APT packages. The
+existing installer currently targets the Arch image only; Debian installation
+is not yet supported.
 
 ## What you get
 
@@ -87,6 +89,24 @@ The ISO is produced by `mkarchiso` (archiso), which writes a hybrid
 MBR/GPT El Torito image with the EFI system partition appended as a GPT
 partition — the same mechanism official Arch ISOs use.
 
+### Debian stable live image
+
+The Debian target is a separate XFCE live image built from the stable suite.
+It uses the Debian kernel, APT, and live-boot/live-config stack. It does not
+currently include the SigmaOS installer.
+
+```bash
+# Validate the package profile without building:
+scripts/build_debian_live.sh --validate-only
+
+# On a Debian build host with live-build, debootstrap, and xorriso:
+sudo scripts/build_debian_live.sh --build
+```
+
+Output: `out/debian/sigmaos-debian-amd64.hybrid.iso`, with a SHA-256 file.
+The `debian-live-build.yml` workflow builds and uploads this image separately
+from the Arch release channel.
+
 ## Verification
 
 ```bash
@@ -111,6 +131,7 @@ qemu-system-x86_64 -m 4G -enable-kvm -cdrom out/*.iso
 ## Repository layout
 
 - `iso/archiso/` — archiso profile (packages, bootloader entries, airootfs)
+- `iso/debian-live/` — Debian stable live-build package profile
 - `iso_root/` — legacy installer bits, not consumed by the build (see `iso_root/README.md`)
 - `scripts/` — build, signing, reassembly, CI helpers, package inventory
 - `installer/` — experimental installer prototypes, quarantined (see `installer/README.md`)
@@ -226,5 +247,7 @@ Related SigmaOS **Core System** repositories:
 - [SigmaOS-sigma-sh](../SigmaOS-sigma-sh/README.md) — SigmaOS interactive userspace shell
 - [SigmaOS-sigma-sys](../SigmaOS-sigma-sys/README.md) — SigmaOS syscall ABI & userspace interface
 - [SigmaOS-initramfs](../SigmaOS-initramfs/README.md) — SigmaOS initramfs builder & hook planner
+- [SigmaOS-apt](../SigmaOS-apt/README.md) — APT command integration
+- [SigmaOS-dpkg](../SigmaOS-dpkg/README.md) — Debian package database and package operations
 - [SigmaOS-sigma-bootloader](../SigmaOS-sigma-bootloader/README.md) — SigmaOS bootloader
 - [SigmaOS-installer](../SigmaOS-installer/README.md) — SigmaOS system installer

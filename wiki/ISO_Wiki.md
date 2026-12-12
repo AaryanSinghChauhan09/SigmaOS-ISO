@@ -10,11 +10,25 @@ scripts produce the bootable artifact.
 ## Source map
 
 - `iso/archiso/`: packages, boot entries, live root filesystem, and profile
+- `iso/debian-live/`: Debian stable XFCE package profile
 - `scripts/build_archiso.sh`: profile validation and ISO build entry point
+- `scripts/build_debian_live.sh`: Debian live profile validation and hybrid ISO builder
 - `scripts/ci/`: boot, installer, firmware, and repository checks
 - `installer/gui_wizard.rs`: checked sysfs disk and partition discovery
 - `iso/archiso/airootfs/usr/local/bin/sigmaos-install`: canonical installer
 - `COMPONENT.toml`: component contract and maturity evidence
+
+## Debian stable live image
+
+The Debian profile builds a separate amd64 XFCE live image from the stable
+suite using the APT and live-boot/live-config stacks. Build with
+`sudo scripts/build_debian_live.sh --build`; the ISO and checksum are written
+to `out/debian/`. The dedicated `debian-live-build.yml` workflow builds and
+uploads it independently of Arch releases.
+
+The Debian image currently has no SigmaOS installer. The canonical installer
+and its disk safety/QEMU coverage remain attached to the Arch live image until
+a Debian-native installation path is implemented and verified.
 
 ## Live-session credential lifecycle
 
@@ -50,6 +64,10 @@ live credential service to complete before the boot test passes.
 
 - QEMU and CI are the supported verification environment; physical hardware
   coverage is recorded separately in `README.md`.
+- Debian ISO build is CI-verified when its workflow completes. Boot, installer,
+  Secure Boot, and physical-device support are not claimed for that target yet.
+- Develop a Debian-native installer integration and QEMU boot verification
+  before presenting Debian media as installation-ready.
 - The component Wiki Git endpoint must be initialized through the repository
   Wiki interface before these reviewed staging pages can be published there.
 - Keep published artifacts and rolling build metadata synchronized. Do not

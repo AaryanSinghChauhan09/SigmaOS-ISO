@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Build the Debian stable based SigmaOS live desktop image.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(dirname "$SCRIPT_DIR")"
+PROFILE_DIR="$ROOT_DIR/iso/debian-live/config"
+WORK_ROOT="$ROOT_DIR/work/debian-live"
+OUT_DIR="$ROOT_DIR/out/debian"
+IMAGE_NAME="sigmaos-debian"
+
+usage() {
+  cat <<'EOF'
+Usage: scripts/build_debian_live.sh [--validate-only | --build]
+
+  --validate-only  Check the profile and live-build configuration without
+                   acquiring packages or building an image.
+  --build          Build an amd64 hybrid live ISO from Debian stable.
+                   Requires root and live-build, debootstrap, and xorriso.
+EOF
+}
+
+mode="${1:---validate-only}"
+case "$mode" in
+  --validate-only|--build) ;;
+  -h|--help) usage; exit 0 ;;
+  *) usage >&2; exit 2 ;;
+esac
+if [[ $# -gt 1 ]]; then
+  usage >&2
+  exit 2
+fi
+
+package_list="$PROFILE_DIR/package-lists/sigmaos.list.chroot"
+[[ -s "$package_list" ]] || { echo "Missing Debian live package list: $package_list" >&2; exit 1; }
+if awk 'NF && $1 !~ /^#/ && $1 !~ /^[[:alnum:]][[:alnum:]+.-]*$/ { bad = 1 } END { exit bad }' "$package_list"; then
+  :
+else
+  echo "Package list contains an invalid entry: $package_list" >&2
+  exit 1
+fi
+for package in task-xfce-desktop live-boot live-config network-manager; do
+  grep -Fxq "$package" "$package_list" || {
+    echo "Required Debian live package is missing: $package" >&2
+    exit 1
+  }
+done
+
+for tool in lb; do
+  command -v "$tool" >/dev/null 2>&1 || {
+    echo "Required build tool not found: $tool" >&2
+    exit 1
+  }
+done
+
+configure_live_build() (
+  cd "$1"
+  lb config --ignore-system-defaults \
+    --distribution stable \
+    --architectures amd64 \
+    --binary-image iso-hybrid \
+    --iso-volume SIGMAOS_DEBIAN \
+    --apt-recommends true \
+    --debian-installer none \
+    --bootappend-live "boot=live components username=sigmaos hostname=sigmaos locales=en_US.UTF-8"
+)
+
+validate_live_build_config() {
+  local validation_dir
+  validation_dir="$(mktemp -d "${TMPDIR:-/tmp}/sigmaos-debian-profile.XXXXXX")"
+  trap 'rm -rf "$validation_dir"' RETURN
+  cp -a "$PROFILE_DIR/." "$validation_dir/"
+  (
+    configure_live_build "$validation_dir"
+  )
+}
+
+validate_live_build_config
+if [[ "$mode" == "--validate-only" ]]; then
+  package_count="$(awk 'NF && $1 !~ /^#/ { count++ } END { print count+0 }' "$package_list")"
+  echo "Debian stable live profile validated ($package_count packages)."
+  exit 0
+fi
+
+for tool in debootstrap xorriso; do
+  command -v "$tool" >/dev/null 2>&1 || {
+    echo "Required build tool not found: $tool" >&2
+    exit 1
+  }
+done
+[[ "$(id -u)" -eq 0 ]] || {
+  echo "Debian live-build must run as root; use sudo scripts/build_debian_live.sh --build" >&2
+  exit 1
+}
+
+mkdir -p "$WORK_ROOT" "$OUT_DIR"
+rm -rf "$WORK_ROOT/config" "$WORK_ROOT/auto" "$WORK_ROOT/local" \
+  "$WORK_ROOT/chroot" "$WORK_ROOT/binary" "$WORK_ROOT/cache" \
+  "$WORK_ROOT/.build" "$WORK_ROOT/.stage"
+cp -a "$PROFILE_DIR/." "$WORK_ROOT/"
+configure_live_build "$WORK_ROOT"
+cd "$WORK_ROOT"
+lb build 2>&1 | tee "$OUT_DIR/build.log"
+
+image="$WORK_ROOT/live-image-amd64.hybrid.iso"
+[[ -s "$image" ]] || { echo "live-build did not produce $image" >&2; exit 1; }
+size="$(stat -c '%s' "$image")"
+(( size >= 104857600 )) || { echo "ISO is suspiciously small: $size bytes" >&2; exit 1; }
+xorriso -indev "$image" -find / -maxdepth 0 >/dev/null
+output="$OUT_DIR/${IMAGE_NAME}-amd64.hybrid.iso"
+install -m 0644 "$image" "$output"
+sha256sum "$output" > "$output.sha256"
+echo "Validated Debian stable live ISO: $output ($size bytes)"
