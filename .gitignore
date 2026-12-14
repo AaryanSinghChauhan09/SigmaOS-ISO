@@ -21,7 +21,6 @@
 Thumbs.db
 
 # Documentation (per SigmaOS policy: docs in wiki)
-*.md
 !README.md
 !CONTRIBUTING.md
 !CODE_OF_CONDUCT.md
