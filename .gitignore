@@ -26,6 +26,9 @@ Thumbs.db
 !CONTRIBUTING.md
 !CODE_OF_CONDUCT.md
 !LICENSE
+!CHANGELOG.md
+!wiki/**
+!docs/**
 
 out/
 work/

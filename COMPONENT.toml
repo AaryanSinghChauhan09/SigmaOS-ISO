@@ -4,25 +4,78 @@
 
 [component]
 name = "sigmaos-iso"
-kind = "component"
-version = "0.1.0"
-format = "source"
 id = "sigmaos-iso"
+kind = "component"
+version = "0.2.0"
+format = "source"
 license = "GPL-3.0-or-later"
+description = "SigmaOS bootable live ISO — Arch + Debian images, installer, live tools"
 
 [component.metadata]
-category = "sigmaos"
+category = "distribution"
 branch = "main"
 docs = "github-wiki"
-description = "Bootable SigmaOS live images and installer pipeline for Arch and Debian stable"
 
 [contract]
-provides = ["component"]
-depends_on = []
+provides = ["live_iso", "installer"]
+depends_on = [
+  "SigmaOS-mirror",
+  "SigmaOS-update-system",
+  "SigmaOS-config-system",
+  "SigmaOS-security-hardening",
+  "SigmaOS-build-system",
+  "SigmaOS-recovery-system",
+  "SigmaOS-arch-system-optimizer",
+]
+
+[cross_references]
+consumes = [
+  "SigmaOS-mirror",
+  "SigmaOS-update-system",
+  "SigmaOS-config-system",
+  "SigmaOS-security-hardening",
+  "SigmaOS-build-system",
+  "SigmaOS-recovery-system",
+  "SigmaOS-arch-system-optimizer",
+  "SigmaOS-doctor",
+  "SigmaOS-welcome",
+  "SigmaOS-live-password",
+  "SigmaOS-first-boot",
+]
+consumed_by = []
+
+[capabilities]
+env_overrides = [
+  "SIGMAOS_SESSION",
+  "SIGMAOS_BOOTLOADER",
+  "SIGMAOS_KERNEL",
+  "SIGMAOS_SHELL",
+  "SIGMAOS_THEME",
+  "SIGMAOS_DM",
+  "SIGMAOS_ENCRYPT",
+  "SIGMAOS_LOCALE",
+  "SIGMAOS_KEYMAP",
+  "SIGMAOS_TIMEZONE",
+  "SIGMAOS_NONINTERACTIVE",
+  "SIGMAOS_LUKS_PASSPHRASE",
+]
+principles = [
+  "DRY",
+  "KISS",
+  "SOLID",
+  "Fail-Fast",
+  "Defensive-Programming",
+  "Atomic-Operations",
+  "Least-Privilege",
+  "Deterministic-Testing",
+  "Separation-of-Concerns",
+  "Single-Responsibility",
+]
+contract_version = "1.0.0"
 
 [maturity]
-status = "In Progress"
-test_evidence = "Arch live image and installer have QEMU CI coverage; Debian live-build configuration passes local validation and a dedicated image-build workflow is configured"
-next_milestone = "Boot and verify the Debian live image in QEMU; implement a Debian-native installer path"
+status = "implemented"
+test_evidence = "QEMU BIOS+UEFI boot CI, installer dry-run CI job (bash sigmaos-install --dry-run --confirm-disk /dev/null must exit 0), invalid env-var rejection CI job (SIGMAOS_SESSION=invalid --dry-run must exit 1), and installer-e2e install + snapshot rollback; local gates: bash -n on sigmaos-install/sigmaos-doctor, dry-run exit 0, invalid env exit 1, valid-session sweep exit 0, gen-swappable-docs regeneration diff clean, hygiene checks pass"
+next_milestone = "Debian-native installer path; Secure Boot enforcement verified on physical hardware"
 
 # ---

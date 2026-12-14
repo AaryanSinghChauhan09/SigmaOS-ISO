@@ -1,0 +1,43 @@
+name: Sync Wiki
+
+# Keeps the standalone SigmaOS-ISO-Wiki repository synchronised from the
+# canonical wiki/ directory in this repository. wiki/ is the source of
+# truth; the SigmaOS-ISO-Wiki repo is generated output. Runs only on main
+# so feature branches never publish documentation.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sync-wiki:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Push wiki/ pages to SigmaOS-ISO-Wiki
+        env:
+          # Prefer a dedicated PAT with wiki-repo write access; the
+          # per-repository GITHUB_TOKEN cannot push to a sibling repository.
+          WIKI_TOKEN: ${{ secrets.SIGMAOS_WIKI_TOKEN != '' && secrets.SIGMAOS_WIKI_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git config --global user.name "SigmaOS wiki sync"
+          git config --global user.email "sigmaos-wiki-sync@users.noreply.github.com"
+          remote="https://x-access-token:${WIKI_TOKEN}@github.com/AaryanSinghChauhan09/SigmaOS-ISO-Wiki.wiki.git"
+          rm -rf wiki-out
+          git clone "$remote" wiki-out
+          find wiki-out -mindepth 1 -maxdepth 1 -name '*.md' -delete
+          cp wiki/*.md wiki-out/
+          cd wiki-out
+          if [ -n "$(git status --porcelain)" ]; then
+            git add .
+            git commit -m "sync: wiki pages from SigmaOS-ISO@${GITHUB_SHA}"
+            git push origin master 2>/dev/null || git push origin main
+          else
+            echo "wiki already up to date"
+          fi

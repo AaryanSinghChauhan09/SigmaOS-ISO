@@ -64,6 +64,20 @@ check "canonical sigmaos-install present" \
 check "packages.x86_64 non-empty" \
     bash -c 'grep -qv "^#" iso/archiso/packages.x86_64 && grep -vq "^[[:space:]]*$" iso/archiso/packages.x86_64'
 
+# 8b. Swappable-component registry: single source of truth for installer
+# env-var validation and generated wiki docs; profile copy and live-image
+# copy must stay identical.
+check "swappable.toml present in profile and live image" \
+    bash -c 'test -s iso/archiso/swappable.toml && test -s iso/archiso/airootfs/usr/share/sigmaos/swappable.toml'
+check "swappable.toml profile and airootfs copies identical" \
+    bash -c 'cmp -s iso/archiso/swappable.toml iso/archiso/airootfs/usr/share/sigmaos/swappable.toml'
+check "swappable.toml covers installer choice env vars" \
+    bash -c 'for v in SESSION BOOTLOADER KERNEL SHELL THEME DM ENCRYPT; do grep -q "SIGMAOS_$v" iso/archiso/swappable.toml || exit 1; done'
+check "installer validates env overrides before disk work" \
+    bash -c 'grep -q "validate_env_overrides" iso/archiso/airootfs/usr/local/bin/sigmaos-install'
+# 8c. wiki/Swappable-Components.md must be regenerable from the registry.
+check "wiki/Swappable-Components.md matches swappable.toml" \
+    bash -c 'tmp=$(mktemp); bash scripts/gen-swappable-docs.sh "$tmp" >/dev/null && cmp -s "$tmp" wiki/Swappable-Components.md; rm -f "$tmp"'
 # 9. Quarantined trees must stay marked.
 check "installer/README.md marks tree experimental" \
     bash -c 'grep -qi "experimental" installer/README.md'

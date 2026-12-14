@@ -1,0 +1,55 @@
+# Swappable installer components — single source of truth.
+# Read by iso/archiso/airootfs/usr/local/bin/sigmaos-install to validate
+# SIGMAOS_* env-var overrides before any disk or partition operation, and
+# by scripts/gen-swappable-docs.sh to generate wiki/Swappable-Components.md.
+# A copy ships inside the live image at airootfs/usr/share/sigmaos/swappable.toml
+# (hygiene checks assert both copies stay identical).
+
+[[component]]
+subsystem = "session"
+env_var = "SIGMAOS_SESSION"
+default = "hyprland"
+valid = ["hyprland", "sway", "i3", "plasma"]
+description = "Desktop session / window manager"
+
+[[component]]
+subsystem = "bootloader"
+env_var = "SIGMAOS_BOOTLOADER"
+default = "grub"
+valid = ["grub", "systemd-boot"]
+description = "Boot loader"
+
+[[component]]
+subsystem = "kernel"
+env_var = "SIGMAOS_KERNEL"
+default = "linux"
+valid = ["linux", "linux-lts", "linux-zen", "linux-hardened"]
+description = "Linux kernel flavour"
+
+[[component]]
+subsystem = "shell"
+env_var = "SIGMAOS_SHELL"
+default = "bash"
+valid = ["bash", "zsh", "fish"]
+description = "Login shell"
+
+[[component]]
+subsystem = "theme"
+env_var = "SIGMAOS_THEME"
+default = "tokyo-night"
+valid = ["tokyo-night", "catppuccin", "gruvbox"]
+description = "Desktop colour theme"
+
+[[component]]
+subsystem = "dm"
+env_var = "SIGMAOS_DM"
+default = "none"
+valid = ["none", "sddm"]
+description = "Display manager (none = tty1 autologin)"
+
+[[component]]
+subsystem = "encrypt"
+env_var = "SIGMAOS_ENCRYPT"
+default = "none"
+valid = ["none", "luks"]
+description = "Full-disk encryption"
