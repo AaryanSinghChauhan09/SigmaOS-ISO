@@ -1,50 +1,39 @@
-name: Sync Wiki
+name: Sync wiki
 
-# Keeps the standalone SigmaOS-ISO-Wiki repository synchronised from the
-# canonical wiki/ directory in this repository. wiki/ is the source of
-# truth; the SigmaOS-ISO-Wiki repo is generated output. Runs only on main
-# so feature branches never publish documentation.
+# Pushes the contents of wiki/ to the GitHub wiki on every push to main.
+# Requires: GITHUB_TOKEN (automatically provided by GitHub Actions)
+
 on:
   push:
     branches: [main]
-  workflow_dispatch:
-
-permissions:
-  contents: read
+    paths:
+      - 'wiki/**'
 
 jobs:
   sync-wiki:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Checkout repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Push wiki/ pages to SigmaOS-ISO-Wiki
+      - name: Push wiki/ to GitHub wiki
         env:
-          # Prefer a dedicated PAT with wiki-repo write access; the
-          # per-repository GITHUB_TOKEN cannot push to a sibling repository.
-          WIKI_TOKEN: ${{ secrets.SIGMAOS_WIKI_TOKEN != '' && secrets.SIGMAOS_WIKI_TOKEN || secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{secrets.GITHUB_TOKEN}}
         run: |
-          set -euo pipefail
-          git config --global user.name "SigmaOS wiki sync"
-          git config --global user.email "sigmaos-wiki-sync@users.noreply.github.com"
-          remote="https://x-access-token:${WIKI_TOKEN}@github.com/AaryanSinghChauhan09/SigmaOS-ISO-Wiki.wiki.git"
-          rm -rf wiki-out
-          if ! git clone "$remote" wiki-out; then
-            if [ -z "${SIGMAOS_WIKI_TOKEN:-}" ]; then
-              echo "wiki sync skipped: no SIGMAOS_WIKI_TOKEN secret with SigmaOS-ISO-Wiki write access"
-              exit 0
-            fi
-            echo "FATAL: could not clone SigmaOS-ISO-Wiki with the provided token" >&2
-            exit 1
-          fi
-          find wiki-out -mindepth 1 -maxdepth 1 -name '*.md' -delete
-          cp wiki/*.md wiki-out/
-          cd wiki-out
-          if [ -n "$(git status --porcelain)" ]; then
-            git add .
-            git commit -m "sync: wiki pages from SigmaOS-ISO@${GITHUB_SHA}"
-            git push origin master 2>/dev/null || git push origin main
-          else
-            echo "wiki already up to date"
-          fi
+          git config --global user.email "actions@github.com"
+          git config --global user.name "GitHub Actions"
+
+          # Clone the wiki repository
+          git clone "https://x-access-token:${GITHUB_TOKEN}@github.com/AaryanSinghChauhan09/SigmaOS-ISO.wiki.git" /tmp/wiki
+
+          # Copy all wiki/ files into the wiki repo
+          cp -r wiki/. /tmp/wiki/
+
+          cd /tmp/wiki
+          git add -A
+          git diff --cached --quiet || git commit -m "docs: sync wiki from main [skip ci]"
+          git push origin master

@@ -1,0 +1,43 @@
+name: SigmaOS CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  shellcheck:
+    name: ShellCheck installer scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install shellcheck
+        run: sudo apt-get install -y shellcheck
+      - name: Run shellcheck
+        run: |
+          find iso/archiso/airootfs/usr/local/bin -name 'sigmaos-*' -type f \
+            | xargs shellcheck --severity=warning
+
+  dry-run-installer:
+    name: Dry-run installer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run dry-run install
+        run: |
+          bash iso/archiso/airootfs/usr/local/bin/sigmaos-install \
+            --dry-run --confirm-disk /dev/null
+          echo "Exit code: $?"
+
+  invalid-env-var:
+    name: Reject invalid env var
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assert exit 1 on invalid SIGMAOS_SESSION
+        run: |
+          SIGMAOS_SESSION=invalid \
+            bash iso/archiso/airootfs/usr/local/bin/sigmaos-install --dry-run \
+            && { echo "ERROR: expected exit 1, got exit 0"; exit 1; } \
+            || echo "Correctly rejected invalid env var (exit $?)"
