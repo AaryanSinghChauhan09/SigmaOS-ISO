@@ -6,19 +6,41 @@ All notable changes to SigmaOS-ISO are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [2026-12-14] — Debian live image expansion; swappable registry; wiki sync
 
 ### Added
-- Swappable component registry (`iso/archiso/swappable.toml`)
-- Wiki auto-sync via GitHub Actions
-- ShellCheck CI job for installer scripts
-- Dry-run installer CI job
-- Invalid env-var rejection CI job
-- `tools-sigmaos.sh` with `deps` subcommand
+- Swappable component registry (`iso/archiso/swappable.toml`) with seven
+  enumerated subsystems (session, bootloader, kernel, shell, theme, display
+  manager, encryption); single source of truth for installer validation and
+  generated documentation.
+- Wiki auto-sync via GitHub Actions (`sync-wiki.yml`): canonical `wiki/`
+  pages are pushed to the standalone SigmaOS-ISO-Wiki repository on every
+  push to `main`.
+- ShellCheck CI job (`ci.yml`) over all shipped `sigmaos-*` tools.
+- Installer dry-run CI job: `--dry-run --confirm-disk /dev/null` must exit 0
+  for every valid session value.
+- Invalid env-var rejection CI job: unrecognised `SIGMAOS_*` values must
+  exit 1 and print the valid list.
+- `tools-sigmaos.sh` with `deps`, `peers`, `link`, `check`, and `sync`
+  subcommands for fleet interconnect.
+- Debian stable live image package list expanded to match a Debian live
+  standard profile: non-free firmware (`firmware-linux-nonfree`,
+  `firmware-iwlwifi`, `firmware-atheros`, `firmware-realtek`,
+  `firmware-amd-graphics`, `firmware-misc-nonfree`), laptop power management
+  (`tlp`, `acpi`, `acpid`), full XFCE extras (`xfce4-terminal`,
+  `xfce4-screenshooter`, `xfce4-whiskermenu-plugin`, `xfce4-power-manager`,
+  `thunar`, `mousepad`, `ristretto`, `engrampa`), media stack (`vlc`,
+  `gstreamer1.0-plugins-good`), accessibility (`at-spi2-core`), security
+  hardening (`apparmor`, `apparmor-profiles`, `ufw`), fonts
+  (`fonts-liberation`, `fonts-noto`, `fonts-noto-color-emoji`), and
+  networking (`network-manager-gnome`, `wpasupplicant`).
 
 ### Changed
-- `sigmaos-doctor`: replaced `archlinux.org` ping with `1.1.1.1`; fixed summary footer docs URL
-- `sigmaos-install`: added `validate_env_overrides()` to reject unrecognised SIGMAOS_* values before any disk operation
+- `sigmaos-doctor`: replaced `archlinux.org` ping target with `1.1.1.1`;
+  fixed summary footer docs URL to point at the SigmaOS ISO wiki.
+- `sigmaos-install`: added `validate_env_overrides()` — rejects unrecognised
+  `SIGMAOS_*` values before any target-disk resolution, partitioning, or
+  formatting; exits 1 with the valid-value list while all disks are untouched.
 
 ## [2026-12-06] — Snapshot rollback CI
 

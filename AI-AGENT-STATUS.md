@@ -7,21 +7,22 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 ## Current working status
 
 - **Component:** SigmaOS-ISO
-- **Description:** (no description)
-- **Implementation:** Rust crate — 2 source file(s), ~78 LOC
-- **Language:** rust · **Maturity:** Stable
-- **Tests:** no `tests/` dir · **CI workflows:** 6
-- **Last commit:** fix(ci): skip ISO release publishing on pull requests (2026-12-11)
+- **Description:** Bootable SigmaOS system — Arch-based Hyprland live image, Debian stable XFCE live image, canonical installer (`sigmaos-install`), and verification pipeline.
+- **Implementation:** Rust crate — 2 source file(s), ~78 LOC; shell toolchain (installer, diagnostics, live tools) is the primary deliverable
+- **Language:** rust + bash · **Maturity:** Stable
+- **Tests:** installer dry-run CI, invalid-env CI, QEMU boot CI, installer E2E CI
+- **CI workflows:** 8 (`build-iso.yml`, `ci.yml`, `boot-smoke.yml`, `installer-e2e.yml`, `secureboot-e2e.yml`, `debian-live-build.yml`, `repository-hygiene.yml`, `sync-wiki.yml`)
+- **Last commit:** fix(ci): skip wiki sync gracefully when no cross-repo token is configured (2026-12-14)
 - **Working tree:** clean
 
 ## Connection status
 
 - **Origin:** https://github.com/AaryanSinghChauhan09/SigmaOS-ISO.git
 - **Unpushed commits:** 0
-- **Registry:** declared in COMPONENTS.toml
+- **Registry:** declared in `COMPONENT.toml`
 - **Interconnect:** `tools-sigmaos.sh` present
-- **Provides:** component
-- **Depends on:** —
+- **Provides:** `live_iso`, `installer`
+- **Depends on:** SigmaOS-mirror, SigmaOS-update-system, SigmaOS-config-system, SigmaOS-security-hardening, SigmaOS-build-system, SigmaOS-recovery-system, SigmaOS-arch-system-optimizer
 
 ## AI agent rules for future development
 
@@ -41,5 +42,12 @@ Fleet-wide rules (apply to every change in this repo):
   and `AGENTS.md` truthful and current.
 - Single `main` branch; feature branches only for work needing tests.
 - Never commit secrets/keys/tokens — env vars or a secret manager only.
-- Component docs live in the GitHub Wiki; this file is generated status,
-  not prose documentation.
+- Component docs live in the canonical `wiki/` directory; `sync-wiki.yml`
+  pushes them to the standalone SigmaOS-ISO-Wiki repo — never hand-edit
+  the wiki repository.
+- Installer safety: dry-run is the default; destructive operations require
+  both `--destructive` and `--confirm-disk <DEV>` as root; never weaken
+  that gate; keep `validate_env_overrides()` as the first check before any
+  disk operation.
+- Rolling release: never create release tags; `CHANGELOG.md` and
+  `wiki/Changelog.md` carry dated `[YYYY-MM-DD]` entries instead.

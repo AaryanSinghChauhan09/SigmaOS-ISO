@@ -1,0 +1,17 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# auto/config — live-build configuration for the SigmaOS Debian stable live image.
+# Invoked automatically by `lb config` when run from inside iso/debian-live/.
+# Mirrors the lb config call in scripts/build_debian_live.sh so the profile
+# is self-contained and reproducible without the build script wrapper.
+set -e
+
+lb config --ignore-system-defaults \
+  --mode debian \
+  --distribution stable \
+  --architectures amd64 \
+  --binary-image iso-hybrid \
+  --iso-volume SIGMAOS_DEBIAN \
+  --apt-recommends true \
+  --debian-installer none \
+  --bootappend-live "boot=live components username=sigmaos hostname=sigmaos locales=en_US.UTF-8"

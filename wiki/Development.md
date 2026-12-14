@@ -60,4 +60,6 @@ qemu-system-x86_64 \
 - NVIDIA proprietary driver installation paths
 - aarch64 / ARM target architecture
 - Physical hardware installs (agents run in QEMU only)
-- Debian installer (`debian-installer`) support
+- Debian-native installer: the Debian live image ships no `sigmaos-install`
+  or `sigmaos-*` tool suite yet; a `debootstrap`/APT-based installer path
+  is the next planned milestone for Debian image support
