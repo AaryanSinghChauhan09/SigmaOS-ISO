@@ -1,0 +1,7 @@
+[Unit]
+Description=SigmaOS Btrfs Snapshot Service
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/sigmaos-snapshot create systemd-scheduled

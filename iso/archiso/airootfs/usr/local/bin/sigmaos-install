@@ -24,6 +24,7 @@ while [[ $# -gt 0 ]]; do
             echo "Component selection (single-select on a real VT; env overrides for automation):"
             echo "  SIGMAOS_SESSION    hyprland | sway | i3 | plasma   (default hyprland)"
             echo "  SIGMAOS_BOOTLOADER grub | systemd-boot            (default grub)"
+            echo "  SIGMAOS_FIRMWARE bios | uefi                      (default: detect installer boot mode)"
             echo "  SIGMAOS_KERNEL     linux | linux-lts | linux-zen | linux-hardened (default linux)"
             echo "  SIGMAOS_SHELL      bash | zsh | fish               (default bash)"
             echo "  SIGMAOS_THEME      tokyo-night | catppuccin | gruvbox (waybar sessions)"
@@ -203,6 +204,7 @@ neovim bash zsh fish starship tmux lazygit \
 btop htop fastfetch tree fzf gum ripgrep fd bat jq eza zoxide duf procs dust \
 hyperfine gping doggo sd python python-pip \
 accountsservice upower power-profiles-daemon thermald powertop \
+tzdata \
 gamemode mangohud mesa vulkan-icd-loader lib32-mesa lib32-vulkan-icd-loader \
 chromium tpm2-tools \
 networkmanager network-manager-applet nm-connection-editor networkmanager-openvpn modemmanager iwd wpa_supplicant wireless_tools nftables bluez bluez-utils blueman \
@@ -279,16 +281,56 @@ if [ "$SESSION_CHOICE" != "plasma" ] && [ "$DM_CHOICE" = "sddm" ]; then
 else
     PKGS_SDDM=""
 fi
+
+# These values can come from either interactive prompts or environment
+# overrides. Validate them before displaying a plan or touching the disk;
+# later they are passed to the target chroot as data, never shell source.
+[[ "$SHELL_CHOICE" =~ ^(bash|zsh|fish)$ ]] || {
+    echo "Error: unsupported login shell '$SHELL_CHOICE'." >&2; exit 1;
+}
+[[ "$ENCRYPT_CHOICE" =~ ^(none|luks)$ ]] || {
+    echo "Error: unsupported encryption mode '$ENCRYPT_CHOICE'." >&2; exit 1;
+}
+[[ "$LOCALE_CHOICE" =~ ^[A-Za-z0-9][A-Za-z0-9_.@+-]*$ ]] || {
+    echo "Error: invalid locale '$LOCALE_CHOICE'." >&2; exit 1;
+}
+[[ "$KEYMAP_CHOICE" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || {
+    echo "Error: invalid keyboard layout '$KEYMAP_CHOICE'." >&2; exit 1;
+}
+[[ "$TIMEZONE_CHOICE" =~ ^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$ ]] || {
+    echo "Error: invalid timezone '$TIMEZONE_CHOICE'." >&2; exit 1;
+}
 PKGS="$BASE_PKGS $SESSION_PKGS$PKGS_SDDM"
 
 echo "[select] session=$SESSION_NAME ds=$DS_NAME bootloader=$BOOTLOADER kernel=$KERNEL_CHOICE dm=$DM_CHOICE shell=$SHELL_NAME theme=$THEME_CHOICE"
+
+# GRUB can install for either firmware mode. Auto-detect the live medium's
+# mode unless automation or a cross-mode install explicitly chooses a target.
+case "${SIGMAOS_FIRMWARE:-}" in
+    "")
+        if [[ -d /sys/firmware/efi ]]; then
+            INSTALL_FIRMWARE="uefi"
+        else
+            INSTALL_FIRMWARE="bios"
+        fi
+        ;;
+    bios|uefi) INSTALL_FIRMWARE="$SIGMAOS_FIRMWARE" ;;
+    *) echo "Error: SIGMAOS_FIRMWARE must be 'bios' or 'uefi'." >&2; exit 1 ;;
+esac
+if [[ "$BOOTLOADER_CHOICE" == "systemd-boot" && "$INSTALL_FIRMWARE" != "uefi" ]]; then
+    echo "Error: systemd-boot requires booting the installer in UEFI mode." >&2
+    echo "Reboot the live medium using its UEFI boot option, or select GRUB." >&2
+    exit 1
+fi
 
 if [[ $DRY_RUN -eq 1 ]]; then
     cat <<EOF
 [WARN] DRY RUN — nothing will be written.
 [PLAN] Disk:        $TARGET_DEV
-[PLAN]   p1: 1 GiB  FAT32   -> /boot   (EFI System Partition)
-[PLAN]   p2: rest   Btrfs   -> /       subvols: @ @home @snapshots @var_log @var_tmp
+[PLAN]   p1: 2 MiB  BIOS boot area (GPT embedding; unused for UEFI)
+[PLAN]   p2: 1 GiB  FAT32   -> /boot   (EFI System Partition)
+[PLAN]   p3: rest   Btrfs   -> /       subvols: @ @home @snapshots @var_log @var_tmp
+[PLAN] Firmware:    $INSTALL_FIRMWARE
 [PLAN] FS:          btrfs compress=zstd:3,noatime (+ SSD optimizations if detected)
 [PLAN] Bootloader:  $BOOTLOADER
 [PLAN] Kernel:      $KERNEL_CHOICE
@@ -308,24 +350,61 @@ fi
 [[ $EUID -eq 0 ]] || { echo "Error: destructive install must run as root." >&2; exit 1; }
 
 MNT=/mnt/sigmaos-target
+if findmnt -rn -o TARGET | awk -v root="$MNT" \
+    '$0 == root || index($0, root "/") == 1 { found = 1 } END { exit !found }'; then
+    echo "FATAL: $MNT or one of its subdirectories is already mounted." >&2
+    exit 1
+fi
+mkdir -p "$MNT"
+if find "$MNT" -mindepth 1 -maxdepth 1 -print -quit | grep -q .; then
+    echo "FATAL: mount directory $MNT is not empty; refusing to reuse it." >&2
+    exit 1
+fi
+
+LUKS_MAPPER_OPEN=0
+cleanup_install() {
+    local status=$?
+    trap - EXIT
+    local target
+    for target in "$MNT/boot" "$MNT/var/tmp" "$MNT/var/log" \
+                  "$MNT/.snapshots" "$MNT/home" "$MNT"; do
+        if mountpoint -q "$target" && ! umount "$target"; then
+            echo "WARNING: could not unmount $target during installer cleanup." >&2
+            [[ $status -ne 0 ]] || status=1
+        fi
+    done
+    if [[ $LUKS_MAPPER_OPEN -eq 1 ]] && ! cryptsetup close sigmaos_root; then
+        echo "WARNING: could not close the temporary SigmaOS encrypted root mapper." >&2
+        [[ $status -ne 0 ]] || status=1
+    fi
+    exit "$status"
+}
+trap cleanup_install EXIT
 
 
 echo "[1/9] Partitioning $TARGET_DEV (GPT)..."
 sgdisk --zap-all "$TARGET_DEV"
-sgdisk -n 1:0:+1024M -t 1:ef00 -c 1:SIGMAOS_EFI "$TARGET_DEV"
-sgdisk -n 2:0:0      -t 2:8300 -c 2:SIGMAOS_ROOT "$TARGET_DEV"
-[[ "$TARGET_DEV" =~ [0-9]$ ]] && { P_EFI="${TARGET_DEV}p1"; P_ROOT="${TARGET_DEV}p2"; } \
-                             || { P_EFI="${TARGET_DEV}1";  P_ROOT="${TARGET_DEV}2"; }
+sgdisk -n 1:0:+2M    -t 1:ef02 -c 1:SIGMAOS_BIOS_BOOT "$TARGET_DEV"
+sgdisk -n 2:0:+1024M -t 2:ef00 -c 2:SIGMAOS_EFI "$TARGET_DEV"
+sgdisk -n 3:0:0      -t 3:8300 -c 3:SIGMAOS_ROOT "$TARGET_DEV"
+if [[ "$TARGET_DEV" =~ [0-9]$ ]]; then
+    P_BIOS="${TARGET_DEV}p1"; P_EFI="${TARGET_DEV}p2"; P_ROOT="${TARGET_DEV}p3"
+else
+    P_BIOS="${TARGET_DEV}1"; P_EFI="${TARGET_DEV}2"; P_ROOT="${TARGET_DEV}3"
+fi
 
 # Force the kernel to re-read the partition table — sgdisk's BLKRRPART can
-# silently fail on loop devices and busy disks, leaving p1/p2 nodes absent.
+# silently fail on loop devices and busy disks, leaving p1/p2/p3 nodes absent.
 partprobe "$TARGET_DEV" 2>/dev/null || blockdev --rereadpt "$TARGET_DEV" 2>/dev/null || true
 udevadm settle --timeout=10 2>/dev/null || true
 for _ in $(seq 1 50); do
-    [[ -b "$P_EFI" && -b "$P_ROOT" ]] && break
+    [[ -b "$P_BIOS" && -b "$P_EFI" && -b "$P_ROOT" ]] && break
     sleep 0.2
 done
-[[ -b "$P_EFI" && -b "$P_ROOT" ]] || { echo "FATAL: partition nodes $P_EFI/$P_ROOT did not appear." >&2; exit 1; }
+[[ -b "$P_BIOS" && -b "$P_EFI" && -b "$P_ROOT" ]] || {
+    echo "FATAL: partition nodes $P_BIOS/$P_EFI/$P_ROOT did not appear." >&2
+    exit 1
+}
 
 echo "[2/9] Formatting partitions..."
 mkfs.vfat -F32 -n SIGMAOS_EFI "$P_EFI"
@@ -347,6 +426,7 @@ if [[ "$ENCRYPT_CHOICE" == "luks" ]]; then
         cryptsetup luksFormat --type luks2 "$P_ROOT"
         cryptsetup open "$P_ROOT" sigmaos_root
     fi
+    LUKS_MAPPER_OPEN=1
     ROOT_DEV=/dev/mapper/sigmaos_root
     LUKS_UUID="$(cryptsetup luksUUID "$P_ROOT")"
 fi
@@ -487,6 +567,10 @@ cp -a /etc/skel/. "$MNT/etc/skel/" 2>/dev/null || true
 # sigmaos-update / sigmaos-snapshot / sigmaos-secureboot / provisioning,
 # plus the theme switcher, AUR helper, mirror picker and welcome screen.
 mkdir -p "$MNT/usr/local/bin"
+[[ -x /usr/local/bin/sigmaos-snapshot ]] || {
+    echo "FATAL: required sigmaos-snapshot executable is missing from the live image." >&2
+    exit 1
+}
 # Ship every sigmaos-* tool (update, snapshot, rescue, menu, launchers,
 # doctor, ...) plus the few helpers that don't carry the prefix.
 for tool in /usr/local/bin/sigmaos-* /usr/local/bin/sigma-aur \
@@ -498,16 +582,31 @@ done
 [[ -d /usr/share/sigmaos ]] && cp -a /usr/share/sigmaos "$MNT/usr/share/"
 # sigmaos-update.service/.timer expect the tool; ship the units and enable
 # the weekly timer.
-for unit in sigmaos-update.service sigmaos-update.timer sigmaos-provision-owner.service sigmaos-paccache.service sigmaos-paccache.timer; do
+mkdir -p "$MNT/usr/lib/systemd/system"
+for unit in sigmaos-update.service sigmaos-update.timer sigmaos-provision-owner.service sigmaos-paccache.service sigmaos-paccache.timer sigmaos-snapshot.service sigmaos-snapshot.timer; do
     [[ -f "/usr/lib/systemd/system/$unit" ]] && \
         cp -a "/usr/lib/systemd/system/$unit" "$MNT/usr/lib/systemd/system/"
 done
+for unit in sigmaos-snapshot.service sigmaos-snapshot.timer; do
+    [[ -s "$MNT/usr/lib/systemd/system/$unit" ]] || {
+        echo "FATAL: required $unit unit was not installed into the target." >&2
+        exit 1
+    }
+done
+[[ -x "$MNT/usr/local/bin/sigmaos-snapshot" ]] || {
+    echo "FATAL: sigmaos-snapshot was not installed into the target." >&2
+    exit 1
+}
 mkdir -p "$MNT/etc/systemd/system/timers.target.wants"
-for timer in sigmaos-update.timer sigmaos-paccache.timer; do
+for timer in sigmaos-update.timer sigmaos-paccache.timer sigmaos-snapshot.timer; do
     [[ -f "$MNT/usr/lib/systemd/system/$timer" ]] && \
         ln -sf /usr/lib/systemd/system/$timer \
             "$MNT/etc/systemd/system/timers.target.wants/$timer"
 done
+[[ -L "$MNT/etc/systemd/system/timers.target.wants/sigmaos-snapshot.timer" ]] || {
+    echo "FATAL: could not enable the SigmaOS snapshot timer in the target." >&2
+    exit 1
+}
 
 # Daily security-update timer (sigmaos-auto-update) — the live ISO ships it
 # under /etc/systemd/system; carry it into the installed system and enable.
@@ -551,6 +650,28 @@ echo "[7/9] Configuring bootloader ($BOOTLOADER) + initramfs..."
 # Kernel artifact names are consumed inside the single-quoted arch-chroot
 # shells below; export so the inner bash inherits them.
 export K_VMLINUZ K_INITRD K_PRESET
+export INSTALL_FIRMWARE TARGET_DEV
+BOOT_OPTIONS="root=LABEL=SIGMAOS_ROOT rootflags=subvol=@ rw quiet splash"
+if [[ "$ENCRYPT_CHOICE" == "luks" && -n "$LUKS_UUID" ]]; then
+    BOOT_OPTIONS="cryptdevice=UUID=$LUKS_UUID:sigmaos_root root=/dev/mapper/sigmaos_root rootflags=subvol=@ rw quiet splash"
+    export LUKS_UUID
+    # The encrypt hook runs after block discovery and before filesystems.
+    arch-chroot "$MNT" env INSTALL_LUKS_UUID="$LUKS_UUID" bash -s <<'SIGMAOS_LUKS_SETUP'
+set -euo pipefail
+printf 'sigmaos_root UUID=%s none discard\n' "$INSTALL_LUKS_UUID" > /etc/crypttab
+chmod 600 /etc/crypttab
+sed -i -E '/^HOOKS=/ {
+    s/\<encrypt\>//g
+    s/[[:space:]]+/ /g
+    s/ filesystems/ encrypt filesystems/
+}' /etc/mkinitcpio.conf
+grep -Eq '^HOOKS=.* encrypt filesystems' /etc/mkinitcpio.conf || {
+    echo "FATAL: could not place encrypt before filesystems in mkinitcpio hooks." >&2
+    exit 1
+}
+SIGMAOS_LUKS_SETUP
+fi
+export BOOT_OPTIONS
 # Kernel packages are expected to ship /etc/mkinitcpio.d/<flavor>.preset,
 # but installs have been observed landing with an empty mkinitcpio.d —
 # mkinitcpio -P then skips every image ("No kernel version specified")
@@ -590,9 +711,19 @@ LDR
         title   SigmaOS
         linux   /$K_VMLINUZ
         initrd  /$K_INITRD
-        options root=LABEL=SIGMAOS_ROOT rootflags=subvol=@ rw quiet splash
+        options $BOOT_OPTIONS
 ENT
-        bootctl install 2>/dev/null || true
+        if ! bootctl install 2>/dev/null; then
+            echo "warning: UEFI NVRAM registration failed; checking removable-media fallback" >&2
+        fi
+        [[ -s /boot/EFI/BOOT/BOOTX64.EFI ]] || {
+            echo "FATAL: systemd-boot removable-media fallback is missing." >&2
+            exit 1
+        }
+        [[ -s /boot/loader/entries/sigmaos.conf ]] || {
+            echo "FATAL: SigmaOS systemd-boot entry is missing." >&2
+            exit 1
+        }
     '
 else
 arch-chroot "$MNT" bash -c '
@@ -604,13 +735,21 @@ arch-chroot "$MNT" bash -c '
     [[ -e "/boot/$K_VMLINUZ" ]] || cp /usr/lib/modules/*/vmlinuz "/boot/$K_VMLINUZ"
     mkinitcpio -P
     [[ -s "/boot/$K_INITRD" ]] || { echo "FATAL: $K_INITRD missing after mkinitcpio -P" >&2; exit 1; }
-    # Install GRUB for UEFI into the ESP mounted at /boot. Some VMs and
-    # containers lack efivarfs, so fall back to --no-nvram (files land on
-    # the ESP; firmware picks them up via the removable path or manual entry).
-    grub-install --target=x86_64-efi --efi-directory=/boot \
-        --bootloader-id=SigmaOS --recheck || \
-    grub-install --target=x86_64-efi --efi-directory=/boot \
-        --bootloader-id=SigmaOS --recheck --no-nvram
+    if [[ -n "${LUKS_UUID:-}" ]]; then
+        printf "GRUB_CMDLINE_LINUX=\"\${GRUB_CMDLINE_LINUX:+\$GRUB_CMDLINE_LINUX }cryptdevice=UUID=%s:sigmaos_root root=/dev/mapper/sigmaos_root rootflags=subvol=@\"\n" "$LUKS_UUID" >> /etc/default/grub
+    fi
+    if [[ "$INSTALL_FIRMWARE" == "uefi" ]]; then
+        # Install GRUB for UEFI into the ESP mounted at /boot. Some VMs and
+        # systems lack efivarfs, so fall back to --no-nvram; the removable
+        # media fallback below keeps the installation bootable without NVRAM.
+        grub-install --target=x86_64-efi --efi-directory=/boot \
+            --bootloader-id=SigmaOS --recheck || \
+        grub-install --target=x86_64-efi --efi-directory=/boot \
+            --bootloader-id=SigmaOS --recheck --no-nvram
+    else
+        # GPT BIOS boot requires the unformatted EF02 partition created above.
+        grub-install --target=i386-pc --recheck "$TARGET_DEV"
+    fi
     grub-mkconfig -o /boot/grub/grub.cfg
     # Deploy the removable-media fallback loader \EFI\BOOT\BOOTX64.EFI.
     # efibootmgr cannot register an NVRAM entry when efivarfs is absent
@@ -638,31 +777,31 @@ fi
 # enable/disable inside a chroot ("Running in chroot, enabling command is
 # disabled"), so the enables must run from the installer via --root= against
 # the target tree — in-chroot calls silently enabled nothing, leaving
-# installed systems with no NetworkManager, nftables, or display manager.
-# Enable per-unit: a single missing unit makes systemctl abort the whole
-# transaction (verified: no symlinks written, RC=1), which would silently
-# reproduce the dead-service bug for every other unit.
-for unit in NetworkManager.service bluetooth.service apparmor.service \
-    nftables.service fstrim.timer avahi-daemon.service \
-    systemd-timesyncd.service logrotate.timer earlyoom.service thermald.service; do
-    systemctl --root="$MNT" enable "$unit" >/dev/null 2>&1 || \
-        echo "  [warn] could not enable $unit on target" >&2
-done
-
-# LUKS installs: write /etc/crypttab and ensure the mkinitcpio encrypt hook
-# runs before filesystems so the initramfs can unlock the root device.
-# The passphrase is requested interactively at boot (crypttab option `none`).
-if [[ "$ENCRYPT_CHOICE" == "luks" && -n "$LUKS_UUID" ]]; then
-    arch-chroot "$MNT" bash -c "
-        printf 'sigmaos_root UUID=%s none discard\n' '$LUKS_UUID' > /etc/crypttab
-        chmod 600 /etc/crypttab
-        if ! grep -qw 'encrypt' /etc/mkinitcpio.conf; then
-            sed -i 's/^HOOKS=(/HOOKS=(encrypt /' /etc/mkinitcpio.conf
-        fi
-        mkinitcpio -P >/dev/null 2>&1 || true
-    "
-    echo "[7/9] LUKS crypttab + mkinitcpio encrypt hook configured"
+# installed systems without networking, firewall, or the selected greeter.
+# A failure to enable these required services invalidates the install; optional
+# hardware and maintenance services can still be skipped with a warning.
+[[ -s "$MNT/etc/nftables.conf" ]] || {
+    echo "FATAL: target nftables.conf is missing; refusing an unprotected install." >&2
+    exit 1
+}
+CORE_UNITS=(NetworkManager.service nftables.service systemd-timesyncd.service \
+    bluetooth.service apparmor.service fstrim.timer avahi-daemon.service \
+    logrotate.timer earlyoom.service thermald.service)
+if [[ "$DM_CHOICE" == "sddm" ]]; then
+    CORE_UNITS+=(sddm.service)
 fi
+for unit in "${CORE_UNITS[@]}"; do
+    if systemctl --root="$MNT" enable "$unit" >/dev/null 2>&1; then
+        continue
+    fi
+    case "$unit" in
+        NetworkManager.service|nftables.service|systemd-timesyncd.service|sddm.service)
+            echo "FATAL: required service $unit could not be enabled in the target." >&2
+            exit 1
+            ;;
+        *) echo "  [warn] could not enable optional $unit on target" >&2 ;;
+    esac
+done
 
 echo "[8/9] First-boot configuration..."
 read -rsp "Root password (leave empty to set later): " ROOT_PW || true
@@ -682,17 +821,30 @@ while :; do
     [[ "$USER_PW" == "$USER_PW2" ]] && break
     echo "Passwords do not match — try again." >&2
 done
-arch-chroot "$MNT" bash -c "
-    useradd -m -G wheel,audio,video,storage,input -s /bin/$SHELL_CHOICE '$USERNAME' 2>/dev/null || true
-    echo '$USERNAME ALL=(ALL) ALL' > /etc/sudoers.d/$USERNAME
-    chmod 440 /etc/sudoers.d/$USERNAME
-    echo '$LOCALE_CHOICE UTF-8' > /etc/locale.gen
+arch-chroot "$MNT" env \
+    INSTALL_USERNAME="$USERNAME" \
+    INSTALL_SHELL="$SHELL_CHOICE" \
+    INSTALL_LOCALE="$LOCALE_CHOICE" \
+    INSTALL_KEYMAP="$KEYMAP_CHOICE" \
+    INSTALL_TIMEZONE="$TIMEZONE_CHOICE" \
+    bash -s <<'SIGMAOS_CHROOT_SETUP'
+set -euo pipefail
+useradd -m -G wheel,audio,video,storage,input -s "/bin/$INSTALL_SHELL" "$INSTALL_USERNAME"
+printf '%s ALL=(ALL) ALL\n' "$INSTALL_USERNAME" > "/etc/sudoers.d/$INSTALL_USERNAME"
+chmod 440 "/etc/sudoers.d/$INSTALL_USERNAME"
+printf '%s UTF-8\n' "$INSTALL_LOCALE" > /etc/locale.gen
     locale-gen
-    localectl set-locale LANG=$LOCALE_CHOICE 2>/dev/null || echo "LANG=$LOCALE_CHOICE" > /etc/locale.conf
-    localectl set-keymap $KEYMAP_CHOICE 2>/dev/null || printf 'KEYMAP=%s\n' "$KEYMAP_CHOICE" > /etc/vconsole.conf
-    timedatectl set-timezone $TIMEZONE_CHOICE 2>/dev/null || ln -sf "/usr/share/zoneinfo/$TIMEZONE_CHOICE" /etc/localtime
-    echo 'sigmaos' > /etc/hostname
-"
+localectl set-locale "LANG=$INSTALL_LOCALE" 2>/dev/null || printf 'LANG=%s\n' "$INSTALL_LOCALE" > /etc/locale.conf
+localectl set-keymap "$INSTALL_KEYMAP" 2>/dev/null || printf 'KEYMAP=%s\n' "$INSTALL_KEYMAP" > /etc/vconsole.conf
+if [[ -e "/usr/share/zoneinfo/$INSTALL_TIMEZONE" ]]; then
+    timedatectl set-timezone "$INSTALL_TIMEZONE" 2>/dev/null \
+        || ln -sf "/usr/share/zoneinfo/$INSTALL_TIMEZONE" /etc/localtime
+else
+    echo "Timezone is not installed in the target: $INSTALL_TIMEZONE" >&2
+    exit 1
+fi
+printf 'sigmaos\n' > /etc/hostname
+SIGMAOS_CHROOT_SETUP
 printf '%s:%s\n' "$USERNAME" "$USER_PW" | arch-chroot "$MNT" chpasswd
 unset USER_PW USER_PW2 ROOT_PW
 
@@ -799,7 +951,6 @@ chown -R "$USERNAME:$USERNAME" "$MNT/home/$USERNAME/.config/environment.d" 2>/de
 # sessions when selected; it auto-detects session .desktop files. Sway/i3/
 # Plasma ship their own via packages — only Hyprland needs one written.
 if [ "$DM_CHOICE" = "sddm" ]; then
-    systemctl --root="$MNT" enable sddm.service 2>/dev/null || true
     if [ "$SESSION_CHOICE" = "hyprland" ]; then
         mkdir -p "$MNT/usr/share/wayland-sessions"
         cat > "$MNT/usr/share/wayland-sessions/sigmaos-hyprland.desktop" <<'DSK'

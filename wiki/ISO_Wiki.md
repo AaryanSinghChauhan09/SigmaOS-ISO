@@ -18,6 +18,47 @@ scripts produce the bootable artifact.
 - `iso/archiso/airootfs/usr/local/bin/sigmaos-install`: canonical installer
 - `COMPONENT.toml`: component contract and maturity evidence
 
+The installer validates all selectable shell, encryption, locale, keyboard,
+and timezone values before destructive work. Configuration values cross the
+chroot boundary as environment data rather than being inserted into a root
+shell program.
+
+For LUKS installs, the installer generates the `encrypt` initramfs hook after
+block discovery, writes the LUKS UUID to `crypttab`, and adds the mapper root
+and unlock parameters to the selected bootloader entry. The encrypted path
+still requires a full QEMU install and boot run before it is treated as
+verified.
+
+The systemd-boot path checks both the SigmaOS loader entry and the removable
+media fallback binary after attempting firmware registration. If NVRAM
+registration is unavailable, installation may continue only when those
+fallback boot files are present.
+
+The installer reserves a GPT BIOS boot partition and selects the GRUB target
+from the mode used to boot the live medium. Set `SIGMAOS_FIRMWARE=bios|uefi`
+to target a different firmware mode (the installer QEMU flow uses this to
+configure UEFI while direct-booting the live kernel). BIOS mode installs
+`i386-pc` GRUB to the selected disk; UEFI mode installs `x86_64-efi` GRUB to
+the EFI system partition. systemd-boot is refused for a BIOS target. The BIOS
+install path is implemented but still needs a full QEMU install and first-boot
+verification; current full-install evidence is UEFI.
+
+Target service enablement is fail-fast for NetworkManager, nftables,
+systemd-timesyncd, and the selected SDDM greeter. Missing required units or a
+missing target firewall configuration stop installation; optional hardware
+and maintenance services can still be skipped with a warning.
+
+The installer refuses to reuse a mounted or non-empty `/mnt/sigmaos-target`.
+An exit handler unmounts its target filesystems from deepest to shallowest and
+closes the LUKS mapper opened by that run, including after an installation
+error. This cleanup path still needs a full installer QEMU run.
+
+For installed Btrfs systems, the installer copies `sigmaos-snapshot.service`
+and `sigmaos-snapshot.timer` from the live image and enables the weekly timer.
+The snapshot service is a non-persistent oneshot so each timer activation can
+run a new snapshot. The timer path has not yet been verified by a post-install
+QEMU assertion.
+
 ## Debian stable live image
 
 The Debian profile builds a separate amd64 XFCE live image from the stable
@@ -30,13 +71,13 @@ The Debian image currently has no SigmaOS installer. The canonical installer
 and its disk safety/QEMU coverage remain attached to the Arch live image until
 a Debian-native installation path is implemented and verified.
 
-The Debian image includes a systemd oneshot service intended to replace the
-live account's shared password with a random value after live-config runs. The
-password handoff uses a live-user-private directory under volatile `/run`, and
-an XFCE autostart terminal consumes and displays it once. The current QEMU
-check reaches Debian's login targets but does not observe the credential-ready
-marker; this startup integration is unresolved and the security flow is not
-verified for Debian yet.
+The Debian image runs a systemd oneshot service after live-config to replace the
+live account's shared password with a random value. The handoff uses a
+live-user-private directory under volatile `/run`, and an XFCE autostart
+terminal consumes and displays it once. The current build workflow validates
+the service files in the image and boots the ISO in QEMU, requiring the
+credential-ready marker. Build, content audit, and credential boot passed at
+commit `d3221ebe`.
 
 ## Live-session credential lifecycle
 
@@ -51,33 +92,32 @@ installer provisions installed-user credentials independently. Local
 virtual consoles, including the serial console, autolog in as `liveuser`;
 privileged commands still require the per-boot password.
 
-If provisioning fails, the account remains locked. The current QEMU smoke test
-fails because it requires the service success marker. The available serial
-log confirms login targets are reached but does not identify why the service
-did not emit its marker; inspect
-`journalctl -u sigmaos-live-credentials.service` after resolving access to the
-failed-run artifact.
+If provisioning fails, the account remains locked and the systemd unit fails;
+the QEMU check fails unless the initializer reaches its success marker. The
+Debian live target remains unverified for installation because it does not yet
+include an installer.
 
 ## Verification
 
 Run repository checks before merging:
 
 ```sh
-bash -n iso/archiso/airootfs/usr/local/bin/sigmaos-init-live-credentials
+bash -n iso/archiso/airootfs/usr/local/bin/sigmaos-install
 bash scripts/ci/hygiene-checks.sh
 cargo test --offline
 ```
 
-The image build succeeds. The latest QEMU credential boot check failed to see
-the service marker within 240 seconds, so do not claim Debian credential
-initialization as verified until that check passes.
+The Debian build workflow validates the image contents and requires the
+credential-ready marker during QEMU boot. Its latest run at `d3221ebe` passed
+all three steps. The Arch installer BIOS path still needs a separate full
+install and first-boot QEMU run.
 
 ## Current gaps and next work
 
 - QEMU and CI are the supported verification environment; physical hardware
   coverage is recorded separately in `README.md`.
-- Debian stable ISO build passes, but credential initialization currently
-  fails its QEMU smoke check. Installer, Secure Boot, and physical-device
+- Debian stable ISO build, content audit, and per-boot credential QEMU check
+  passed at commit `d3221ebe`. Installer, Secure Boot, and physical-device
   support are not claimed for that target yet.
 - Develop a Debian-native installer integration and QEMU boot verification
   before presenting Debian media as installation-ready.

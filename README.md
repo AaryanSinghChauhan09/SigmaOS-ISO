@@ -17,6 +17,9 @@ is not yet supported.
 - `sigmaos-doctor` — one-command health check (session, network, audio, disk, updates)
 - `sigmaos-welcome` — first-login cheatsheet
 - `sigmaos-install` — installer (dry-run by default; destructive steps are guarded).
+  It refuses a busy/non-empty target mount directory and cleans up installer
+  mounts and any LUKS mapper it opened when the run exits; this cleanup change
+  still needs a full-install QEMU run.
   Interactive installs offer single-select choices for session/DE+WM
   (Hyprland, Sway, i3, KDE Plasma), bootloader (GRUB, systemd-boot),
   login shell/dotfiles (bash, zsh, fish), and color theme
@@ -109,10 +112,10 @@ sudo scripts/build_debian_live.sh --build
 
 Output: `out/debian/sigmaos-debian-amd64.hybrid.iso`, with a SHA-256 file.
 The `debian-live-build.yml` workflow builds the image and runs a QEMU check for
-per-boot credential initialization. The current image build passes, but that
-credential check does not yet see the service marker; the Debian credential
-flow remains unverified until the startup issue is resolved. The workflow keeps
-Debian artifacts separate from the Arch release channel.
+per-boot credential initialization. The build, credential-content audit, and
+QEMU credential boot check passed at commit `d3221ebe`. The workflow keeps
+Debian artifacts separate from the Arch release channel. The Debian target
+still has no installer; it is verified as live media, not installation media.
 
 ## Verification
 
@@ -166,6 +169,7 @@ tested (firmware mode, GPU, kernel, session, result).
 | QEMU (TCG) | BIOS + UEFI | virtual | ISO boot → live Hyprland render | Pass (CI) |
 | QEMU (TCG) | UEFI | virtual | `sigmaos-install --dry-run` disk safety | Pass (CI) |
 | QEMU (TCG) | UEFI | virtual | Full install + first boot + snapshot rollback | Pass (installer-e2e, 2026-12-06) |
+| QEMU (TCG) | BIOS | virtual | Full GRUB install + first boot | Not yet verified |
 | Physical hardware | — | — | — | Untested — experimental until verified |
 
 Untested: Secure Boot enforcement on enrolled hardware, NVIDIA/hybrid
@@ -176,7 +180,8 @@ graphics, LUKS+TPM unlock, suspend/resume, HiDPI/multi-monitor.
 - **Firewall:** `nftables` ships `/etc/nftables.conf` — inbound default-deny,
   outbound allow, established/related return traffic permitted. Enabled by
   `sigmaos-install` (`systemctl enable nftables`). Extend per-service rules
-  in that file rather than disabling the table.
+  in that file rather than disabling the table. Installation stops if the
+  firewall config is absent or the required firewall unit cannot be enabled.
 - **Bluetooth:** `bluetoothd` is enabled by default (desktop expectation).
   Disable with `systemctl disable --now bluetooth` if unused.
 - **Printing:** CUPS is not enabled by default; install/enable `cups` only
@@ -185,7 +190,9 @@ graphics, LUKS+TPM unlock, suspend/resume, HiDPI/multi-monitor.
   `sigmaos-install` offers SDDM as an opt-in greeter (`SIGMAOS_DM=sddm`).
 - **Services:** `systemd-timesyncd` (clock sync), `avahi-daemon` (`.local`
   mDNS), `logrotate.timer`, and weekly `sigmaos-paccache` (keeps last 3
-  package versions) are enabled on live and installed systems.
+  package versions) are enabled on live and installed systems. Installed
+  systems also enable the persistent weekly `sigmaos-snapshot.timer`; its
+  oneshot service is inactive between timer runs.
 - **Hardware support:** fingerprint readers (`fprintd`), Thunderbolt
   (`bolt`), firmware updates (`fwupd`), `sof-firmware` audio, WWAN
   (`modemmanager`), and the NetworkManager OpenVPN plugin are included.
@@ -204,6 +211,10 @@ graphics, LUKS+TPM unlock, suspend/resume, HiDPI/multi-monitor.
 - Full OS installation is CI-verified end-to-end in QEMU (UEFI, blank
   disk, serial-driven prompts, first boot, snapshot rollback); physical
   hardware installs remain experimental until listed in the matrix above.
+- The installer has a BIOS GRUB path, but only its UEFI full-install path has
+  QEMU evidence. It follows the live medium's mode by default; set
+  `SIGMAOS_FIRMWARE=bios|uefi` to target another firmware mode.
+  systemd-boot requires UEFI.
 - Snapshot/rollback is verified end-to-end in QEMU via
   `installer-e2e.yml`; physical-hardware rollback is untested.
 
