@@ -35,10 +35,19 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Install shellcheck
         run: sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck >/dev/null
+      - name: Collect shell scripts (skip ELF binaries shipped in airootfs)
+        run: |
+          : > /tmp/sigmaos-scripts.txt
+          for f in iso/archiso/airootfs/usr/local/bin/sigmaos-*; do
+            if [ -f "$f" ] && [ "$(head -c2 "$f")" = '#!' ]; then
+              echo "$f" >> /tmp/sigmaos-scripts.txt
+            fi
+          done
+          cat /tmp/sigmaos-scripts.txt
       - name: Fail on shellcheck error-severity findings
-        run: shellcheck -S error iso/archiso/airootfs/usr/local/bin/sigmaos-*
+        run: xargs -a /tmp/sigmaos-scripts.txt shellcheck -S error
       - name: Report all shellcheck findings (advisory)
-        run: shellcheck iso/archiso/airootfs/usr/local/bin/sigmaos-* || true
+        run: xargs -a /tmp/sigmaos-scripts.txt shellcheck || true
 
   installer-dry-run:
     runs-on: ubuntu-latest
@@ -73,7 +82,8 @@ jobs:
           if SIGMAOS_BOOTLOADER=invalid bash "$installer" --dry-run; then
             echo "FATAL: installer accepted SIGMAOS_BOOTLOADER=invalid" >&2; exit 1
           fi
-          SIGMAOS_SESSION=invalid bash "$installer" --dry-run 2>&1 | grep -q 'Valid values:'
+          out="$(SIGMAOS_SESSION=invalid bash "$installer" --dry-run 2>&1 || true)"
+          grep -q 'Valid values:' <<<"$out"
 
   swappable-docs:
     runs-on: ubuntu-latest

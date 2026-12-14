@@ -157,7 +157,7 @@ EOF
     else
         err "Failed to update mirror list"
         # Restore backup if exists
-        if [[ -f "$MIRRORLIST.backup."* ]]; then
+        if compgen -G "${MIRRORLIST}.backup.*" > /dev/null; then
             latest_backup=$(ls -t "$MIRRORLIST.backup."* | head -1)
             mv "$latest_backup" "$MIRRORLIST"
             warn "Restored backup mirrorlist"

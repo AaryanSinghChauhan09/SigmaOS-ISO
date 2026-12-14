@@ -108,7 +108,7 @@ for pkg in $INSTALLED; do
     INSTALLED_VER=$(pacman -Q "$pkg" 2>/dev/null | cut -d' ' -f2 || echo "")
 
     # Get available version from sync db
-    if [[ -f "$TMPDIR/sync/"*.db ]]; then
+    if compgen -G "${TMPDIR}/sync/*.db" > /dev/null; then
         AVAILABLE_VER=$(pacman -Si "$pkg" 2>/dev/null | grep "^Version" | cut -d':' -f2 | tr -d ' ' || echo "")
 
         if [[ -n "$AVAILABLE_VER" && "$AVAILABLE_VER" != "$INSTALLED_VER" ]]; then
