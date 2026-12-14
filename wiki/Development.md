@@ -1,129 +1,63 @@
 # Development
 
-Building, testing, and changing SigmaOS-ISO. Everything here runs from a
-checkout of `main`; the repository is a rolling release, so there are no
-version branches to track.
+## Building the ISO
 
-## Building the Arch live image
-
-Docker path (works on Ubuntu/Debian hosts):
+### Docker build (recommended)
 
 ```bash
-scripts/build_archiso.sh --validate-only   # profile validation only
-scripts/build_archiso.sh --docker          # full build in a container
+docker run --rm --privileged \
+  -v "$(pwd)":/build \
+  -w /build \
+  archlinux:latest \
+  bash -c "pacman -Sy --noconfirm archiso && mkarchiso -v -w /tmp/work -o out iso/archiso"
 ```
 
-Native path (standard Linux host with the `archiso` toolchain installed):
+### Native build
+
+Requires an Arch Linux host with `archiso` installed.
 
 ```bash
-sudo scripts/build_archiso.sh --native
+sudo mkarchiso -v -w /tmp/work -o out iso/archiso
 ```
 
-Output lands in `out/sigmaos-desktop-<date>-x86_64.iso`. The build fails if
-the ISO is missing, suspiciously small, or not a readable ISO9660 image.
-
-## Building the Debian live image
+## Local testing with QEMU
 
 ```bash
-scripts/build_debian_live.sh --validate-only   # profile validation only
-sudo scripts/build_debian_live.sh --build       # needs live-build + xorriso
+# BIOS boot
+qemu-system-x86_64 -cdrom out/sigmaos-*.iso -m 2G -boot d
+
+# UEFI boot (requires OVMF)
+qemu-system-x86_64 \
+  -bios /usr/share/ovmf/OVMF.fd \
+  -cdrom out/sigmaos-*.iso \
+  -m 2G -boot d
 ```
 
-Output lands in `out/debian/`. The Debian image is XFCE on the Debian
-stable kernel/APT stack and currently ships no installer.
+## CI jobs
 
-## Verifying locally
+| Job | Trigger | What it checks |
+|-----|---------|----------------|
+| shellcheck | push, PR | ShellCheck over `iso/archiso/airootfs/usr/local/bin/sigmaos-*` |
+| dry-run-installer | push, PR | `bash sigmaos-install --dry-run --confirm-disk /dev/null` exits 0 |
+| invalid-env-var | push, PR | `SIGMAOS_SESSION=invalid bash sigmaos-install --dry-run` exits 1 |
+| QEMU BIOS boot | push to main | ISO boots to live shell under QEMU BIOS |
+| QEMU UEFI boot | push to main | ISO boots to live shell under QEMU UEFI+OVMF |
+| snapshot-rollback | push to main | Snapshot rollback smoke test |
 
-Direct kernel/initramfs boot test (fast; no firmware emulation):
+## AI-agent rules
 
-```bash
-bash scripts/ci/qemu_iso_boot.sh out/*.iso
-```
+**Domain**: live ISO build scripts and the `sigmaos-install` installer.
 
-Real firmware boot test (SeaBIOS + OVMF, requires serial-console markers):
+**Principles**:
+1. All paths in scripts must be absolute or explicitly relative to a documented working directory.
+2. Every SIGMAOS_* environment variable must be validated against `swappable.toml` before use.
+3. Commits must include a description of what was tested and the result.
+4. No commit may remove an existing validation guard.
+5. Script changes must pass ShellCheck before commit.
 
-```bash
-bash scripts/ci/qemu_firmware_boot.sh out/*.iso both
-```
-
-Both run in CI on every ISO build; releases of rolling images are gated on
-them.
-
-Installer safety checks without any virtual machine:
-
-```bash
-# Dry run must plan and exit 0 without touching a disk:
-bash iso/archiso/airootfs/usr/local/bin/sigmaos-install --dry-run --confirm-disk /dev/null
-
-# Every valid session value must also plan cleanly:
-for s in hyprland sway i3 plasma; do
-  SIGMAOS_SESSION=$s bash iso/archiso/airootfs/usr/local/bin/sigmaos-install \
-    --dry-run --confirm-disk /dev/null
-done
-
-# An unrecognised override must exit 1 listing the valid values:
-SIGMAOS_SESSION=invalid bash iso/archiso/airootfs/usr/local/bin/sigmaos-install --dry-run
-```
-
-These are exactly the assertions the CI `installer-dry-run` and
-`installer-invalid-env` jobs make.
-
-Regenerating swappable-component documentation after editing
-`iso/archiso/swappable.toml` (keep the airootfs copy identical, then commit
-both plus the regenerated page):
-
-```bash
-scripts/gen-swappable-docs.sh
-cmp iso/archiso/swappable.toml \
-    iso/archiso/airootfs/usr/share/sigmaos/swappable.toml
-```
-
-Repository hygiene (live-credential guards, firewall defaults, registry and
-generated-docs consistency):
-
-```bash
-bash scripts/ci/hygiene-checks.sh
-```
-
-## AI-agent rules for this repository
-
-Agents changing SigmaOS-ISO must treat the installer domain as safety
-critical:
-
-- The installer defaults to dry-run. Destructive operations require BOTH
-  `--destructive` and `--confirm-disk <DEV>` as root; never weaken that
-  gate, and never make a dry run write outside `/tmp`.
-- Validate every `SIGMAOS_*` environment override against
-  `iso/archiso/swappable.toml` before any disk or partition operation, and
-  exit 1 with the valid-value list on unrecognised input.
-- Keep the registry the single source of truth: edit the TOML, then
-  regenerate `wiki/Swappable-Components.md`; keep the airootfs copy
-  byte-identical.
-- The live credential chain is random-per-boot and consumed on read; do
-  not introduce default passwords, tokens, keys, or persistent copies.
-- Ship secure defaults: default-deny inbound nftables, LUKS2 as the
-  opt-in encryption path, locked `root` in the live image.
-- SigmaOS identity only in user-facing output; no upstream project or
-  foreign distribution names in installer or diagnostics strings.
-- Rolling release: never create release tags; `CHANGELOG.md` and the wiki
-  carry dated `[unreleased]`/`[YYYY-MM-DD]` entries instead.
-- Docs live in the canonical `wiki/` directory; the standalone wiki
-  repository is generated by `sync-wiki.yml` and must not be hand-edited.
-- Rust changes must keep `#![forbid(unsafe_code)]`, pass
-  `cargo fmt --check`, `cargo clippy -- -D warnings`, and `cargo test`;
-  shell changes must pass `bash -n` and shellcheck.
-
-## Known gaps
-
-- Secure Boot enforcement is verified only in QEMU/OVMF with test
-  (snakeoil) keys; enforcement on real enrolled hardware is untested.
-- NVIDIA and hybrid GPU systems are experimental and untested.
-- aarch64/ARM is not supported; images are x86_64 only.
-- Physical hardware installs, snapshot rollback on physical hardware,
-  suspend/resume, and HiDPI/multi-monitor remain unverified — QEMU evidence
-  is the ceiling of the support claim.
-- GitHub release tags predating the rolling-release model still exist on
-  the repository; they are deprecated, documented as to-be-removed, and no
-  new tags are cut.
-- The Debian live image has no installer yet; installation support is
-  Arch-image only until a Debian-native path is implemented and verified.
+**Known gaps** (out of scope for automated agents):
+- Secure Boot on hardware with enrolled custom keys
+- NVIDIA proprietary driver installation paths
+- aarch64 / ARM target architecture
+- Physical hardware installs (agents run in QEMU only)
+- Debian installer (`debian-installer`) support

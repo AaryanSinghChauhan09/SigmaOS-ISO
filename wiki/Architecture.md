@@ -1,82 +1,47 @@
 # Architecture
 
-SigmaOS-ISO is the integration root of the SigmaOS desktop fleet: it
-consumes the specced Rust components and the extracted tool repositories,
-and produces the bootable live images plus the installer that deploys the
-installed system.
+## Component Map
+
+SigmaOS-ISO is the root component. It consumes eleven downstream components.
 
 ```mermaid
 graph TD
-    ISO["SigmaOS-ISO<br/>Arch + Debian live images"]
-    INSTALL["sigmaos-install<br/>airootfs/usr/local/bin"]
-    DOCTOR["SigmaOS-doctor<br/>extracted tool repo"]
-    WELCOME["SigmaOS-welcome<br/>extracted tool repo"]
-    LIVEPASS["SigmaOS-live-password<br/>extracted tool repo"]
-    FIRSTBOOT["SigmaOS-first-boot"]
-    MIRROR["SigmaOS-mirror"]
-    UPDATE["SigmaOS-update-system"]
-    CFG["SigmaOS-config-system"]
-    SEC["SigmaOS-security-hardening"]
-    BUILD["SigmaOS-build-system"]
-    RECOVERY["SigmaOS-recovery-system"]
-    OPT["SigmaOS-arch-system-optimizer"]
-
-    ISO --> INSTALL
-    ISO --> DOCTOR
-    ISO --> WELCOME
-    ISO --> LIVEPASS
-    ISO --> FIRSTBOOT
-    INSTALL -->|mirror probe before pacstrap| MIRROR
-    INSTALL -->|post-install update timer| UPDATE
-    INSTALL -->|initial declarative config| CFG
-    INSTALL -->|initial hardening posture| SEC
-    INSTALL -->|initial btrfs snapshot| RECOVERY
-    INSTALL -->|sysctl tuning after install| OPT
-    BUILD -->|builds packages consumed by the image| ISO
-    DOCTOR -->|reads update status| UPDATE
-    DOCTOR -->|reads security posture| SEC
-    WELCOME -->|first-boot welcome| FIRSTBOOT
+  ISO[sigmaos-iso]
+  ISO --> mirror[SigmaOS-mirror]
+  ISO --> update[SigmaOS-update-system]
+  ISO --> config[SigmaOS-config-system]
+  ISO --> security[SigmaOS-security-hardening]
+  ISO --> build[SigmaOS-build-system]
+  ISO --> recovery[SigmaOS-recovery-system]
+  ISO --> optimizer[SigmaOS-arch-system-optimizer]
+  ISO --> doctor[SigmaOS-doctor]
+  ISO --> welcome[SigmaOS-welcome]
+  ISO --> livepass[SigmaOS-live-password]
+  ISO --> firstboot[SigmaOS-first-boot]
 ```
 
-## Repository contents
+## Component Descriptions
 
-| Path | Role |
-|---|---|
-| `iso/archiso/` | Arch live image profile: package set, boot entries, airootfs overlay, `swappable.toml` registry |
-| `iso/archiso/airootfs/usr/local/bin/sigmaos-install` | Canonical installer (dry-run by default, destructive path gated) |
-| `iso/archiso/airootfs/usr/local/bin/sigmaos-doctor` | Live-image diagnostics copy of the `SigmaOS-doctor` component |
-| `iso/archiso/airootfs/usr/local/bin/sigmaos-welcome` | First-login cheatsheet copy of the `SigmaOS-welcome` component |
-| `iso/archiso/airootfs/usr/local/bin/sigmaos-live-password` | Per-boot password reveal copy of the `SigmaOS-live-password` component |
-| `iso/archiso/airootfs/usr/share/sigmaos/swappable.toml` | Live-image copy of the swappable-component registry |
-| `iso/debian-live/` | Debian stable XFCE live-build package profile |
-| `scripts/` | Build, signing, reassembly, wiki generation, and CI helpers |
-| `installer/`, `iso_root/` | Quarantined experimental/legacy trees, not consumed by the build |
+| Component | Role |
+|-----------|------|
+| SigmaOS-mirror | Pacman mirror selection and ranking |
+| SigmaOS-update-system | System update orchestration, snapshot rollback |
+| SigmaOS-config-system | Dotfile and configuration management |
+| SigmaOS-security-hardening | nftables firewall rules, hardening profiles |
+| SigmaOS-build-system | ISO build scripts, Docker build environment |
+| SigmaOS-recovery-system | Recovery shell, chroot helpers |
+| SigmaOS-arch-system-optimizer | Performance tuning, kernel parameter management |
+| SigmaOS-doctor | Health check and diagnostic tool |
+| SigmaOS-welcome | First-run welcome script |
+| SigmaOS-live-password | Per-boot randomised live session password |
+| SigmaOS-first-boot | Post-install first-boot configuration wizard |
 
-## Cross-component wiring
+## Design Decisions
 
-The graph above is mirrored in machine-readable manifests:
+**Rolling release over point releases.** SigmaOS ships a single rolling image. The `rolling` Git tag always points to the latest snapshot. This avoids maintaining multiple release branches and ensures users always install from an up-to-date base.
 
-- `COMPONENT.toml` in SigmaOS-ISO declares `consumes` for the seven specced
-  Rust components (`SigmaOS-mirror`, `SigmaOS-update-system`,
-  `SigmaOS-config-system`, `SigmaOS-security-hardening`,
-  `SigmaOS-build-system`, `SigmaOS-recovery-system`,
-  `SigmaOS-arch-system-optimizer`) plus `SigmaOS-doctor`,
-  `SigmaOS-welcome`, `SigmaOS-live-password`, and `SigmaOS-first-boot`.
-  `consumed_by` is empty: the ISO is the leaf of the dependency graph.
-- Back-wiring: each of the seven specced Rust repositories lists
-  `"SigmaOS-ISO"` in its own `COMPONENT.toml` `consumed_by` array, so the
-  edge is visible from both ends and fleet tooling (`tools-sigmaos.sh`)
-  can resolve the graph in either direction.
-- `tools-sigmaos.sh` in SigmaOS-ISO lists the seven Rust repositories as
-  deps; its `check` command verifies each resolves to a sibling checkout.
+**Swappable subsystems via environment variables.** Key subsystems (session, bootloader, kernel, shell, theme, display manager, encryption) are overridable at install time via `SIGMAOS_*` environment variables. Valid values are declared in `iso/archiso/swappable.toml` and enforced by `sigmaos-install` before any disk operation.
 
-## Verification architecture
+**AI-agent boundaries.** The domain of automated agents is limited to the live ISO and installer layer. Agents do not interact with physical hardware installs, Secure Boot on enrolled hardware, NVIDIA-specific paths, or aarch64 targets. See [Development](Development.md) for the full rules.
 
-- ISO build workflows produce the Arch and Debian images.
-- QEMU jobs verify BIOS and UEFI boot, firmware-level boot, and desktop
-  rendering from the built ISO.
-- Installer jobs verify the dry-run safety property, environment-override
-  validation, and (on a weekly/`workflow_dispatch` cadence) a full
-  destructive install, first boot, and snapshot rollback inside QEMU.
-- Hygiene jobs guard the live credential mechanism, firewall defaults,
-  package manifest, and registry/docs consistency.
+**Single-repo governance.** Each component lives in its own repository and declares its dependencies in `COMPONENT.toml`. The ISO repository is the integration point and does not duplicate component logic.
