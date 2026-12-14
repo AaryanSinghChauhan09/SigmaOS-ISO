@@ -47,7 +47,15 @@ is not yet supported.
 
 ## Download
 
-Releases: <https://github.com/AaryanSinghChauhan09/SigmaOS-ISO/releases>
+Rolling image: the latest image is built from `main` on every push and
+published as rolling build output — download it from the
+[rolling ISO build workflow](https://github.com/AaryanSinghChauhan09/SigmaOS-ISO/actions/workflows/build-iso.yml)
+or the project download page
+(<https://aaryansinghchauhan09.github.io/Sigma/download.html>).
+
+The GitHub *Releases* page is **not** the download entry point: SigmaOS-ISO is
+a rolling release, and the historical release tags and split release assets
+there are deprecated under the rolling model and slated for removal.
 
 The ISO is published as split parts (`*.part00`, `*.part01`, …) to stay under
 GitHub's 2 GiB asset limit. Reassemble and verify:

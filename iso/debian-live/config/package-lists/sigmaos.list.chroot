@@ -1,13 +1,72 @@
 # SigmaOS Debian stable live desktop package set.
+# ── Live-boot infrastructure ─────────────────────────────────────────────────
 task-xfce-desktop
 live-boot
 live-config
 live-config-systemd
+# ── Networking ───────────────────────────────────────────────────────────────
 network-manager
+network-manager-gnome
+wireless-tools
+wpasupplicant
+# ── Core utilities ───────────────────────────────────────────────────────────
 sudo
-xfce4-terminal
-firefox-esr
 curl
+wget
 git
 ca-certificates
+bash-completion
+man-db
+# ── Firmware (free + non-free for broad hardware support, Debian-style) ──────
 firmware-linux
+firmware-linux-free
+firmware-linux-nonfree
+firmware-misc-nonfree
+firmware-iwlwifi
+firmware-atheros
+firmware-realtek
+firmware-amd-graphics
+# ── XFCE desktop extras (Debian live standard additions) ─────────────────────
+xfce4-terminal
+xfce4-screenshooter
+xfce4-whiskermenu-plugin
+xfce4-pulseaudio-plugin
+xfce4-power-manager
+thunar
+thunar-archive-plugin
+mousepad
+ristretto
+gvfs
+gvfs-backends
+engrampa
+# ── Fonts (Liberation metric-compatible + Noto for Unicode coverage) ─────────
+fonts-liberation
+fonts-noto
+fonts-noto-color-emoji
+# ── Web browser ──────────────────────────────────────────────────────────────
+firefox-esr
+# ── Media ────────────────────────────────────────────────────────────────────
+vlc
+gstreamer1.0-plugins-good
+gstreamer1.0-plugins-base
+gstreamer1.0-alsa
+pulseaudio
+pavucontrol
+# ── Hardware / power management (Debian task-laptop inspired) ────────────────
+acpi
+acpid
+tlp
+# ── Accessibility (required by Debian live standard profile) ─────────────────
+at-spi2-core
+# ── Security hardening (AppArmor — mirrors Debian default-enabled posture) ───
+apparmor
+apparmor-profiles
+ufw
+# ── Archive / file management ────────────────────────────────────────────────
+zip
+unzip
+p7zip-full
+# ── System tools ─────────────────────────────────────────────────────────────
+htop
+rsync
+openssh-client

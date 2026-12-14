@@ -36,6 +36,9 @@ while [[ $# -gt 0 ]]; do
             echo "  SIGMAOS_LUKS_PASSPHRASE  passphrase for LUKS (else prompted)"
             echo "  SIGMAOS_NONINTERACTIVE=1   skip all menus (use env/defaults)"
             echo "  Init=systemd and package manager=pacman are fixed."
+            echo ""
+            echo "Any SIGMAOS_* value outside the registry's valid list makes the"
+            echo "installer print the valid values and exit 1 before touching a disk."
             exit 0 ;;
         *) [[ -z "$TARGET_DEV" ]] && TARGET_DEV="$1"; shift ;;
     esac
@@ -44,13 +47,88 @@ done
 echo "=========================================================="
 echo "  SigmaOS Installer — Btrfs + selectable desktop stack"
 echo "=========================================================="
+# --- Environment override validation -----------------------------------------
+# Validate every SIGMAOS_* env override against the swappable-component
+# registry (swappable.toml) BEFORE any target-disk resolution, partitioning,
+# or formatting: an unrecognised value must abort with the valid list while
+# the disks are still untouched. Registry lookup order: explicit override,
+# the live-image copy under /usr/share/sigmaos, then the repository layout
+# (developer/CI checkouts run the script straight from the profile tree).
+SWAPPABLE_TOML=""
+find_swappable_toml() {
+    local dir cand
+    dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+    for cand in \
+        "${SIGMAOS_SWAPPTABLE:-}" \
+        "/usr/share/sigmaos/swappable.toml" \
+        "$dir/../../../../../swappable.toml" \
+        "$dir/../../../../swappable.toml" \
+        "$dir/../../../swappable.toml"; do
+        if [ -n "$cand" ] && [ -r "$cand" ]; then
+            SWAPPABLE_TOML="$cand"
+            return 0
+        fi
+    done
+    return 1
+}
+
+validate_env_overrides() {
+    find_swappable_toml || {
+        echo "Error: swappable component registry (swappable.toml) not found." >&2
+        exit 1
+    }
+    local env_var valid_list value
+    while IFS=$'\t' read -r env_var valid_list; do
+        [ -n "${env_var:-}" ] || continue
+        value="${!env_var:-}"
+        [ -n "$value" ] || continue
+        case " $valid_list " in
+            *" $value "*) ;;
+            *)
+                echo "Error: $env_var has unrecognised value '$value'." >&2
+                echo "  Valid values: $valid_list" >&2
+                echo "  Nothing has been written — no disk was touched." >&2
+                exit 1 ;;
+        esac
+    done < <(awk '
+        function flush() { if (ev != "") printf "%s\t%s\n", ev, vs }
+        /^\[\[component\]\]/ { flush(); ev = ""; vs = ""; next }
+        /^[[:space:]]*env_var[[:space:]]*=/ {
+            s = $0; sub(/^[^=]*=/, "", s); gsub(/["[:space:]]/, "", s); ev = s
+        }
+        /^[[:space:]]*valid_values[[:space:]]*=/ {
+            s = $0; sub(/^[^=]*=/, "", s)
+            gsub(/["[:space:]]/, "", s); gsub(/\|/, " ", s); vs = s
+        }
+        /^[[:space:]]*valid[[:space:]]*=/ && !/^[[:space:]]*valid_values[[:space:]]*=/ {
+            s = $0; sub(/^[^=]*=/, "", s)
+            gsub(/,/, " ", s); gsub(/[][" \t]+/, " ", s)
+            sub(/^ /, "", s); sub(/ $/, "", s); vs = s
+        }
+        END { flush() }
+    ' "$SWAPPABLE_TOML")
+}
+
+validate_env_overrides
+
 
 if [[ -z "$TARGET_DEV" ]]; then
-    echo "Available storage devices:"
-    lsblk -dpno NAME,SIZE,MODEL 2>/dev/null | grep -v "loop" || true
-    read -rp "Target disk (e.g. /dev/vda): " TARGET_DEV
+    if [[ -t 0 ]]; then
+        echo "Available storage devices:"
+        lsblk -dpno NAME,SIZE,MODEL 2>/dev/null | grep -v "loop" || true
+        read -rp "Target disk (e.g. /dev/vda): " TARGET_DEV || TARGET_DEV=""
+    else
+        # Non-interactive invocation (CI/automation): a dry run only needs a
+        # planning label, so reuse the confirmed-disk token as the target.
+        TARGET_DEV="${CONFIRM_DISK_MATCH:-}"
+    fi
 fi
-[[ -n "$TARGET_DEV" && -b "$TARGET_DEV" ]] || { echo "Error: '$TARGET_DEV' is not a block device." >&2; exit 1; }
+[[ -n "$TARGET_DEV" ]] || { echo "Error: no target disk given — pass a DEVICE argument or --confirm-disk DEV." >&2; exit 1; }
+# A dry run never opens the device, so a non-block planning token (CI uses
+# /dev/null) is acceptable; the destructive path keeps the strict check.
+if [[ $DRY_RUN -eq 0 ]]; then
+    [[ -b "$TARGET_DEV" ]] || { echo "Error: '$TARGET_DEV' is not a block device." >&2; exit 1; }
+fi
 
 # Refuse to touch the disk hosting the live/active root.
 ACTIVE_ROOT_SRC="$(findmnt -no SOURCE / 2>/dev/null || true)"

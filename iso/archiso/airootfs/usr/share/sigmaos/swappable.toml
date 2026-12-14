@@ -1,0 +1,52 @@
+# Swappable component registry for SigmaOS-ISO
+# Each entry declares a subsystem that can be overridden at build/install time
+# via the corresponding environment variable.
+
+[[component]]
+subsystem    = "session"
+env_var      = "SIGMAOS_SESSION"
+default      = "hyprland"
+valid_values = "hyprland|sway|i3|plasma"
+description  = "Wayland compositor / desktop session. hyprland is the SigmaOS default tiling compositor."
+
+[[component]]
+subsystem    = "bootloader"
+env_var      = "SIGMAOS_BOOTLOADER"
+default      = "grub"
+valid_values = "grub|systemd-boot"
+description  = "Boot loader installed on the target system. grub supports both BIOS and UEFI; systemd-boot requires UEFI."
+
+[[component]]
+subsystem    = "kernel"
+env_var      = "SIGMAOS_KERNEL"
+default      = "linux"
+valid_values = "linux|linux-lts|linux-zen|linux-hardened"
+description  = "Kernel package installed on the target system."
+
+[[component]]
+subsystem    = "shell"
+env_var      = "SIGMAOS_SHELL"
+default      = "bash"
+valid_values = "bash|zsh|fish"
+description  = "Default interactive shell for new users."
+
+[[component]]
+subsystem    = "theme"
+env_var      = "SIGMAOS_THEME"
+default      = "tokyo-night"
+valid_values = "tokyo-night|catppuccin|gruvbox"
+description  = "System-wide colour theme applied to the terminal, compositor, and GTK/Qt apps."
+
+[[component]]
+subsystem    = "dm"
+env_var      = "SIGMAOS_DM"
+default      = "none"
+valid_values = "none|sddm"
+description  = "Display manager. none means auto-login to the configured session via a systemd service."
+
+[[component]]
+subsystem    = "encrypt"
+env_var      = "SIGMAOS_ENCRYPT"
+default      = "none"
+valid_values = "none|luks"
+description  = "Full-disk encryption method. luks uses LUKS2 with the passphrase from SIGMAOS_LUKS_PASSPHRASE."

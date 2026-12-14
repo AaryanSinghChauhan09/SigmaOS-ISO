@@ -81,7 +81,7 @@ section "Network"
 if systemctl is-active --quiet NetworkManager 2>/dev/null; then
   ok "NetworkManager active"
   ip -br addr show 2>/dev/null | awk 'NR>1 && $2!="DOWN" {print "      " $1" "$3}' | head -5
-  if ping -c1 -W3 archlinux.org >/dev/null 2>&1; then
+  if ping -c1 -W3 1.1.1.1 >/dev/null 2>&1; then
     ok "Internet connectivity"
   else
     warn "No internet connectivity — check Wi-Fi/Ethernet"
@@ -122,7 +122,7 @@ if command -v pacman >/dev/null 2>&1; then
     ok "No pending package updates"
   fi
 else
-  bad "pacman not found — not an Arch-based system?"
+  bad "package manager not found — cannot check for pending updates"
 fi
 
 section "System Services"
@@ -221,7 +221,7 @@ else
   printf '  \033[31mFailures found — review [FAIL] items above.\033[0m\n'
   printf '  Logs: journalctl -b -p err\n'
 fi
-printf '  Docs: https://github.com/AaryanSinghChauhan09/sigmaos-wiki-staging/wiki\n\n'
+printf '  Docs: https://github.com/AaryanSinghChauhan09/SigmaOS-ISO/wiki\n\n'
 [ "$FAIL" -eq 1 ] && exit 2
 [ "$WARN" -eq 1 ] && exit 1
 exit 0

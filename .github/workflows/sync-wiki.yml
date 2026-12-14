@@ -1,0 +1,39 @@
+name: Sync wiki
+
+# Pushes the contents of wiki/ to the GitHub wiki on every push to main.
+# Requires: GITHUB_TOKEN (automatically provided by GitHub Actions)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'wiki/**'
+
+jobs:
+  sync-wiki:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Push wiki/ to GitHub wiki
+        env:
+          GITHUB_TOKEN: ${{secrets.GITHUB_TOKEN}}
+        run: |
+          git config --global user.email "actions@github.com"
+          git config --global user.name "GitHub Actions"
+
+          # Clone the wiki repository
+          git clone "https://x-access-token:${GITHUB_TOKEN}@github.com/AaryanSinghChauhan09/SigmaOS-ISO.wiki.git" /tmp/wiki
+
+          # Copy all wiki/ files into the wiki repo
+          cp -r wiki/. /tmp/wiki/
+
+          cd /tmp/wiki
+          git add -A
+          git diff --cached --quiet || git commit -m "docs: sync wiki from main [skip ci]"
+          git push origin master

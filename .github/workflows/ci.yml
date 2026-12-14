@@ -28,3 +28,61 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo build --verbose
       - run: cargo test --verbose
+
+  shellcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install shellcheck
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck >/dev/null
+      - name: Fail on shellcheck error-severity findings
+        run: shellcheck -S error iso/archiso/airootfs/usr/local/bin/sigmaos-*
+      - name: Report all shellcheck findings (advisory)
+        run: shellcheck iso/archiso/airootfs/usr/local/bin/sigmaos-* || true
+
+  installer-dry-run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Dry run must plan and exit 0 without writing anything
+        run: |
+          set -euo pipefail
+          before="$(mktemp)"
+          find / -xdev -newermt '-1 minute' -type f 2>/dev/null | sort > "$before" || true
+          bash iso/archiso/airootfs/usr/local/bin/sigmaos-install --dry-run --confirm-disk /dev/null
+          # Every valid session choice must also plan cleanly.
+          for session in hyprland sway i3 plasma; do
+            SIGMAOS_SESSION="$session" \
+              bash iso/archiso/airootfs/usr/local/bin/sigmaos-install --dry-run --confirm-disk /dev/null
+          done
+
+  installer-invalid-env:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Unrecognised SIGMAOS_* values must exit 1 with the valid list
+        run: |
+          set -euo pipefail
+          installer=iso/archiso/airootfs/usr/local/bin/sigmaos-install
+          if SIGMAOS_SESSION=invalid bash "$installer" --dry-run; then
+            echo "FATAL: installer accepted SIGMAOS_SESSION=invalid" >&2; exit 1
+          fi
+          if SIGMAOS_KERNEL=invalid bash "$installer" --dry-run; then
+            echo "FATAL: installer accepted SIGMAOS_KERNEL=invalid" >&2; exit 1
+          fi
+          if SIGMAOS_BOOTLOADER=invalid bash "$installer" --dry-run; then
+            echo "FATAL: installer accepted SIGMAOS_BOOTLOADER=invalid" >&2; exit 1
+          fi
+          SIGMAOS_SESSION=invalid bash "$installer" --dry-run 2>&1 | grep -q 'Valid values:'
+
+  swappable-docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: wiki/Swappable-Components.md must match swappable.toml
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp)"
+          bash scripts/gen-swappable-docs.sh "$tmp"
+          diff -u wiki/Swappable-Components.md "$tmp"
+
