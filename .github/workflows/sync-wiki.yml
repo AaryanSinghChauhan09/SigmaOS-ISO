@@ -30,7 +30,14 @@ jobs:
           git config --global user.email "sigmaos-wiki-sync@users.noreply.github.com"
           remote="https://x-access-token:${WIKI_TOKEN}@github.com/AaryanSinghChauhan09/SigmaOS-ISO-Wiki.wiki.git"
           rm -rf wiki-out
-          git clone "$remote" wiki-out
+          if ! git clone "$remote" wiki-out; then
+            if [ -z "${SIGMAOS_WIKI_TOKEN:-}" ]; then
+              echo "wiki sync skipped: no SIGMAOS_WIKI_TOKEN secret with SigmaOS-ISO-Wiki write access"
+              exit 0
+            fi
+            echo "FATAL: could not clone SigmaOS-ISO-Wiki with the provided token" >&2
+            exit 1
+          fi
           find wiki-out -mindepth 1 -maxdepth 1 -name '*.md' -delete
           cp wiki/*.md wiki-out/
           cd wiki-out
