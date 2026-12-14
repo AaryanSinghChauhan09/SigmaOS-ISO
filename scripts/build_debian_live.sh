@@ -34,6 +34,18 @@ fi
 
 package_list="$PROFILE_DIR/package-lists/sigmaos.list.chroot"
 [[ -s "$package_list" ]] || { echo "Missing Debian live package list: $package_list" >&2; exit 1; }
+credential_service="$PROFILE_DIR/includes.chroot/usr/local/lib/systemd/system/sigmaos-live-credentials.service"
+credential_initializer="$PROFILE_DIR/includes.chroot/usr/local/sbin/sigmaos-init-live-credentials"
+password_reveal="$PROFILE_DIR/includes.chroot/usr/local/bin/sigmaos-live-password"
+desktop_autostart="$PROFILE_DIR/includes.chroot/etc/xdg/autostart/sigmaos-live-credential.desktop"
+credential_enablement="$PROFILE_DIR/includes.chroot/etc/systemd/system/multi-user.target.wants/sigmaos-live-credentials.service"
+[[ -s "$credential_service" && -x "$credential_initializer" && -x "$password_reveal" \
+   && -s "$desktop_autostart" && -L "$credential_enablement" \
+   && "$(readlink "$credential_enablement")" == /usr/local/lib/systemd/system/sigmaos-live-credentials.service ]] || {
+  echo "Debian live credential service, initializer, reveal command, or desktop autostart is missing." >&2
+  exit 1
+}
+sh -n "$credential_initializer" "$password_reveal"
 if awk 'NF && $1 !~ /^#/ && $1 !~ /^[[:alnum:]][[:alnum:]+.-]*$/ { bad = 1 } END { exit bad }' "$package_list"; then
   :
 else
@@ -59,22 +71,28 @@ configure_live_build() (
   lb config --ignore-system-defaults \
     --mode debian \
     --distribution stable \
+    --archive-areas "main contrib non-free non-free-firmware" \
     --architectures amd64 \
     --binary-image iso-hybrid \
     --iso-volume SIGMAOS_DEBIAN \
     --apt-recommends true \
     --debian-installer none \
-    --bootappend-live "boot=live components username=sigmaos hostname=sigmaos locales=en_US.UTF-8"
+    --bootappend-live "boot=live components username=sigmaos hostname=sigmaos locales=en_US.UTF-8 console=ttyS0,115200n8"
 )
 
 validate_live_build_config() {
   local validation_dir
   validation_dir="$(mktemp -d "${TMPDIR:-/tmp}/sigmaos-debian-profile.XXXXXX")"
   trap 'rm -rf "$validation_dir"' RETURN
-  cp -a "$PROFILE_DIR/." "$validation_dir/"
+  cp -a "$PROFILE_DIR" "$validation_dir/config"
   (
     configure_live_build "$validation_dir"
   )
+  [[ -s "$validation_dir/config/package-lists/sigmaos.list.chroot" \
+     && -s "$validation_dir/config/includes.chroot/usr/local/lib/systemd/system/sigmaos-live-credentials.service" ]] || {
+    echo "live-build configuration did not preserve the SigmaOS package list and chroot includes." >&2
+    return 1
+  }
 }
 
 validate_live_build_config
@@ -99,7 +117,7 @@ mkdir -p "$WORK_ROOT" "$OUT_DIR"
 rm -rf "$WORK_ROOT/config" "$WORK_ROOT/auto" "$WORK_ROOT/local" \
   "$WORK_ROOT/chroot" "$WORK_ROOT/binary" "$WORK_ROOT/cache" \
   "$WORK_ROOT/.build" "$WORK_ROOT/.stage"
-cp -a "$PROFILE_DIR/." "$WORK_ROOT/"
+cp -a "$PROFILE_DIR" "$WORK_ROOT/config"
 configure_live_build "$WORK_ROOT"
 cd "$WORK_ROOT"
 lb build 2>&1 | tee "$OUT_DIR/build.log"

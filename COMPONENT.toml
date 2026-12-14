@@ -1,41 +1,28 @@
+# ---
+# schema: .sigmaos-component JSON schema
+# ---
+
 [component]
 name = "sigmaos-iso"
-version = "0.2.0"
+kind = "component"
+version = "0.1.0"
+format = "source"
+id = "sigmaos-iso"
 license = "GPL-3.0-or-later"
 
-[cross_references]
-consumes = [
-  "SigmaOS-mirror",
-  "SigmaOS-update-system",
-  "SigmaOS-config-system",
-  "SigmaOS-security-hardening",
-  "SigmaOS-build-system",
-  "SigmaOS-recovery-system",
-  "SigmaOS-arch-system-optimizer",
-  "SigmaOS-doctor",
-  "SigmaOS-welcome",
-  "SigmaOS-live-password",
-  "SigmaOS-first-boot",
-]
-consumed_by = []
+[component.metadata]
+category = "sigmaos"
+branch = "main"
+docs = "github-wiki"
+description = "Bootable SigmaOS live images and installer pipeline for Arch and Debian stable"
 
-[capabilities]
-env_overrides = [
-  "SIGMAOS_SESSION",
-  "SIGMAOS_BOOTLOADER",
-  "SIGMAOS_KERNEL",
-  "SIGMAOS_SHELL",
-  "SIGMAOS_THEME",
-  "SIGMAOS_DM",
-  "SIGMAOS_ENCRYPT",
-  "SIGMAOS_LOCALE",
-  "SIGMAOS_KEYMAP",
-  "SIGMAOS_TIMEZONE",
-  "SIGMAOS_NONINTERACTIVE",
-  "SIGMAOS_LUKS_PASSPHRASE",
-]
-contract_version = "1.0.0"
+[contract]
+provides = ["component"]
+depends_on = []
 
 [maturity]
-status = "implemented"
-test_evidence = "QEMU BIOS+UEFI boot CI, dry-run installer CI, installer-e2e CI"
+status = "In Progress"
+test_evidence = "Arch live image and UEFI installer have QEMU CI coverage; installer cleanup changes and the BIOS GRUB path are not yet verified by full-install QEMU. Debian stable image build, credential-content check, and per-boot credential QEMU check passed at commit d3221ebe"
+next_milestone = "Verify the BIOS GRUB install path in QEMU; implement and verify a Debian-native installer path"
+
+# ---

@@ -6,12 +6,16 @@ on:
     paths:
       - 'iso/debian-live/**'
       - 'scripts/build_debian_live.sh'
+      - 'scripts/ci/verify_debian_live_contents.sh'
+      - 'scripts/ci/qemu_debian_live_boot.sh'
       - '.github/workflows/debian-live-build.yml'
   pull_request:
     branches: [main]
     paths:
       - 'iso/debian-live/**'
       - 'scripts/build_debian_live.sh'
+      - 'scripts/ci/verify_debian_live_contents.sh'
+      - 'scripts/ci/qemu_debian_live_boot.sh'
       - '.github/workflows/debian-live-build.yml'
   workflow_dispatch:
 
@@ -23,6 +27,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install QEMU boot verifier
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 squashfs-tools xorriso
       - name: Validate and build inside Debian stable
         run: |
           sudo docker run --privileged --rm \
@@ -34,6 +42,18 @@ jobs:
                 bash debootstrap debian-archive-keyring live-build xorriso && \
               bash scripts/build_debian_live.sh --validate-only && \
               bash scripts/build_debian_live.sh --build'
+      - name: Verify credential components are in the live root filesystem
+        run: bash scripts/ci/verify_debian_live_contents.sh out/debian/sigmaos-debian-amd64.hybrid.iso
+      - name: Boot Debian ISO and verify credential setup
+        run: sudo bash scripts/ci/qemu_debian_live_boot.sh out/debian/sigmaos-debian-amd64.hybrid.iso
+      - name: Upload QEMU serial log
+        if: always()
+        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        with:
+          name: sigmaos-debian-qemu-serial-log
+          path: out/debian/qemu-boot/serial.log
+          if-no-files-found: warn
+          retention-days: 7
       - name: Upload Debian ISO
         uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
         with:
@@ -41,5 +61,6 @@ jobs:
           path: |
             out/debian/*.iso
             out/debian/*.sha256
+            out/debian/qemu-boot/serial.log
           if-no-files-found: error
           retention-days: 14
