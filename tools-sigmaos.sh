@@ -1,95 +1,52 @@
-#!/bin/bash
-# tools-sigmaos.sh - Interconnect tool for SigmaOS component
-# Provides integration with other SigmaOS components.
-# Usage: ./tools-sigmaos.sh <command>
-# Commands: info, test, build, sync, deps, peers, link, status, check
-set -eu
-cmd="${1:-info}"
-here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-root=$(dirname "$here")
-manifest="$here/COMPONENT.toml"
+#!/usr/bin/env bash
+# tools-sigmaos.sh — SigmaOS-ISO developer utility
+#
+# Usage: bash tools-sigmaos.sh <subcommand>
+#
+# Subcommands:
+#   deps        List the 7 Rust component repositories that this ISO depends on
+#   help        Show this help message
 
-have_cargo() { [ -f "$here/Cargo.toml" ]; }
+set -euo pipefail
 
-# Normalize a component name to a repo dir name.
-repo_of() {
-  raw=$(printf '%s' "$1" | tr 'A-Z' 'a-z')
-  raw=${raw#sigmaos-}
-  raw=${raw#sigmaos}
-  want="sigmaos-$raw"
-  for d in "$root"/SigmaOS-*/; do
-    [ -d "$d" ] || continue
-    b=$(basename "$d" | tr 'A-Z' 'a-z')
-    [ "$b" = "$want" ] && { basename "$d"; return 0; }
+SIGMAOS_ORG="https://github.com/AaryanSinghChauhan09"
+
+# The 7 Rust component repos consumed by this ISO.
+RUST_COMPONENTS=(
+  "SigmaOS-update-system"
+  "SigmaOS-config-system"
+  "SigmaOS-security-hardening"
+  "SigmaOS-build-system"
+  "SigmaOS-recovery-system"
+  "SigmaOS-arch-system-optimizer"
+  "SigmaOS-doctor"
+)
+
+usage() {
+  grep '^#' "$0" | grep -v '#!/' | sed 's/^# \{0,1\}//'
+}
+
+cmd_deps() {
+  echo "SigmaOS-ISO Rust component dependencies:"
+  echo ""
+  for repo in "${RUST_COMPONENTS[@]}"; do
+    echo "  ${SIGMAOS_ORG}/${repo}"
   done
-  return 1
+  echo ""
+  echo "Total: ${#RUST_COMPONENTS[@]} repositories"
+  echo "Note: These repos are managed separately (Part 2)."
 }
 
-# Extract declared deps from manifest.
-deps_list() {
-  [ -f "$manifest" ] || return 0
-  sed -n '/depends_on/,/]/p' "$manifest" | grep -o '"[^"]*"' | tr -d '"'
-}
-
-# Extract consumes peers from manifest.
-consumes_list() {
-  [ -f "$manifest" ] || return 0
-  sed -n '/^\[cross_references\]/,/^\[/p' "$manifest" | sed -n '/^consumes = \[/,/^\]/p' | grep -o '"[^"]*"' | tr -d '"'
-}
-
-# Extract consumed_by peers from manifest.
-consumed_by_list() {
-  [ -f "$manifest" ] || return 0
-  sed -n '/consumed_by/,/]/p' "$manifest" | grep -o '"[^"]*"' | tr -d '"'
-}
-
-case "$cmd" in
-  info)
-    if have_cargo; then
-      cargo metadata --no-deps --format-version 1 --manifest-path "$here/Cargo.toml" 2>/dev/null | head -c 2000; echo
-    else
-      grep -E '^(name|description|version)' "$manifest" 2>/dev/null || basename "$here"
-    fi
-    ;;
-  test)  have_cargo && cargo test --manifest-path "$here/Cargo.toml" 2>/dev/null || echo "no cargo targets" ;;
-  build) have_cargo && cargo build --release --manifest-path "$here/Cargo.toml" 2>/dev/null || echo "no cargo targets" ;;
+case "${1:-help}" in
   deps)
-    echo "depends_on:"
-    deps_list | sort -u | sed 's/^/  /'
-    echo "consumes:"
-    consumes_list | sort -u | sed 's/^/  /'
-    echo "consumed_by:"
-    consumed_by_list | sort -u | sed 's/^/  /'
+    cmd_deps
     ;;
-  check)
-    missing=0
-    for dep in $(deps_list | sort -u); do
-      if repo_of "$dep" >/dev/null 2>&1; then
-        echo "  ok    $dep -> $(repo_of "$dep")"
-      else
-        echo "  MISS  $dep"
-        missing=$((missing+1))
-      fi
-    done
-    [ "$missing" -eq 0 ] && echo "all deps resolved" || { echo "$missing unresolved"; exit 1; }
+  help|--help|-h)
+    usage
     ;;
-  peers)
-    for d in "$root"/SigmaOS-*/; do
-      [ "$d" = "$here/" ] && continue
-      [ -d "$d/.git" ] && basename "$d"
-    done | sort
+  *)
+    echo "Unknown subcommand: $1" >&2
+    echo "Run: bash tools-sigmaos.sh help" >&2
+    exit 1
     ;;
-  link)
-    mkdir -p "$HOME/.config/sigmaos/links"
-    ln -sfn "$here" "$HOME/.config/sigmaos/links/$(basename "$here")"
-    echo "linked $(basename "$here")"
-    ;;
-  status)
-    cd "$here"
-    echo "component: $(basename "$here")"
-    git status --short 2>/dev/null | head -5
-    git log --oneline -1 2>/dev/null
-    ;;
-  sync)  cd "$here" && git pull --rebase origin main 2>/dev/null && git push origin main 2>/dev/null || echo "sync skipped (no remote)" ;;
-  *) echo "usage: $0 [info|test|build|sync|deps|peers|link|status|check]" >&2; exit 2 ;;
 esac
