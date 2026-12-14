@@ -11,19 +11,26 @@ jobs:
     name: ShellCheck installer scripts
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Install shellcheck
         run: sudo apt-get install -y shellcheck
-      - name: Run shellcheck
+      - name: Collect shell scripts (skip ELF binaries shipped in airootfs)
         run: |
-          find iso/archiso/airootfs/usr/local/bin -name 'sigmaos-*' -type f \
-            | xargs shellcheck --severity=warning
+          : > /tmp/sigmaos-scripts.txt
+          for f in iso/archiso/airootfs/usr/local/bin/sigmaos-*; do
+            if [ -f "$f" ] && [ "$(head -c2 "$f")" = '#!' ]; then
+              echo "$f" >> /tmp/sigmaos-scripts.txt
+            fi
+          done
+          cat /tmp/sigmaos-scripts.txt
+      - name: Run shellcheck (error severity; warnings are advisory in ci.yml)
+        run: xargs -a /tmp/sigmaos-scripts.txt shellcheck -S error
 
   dry-run-installer:
     name: Dry-run installer
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Run dry-run install
         run: |
           bash iso/archiso/airootfs/usr/local/bin/sigmaos-install \
@@ -34,7 +41,7 @@ jobs:
     name: Reject invalid env var
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Assert exit 1 on invalid SIGMAOS_SESSION
         run: |
           SIGMAOS_SESSION=invalid \
