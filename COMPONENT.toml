@@ -1,32 +1,7 @@
-# ---
-# schema: .sigmaos-component JSON schema
-# ---
-
 [component]
 name = "sigmaos-iso"
-id = "sigmaos-iso"
-kind = "component"
 version = "0.2.0"
-format = "source"
 license = "GPL-3.0-or-later"
-description = "SigmaOS bootable live ISO — Arch + Debian images, installer, live tools"
-
-[component.metadata]
-category = "distribution"
-branch = "main"
-docs = "github-wiki"
-
-[contract]
-provides = ["live_iso", "installer"]
-depends_on = [
-  "SigmaOS-mirror",
-  "SigmaOS-update-system",
-  "SigmaOS-config-system",
-  "SigmaOS-security-hardening",
-  "SigmaOS-build-system",
-  "SigmaOS-recovery-system",
-  "SigmaOS-arch-system-optimizer",
-]
 
 [cross_references]
 consumes = [
@@ -59,23 +34,8 @@ env_overrides = [
   "SIGMAOS_NONINTERACTIVE",
   "SIGMAOS_LUKS_PASSPHRASE",
 ]
-principles = [
-  "DRY",
-  "KISS",
-  "SOLID",
-  "Fail-Fast",
-  "Defensive-Programming",
-  "Atomic-Operations",
-  "Least-Privilege",
-  "Deterministic-Testing",
-  "Separation-of-Concerns",
-  "Single-Responsibility",
-]
 contract_version = "1.0.0"
 
 [maturity]
 status = "implemented"
-test_evidence = "QEMU BIOS+UEFI boot CI, installer dry-run CI job (bash sigmaos-install --dry-run --confirm-disk /dev/null must exit 0), invalid env-var rejection CI job (SIGMAOS_SESSION=invalid --dry-run must exit 1), and installer-e2e install + snapshot rollback; local gates: bash -n on sigmaos-install/sigmaos-doctor, dry-run exit 0, invalid env exit 1, valid-session sweep exit 0, gen-swappable-docs regeneration diff clean, hygiene checks pass"
-next_milestone = "Debian-native installer path; Secure Boot enforcement verified on physical hardware"
-
-# ---
+test_evidence = "QEMU BIOS+UEFI boot CI, dry-run installer CI, installer-e2e CI"
