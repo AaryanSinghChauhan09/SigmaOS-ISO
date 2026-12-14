@@ -95,7 +95,11 @@ validate_env_overrides() {
         /^[[:space:]]*env_var[[:space:]]*=/ {
             s = $0; sub(/^[^=]*=/, "", s); gsub(/["[:space:]]/, "", s); ev = s
         }
-        /^[[:space:]]*valid[[:space:]]*=/ {
+        /^[[:space:]]*valid_values[[:space:]]*=/ {
+            s = $0; sub(/^[^=]*=/, "", s)
+            gsub(/["[:space:]]/, "", s); gsub(/\|/, " ", s); vs = s
+        }
+        /^[[:space:]]*valid[[:space:]]*=/ && !/^[[:space:]]*valid_values[[:space:]]*=/ {
             s = $0; sub(/^[^=]*=/, "", s)
             gsub(/,/, " ", s); gsub(/[][" \t]+/, " ", s)
             sub(/^ /, "", s); sub(/ $/, "", s); vs = s
