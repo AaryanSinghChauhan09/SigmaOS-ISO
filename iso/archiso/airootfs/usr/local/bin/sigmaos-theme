@@ -6,6 +6,8 @@
 set -euo pipefail
 
 THEMES_DIR=/usr/share/sigmaos/themes
+# User themes override/extend packaged ones (upstream-style user theme dir).
+USER_THEMES_DIR="$HOME/.config/sigmaos/themes"
 HYPR_CONF="$HOME/.config/hypr/hyprland.conf"
 WAYBAR_CSS="$HOME/.config/waybar/style.css"
 GTK3_INI="$HOME/.config/gtk-3.0/settings.ini"
@@ -17,8 +19,13 @@ die() { echo "sigmaos-theme: $*" >&2; exit 1; }
 
 list_themes() {
   echo "Available themes:"
-  for d in "$THEMES_DIR"/*/; do
-    [ -d "$d" ] && basename "$d"
+  local seen=" "
+  for d in "$USER_THEMES_DIR"/*/ "$THEMES_DIR"/*/; do
+    [ -d "$d" ] || continue
+    local n; n=$(basename "$d")
+    case "$seen" in *" $n "*) continue ;; esac
+    seen="$seen$n "
+    echo "$n"
   done
 }
 
@@ -91,9 +98,23 @@ detect_session() {
   else echo ""; fi
 }
 
+# Resolve a theme name to its directory: user themes take precedence over
+# packaged ones, matching upstream theme-override semantics.
+theme_dir() {
+  local name="$1"
+  if [ -d "$USER_THEMES_DIR/$name" ]; then
+    echo "$USER_THEMES_DIR/$name"
+  elif [ -d "$THEMES_DIR/$name" ]; then
+    echo "$THEMES_DIR/$name"
+  else
+    return 1
+  fi
+}
+
 apply() {
   local name="$1"
-  [ -d "$THEMES_DIR/$name" ] || die "unknown theme '$name' (try: sigmaos-theme list)"
+  local tdir
+  tdir="$(theme_dir "$name")" || die "unknown theme '$name' (try: sigmaos-theme list)"
   local session; session="$(detect_session)"
   case "$session" in
     hyprland|sway) ;;
@@ -103,18 +124,18 @@ apply() {
   # Preflight: verify every file we are about to install exists BEFORE
   # touching user config, so a malformed theme can't leave a half-applied
   # state (e.g. new hyprland.conf with the old waybar theme).
-  [ -f "$THEMES_DIR/$name/style.css" ] || die "theme '$name' is missing style.css"
+  [ -f "$tdir/style.css" ] || die "theme '$name' is missing style.css"
   if [ "$session" = hyprland ]; then
-    [ -f "$THEMES_DIR/$name/hyprland.conf" ] || die "theme '$name' is missing hyprland.conf"
+    [ -f "$tdir/hyprland.conf" ] || die "theme '$name' is missing hyprland.conf"
   fi
   backup
   mkdir -p "$HOME/.config/hypr" "$HOME/.config/waybar"
   if [ "$session" = hyprland ]; then
-    cp "$THEMES_DIR/$name/hyprland.conf" "$HYPR_CONF"
+    cp "$tdir/hyprland.conf" "$HYPR_CONF"
   fi
   # Both Hyprland and Sway read the waybar stylesheet.
-  cp "$THEMES_DIR/$name/style.css" "$WAYBAR_CSS"
-  apply_toolkit "$THEMES_DIR/$name"
+  cp "$tdir/style.css" "$WAYBAR_CSS"
+  apply_toolkit "$tdir"
   # Reload the panel + compositor if running.
   if pgrep -x waybar >/dev/null 2>&1; then
     pkill -x waybar; sleep 0.5; waybar >/dev/null 2>&1 &
