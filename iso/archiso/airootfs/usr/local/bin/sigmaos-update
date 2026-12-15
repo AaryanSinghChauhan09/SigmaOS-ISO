@@ -43,6 +43,22 @@ update_packages() {
       # upgrades are unsupported — run the full system upgrade instead.
       warn "No Arch security-only channel; running full pacman -Syu (partial upgrades unsupported)"
     fi
+
+    # Preflight: refresh the keyring so signature checks use current keys,
+    # and verify the pacman cache filesystem has room for the download set.
+    if command -v pacman-key >/dev/null 2>&1; then
+      pacman-key --refresh-keys >/dev/null 2>&1 \
+        || warn "pacman-key refresh failed — continuing with existing keyring"
+    fi
+    local cache_dir="/var/cache/pacman/pkg"
+    if [ -d "$cache_dir" ]; then
+      local avail_kb
+      avail_kb=$(df -Pk "$cache_dir" 2>/dev/null | awk 'NR==2 {print $4}')
+      if [ -n "${avail_kb:-}" ] && [ "$avail_kb" -lt 524288 ]; then
+        warn "low disk space on pacman cache fs (${avail_kb} KiB free < 512 MiB)"
+      fi
+    fi
+
     # The systemd timer runs as root; interactive users need sudo.
     if [ "$DRY_RUN" = "1" ]; then
       warn "[DRY-RUN] would run: pacman -Syu --noconfirm"
@@ -54,6 +70,22 @@ update_packages() {
       sudo pacman -Syu --noconfirm || { err "pacman -Syu failed"; return 1; }
     fi
     success "Packages up to date"
+
+    # Post-update hygiene: trim the package cache to the latest version of
+    # each package, and surface orphaned dependencies without removing them
+    # (auto-removal is left to an explicit user decision).
+    if command -v paccache >/dev/null 2>&1; then
+      paccache -rk1 >/dev/null 2>&1 \
+        && info "pacman cache trimmed to latest version per package" \
+        || warn "paccache failed — cache left untouched"
+    fi
+    local orphans
+    orphans=$(pacman -Qtdq 2>/dev/null || true)
+    if [ -n "$orphans" ]; then
+      local n
+      n=$(printf '%s\n' "$orphans" | grep -c .)
+      warn "$n orphaned package(s) installed — review with: pacman -Qtdq"
+    fi
   else
     warn "pacman not found; skipping package step"
   fi
