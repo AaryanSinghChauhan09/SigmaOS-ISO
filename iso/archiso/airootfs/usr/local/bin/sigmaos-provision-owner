@@ -19,16 +19,27 @@ export SIGMAOS_PATH
 notice() { echo "[sigmaos-provision] $*" >&2; }
 
 # ---------------------------------------------------------------------------
+# Unattended provisioning (cloud-init-style): /etc/sigmaos/provision.conf or
+# SIGMAOS_* environment variables supply answers and skip the interactive
+# prompts. Supported keys: SIGMAOS_KEYMAP, SIGMAOS_USERNAME,
+# SIGMAOS_USER_PASSWORD, SIGMAOS_HOSTNAME, SIGMAOS_TIMEZONE.
+# ---------------------------------------------------------------------------
+PROVISION_CONF=/etc/sigmaos/provision.conf
+if [ -f "$PROVISION_CONF" ]; then
+  # shellcheck disable=SC1090
+  . "$PROVISION_CONF" || notice "warning: could not read $PROVISION_CONF"
+fi
+
+# ---------------------------------------------------------------------------
 # Phase 1: Keyboard layout
 # ---------------------------------------------------------------------------
 setup_keyboard() {
   notice "Configuring keyboard layout..."
-  local layout
-  if command -v gum >/dev/null 2>&1; then
+  local layout="${SIGMAOS_KEYMAP:-}"
+  if [ -z "$layout" ] && command -v gum >/dev/null 2>&1; then
     layout=$(localectl list-keymaps | gum choose --header "Keyboard layout" --height 20 --default us 2>/dev/null) || layout="us"
-  else
-    layout="us"
   fi
+  [ -n "$layout" ] || layout="us"
   localectl set-keymap "${layout}" 2>/dev/null || true
   notice "Keyboard set to ${layout}"
 }
@@ -38,14 +49,11 @@ setup_keyboard() {
 # ---------------------------------------------------------------------------
 setup_user() {
   notice "Creating user account..."
-  local username="${SUDO_USER:-sigma}"
-  if [ -n "${SUDO_USER:-}" ]; then
-    username="${SUDO_USER}"
-  else
-    if command -v gum >/dev/null 2>&1; then
-      username=$(gum input --header "Username" --value "sigma" --placeholder "Enter username" 2>/dev/null) || username="sigma"
-    fi
+  local username="${SIGMAOS_USERNAME:-${SUDO_USER:-sigma}}"
+  if [ -z "${SIGMAOS_USERNAME:-}" ] && [ -z "${SUDO_USER:-}" ] && command -v gum >/dev/null 2>&1; then
+    username=$(gum input --header "Username" --value "sigma" --placeholder "Enter username" 2>/dev/null) || username="sigma"
   fi
+  [ -n "$username" ] || username="sigma"
 
   if id "${username}" &>/dev/null; then
     notice "User ${username} already exists"
@@ -67,6 +75,14 @@ setup_user() {
     chown -R "${username}:${username}" "${userhome}" 2>/dev/null || true
     notice "Copied /etc/skel dotfiles to ${userhome}"
   fi
+
+  # Optional unattended password (SIGMAOS_USER_PASSWORD or provision.conf).
+  # Piped via stdin — never placed on a command line.
+  if [ -n "${SIGMAOS_USER_PASSWORD:-}" ]; then
+    printf '%s:%s\n' "$username" "$SIGMAOS_USER_PASSWORD" | chpasswd 2>/dev/null \
+      && notice "Password set for ${username}" \
+      || notice "warning: chpasswd failed for ${username}"
+  fi
 }
 
 # ---------------------------------------------------------------------------
@@ -74,10 +90,11 @@ setup_user() {
 # ---------------------------------------------------------------------------
 setup_hostname() {
   notice "Setting hostname..."
-  local hostname="sigmaos"
-  if command -v gum >/dev/null 2>&1; then
+  local hostname="${SIGMAOS_HOSTNAME:-sigmaos}"
+  if [ -z "${SIGMAOS_HOSTNAME:-}" ] && command -v gum >/dev/null 2>&1; then
     hostname=$(gum input --header "Hostname" --value "sigmaos" --placeholder "Enter hostname" 2>/dev/null) || hostname="sigmaos"
   fi
+  [ -n "$hostname" ] || hostname="sigmaos"
   hostnamectl set-hostname "${hostname}" 2>/dev/null || echo "${hostname}" > /etc/hostname 2>/dev/null || true
   notice "Hostname set to ${hostname}"
 }
@@ -87,10 +104,11 @@ setup_hostname() {
 # ---------------------------------------------------------------------------
 setup_timezone() {
   notice "Selecting timezone..."
-  local tz="UTC"
-  if command -v gum >/dev/null 2>&1; then
+  local tz="${SIGMAOS_TIMEZONE:-UTC}"
+  if [ -z "${SIGMAOS_TIMEZONE:-}" ] && command -v gum >/dev/null 2>&1; then
     tz=$(timedatectl list-timezones | gum choose --header "Timezone" --height 20 --default UTC 2>/dev/null) || tz="UTC"
   fi
+  [ -n "$tz" ] || tz="UTC"
   timedatectl set-timezone "${tz}" 2>/dev/null || true
   notice "Timezone set to ${tz}"
 }
