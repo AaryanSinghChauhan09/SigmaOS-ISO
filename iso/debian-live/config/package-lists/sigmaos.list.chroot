@@ -26,6 +26,7 @@ firmware-iwlwifi
 firmware-atheros
 firmware-realtek
 firmware-amd-graphics
+firmware-sof-signed
 # ── XFCE desktop extras (Debian live standard additions) ─────────────────────
 xfce4-terminal
 xfce4-screenshooter
@@ -50,7 +51,10 @@ vlc
 gstreamer1.0-plugins-good
 gstreamer1.0-plugins-base
 gstreamer1.0-alsa
-pulseaudio
+pipewire
+pipewire-pulse
+pipewire-alsa
+wireplumber
 pavucontrol
 # ── Hardware / power management (Debian task-laptop inspired) ────────────────
 acpi
@@ -62,6 +66,9 @@ at-spi2-core
 apparmor
 apparmor-profiles
 ufw
+unattended-upgrades
+apt-listchanges
+needrestart
 # ── Archive / file management ────────────────────────────────────────────────
 zip
 unzip

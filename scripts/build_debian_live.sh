@@ -9,6 +9,7 @@ PROFILE_DIR="$ROOT_DIR/iso/debian-live/config"
 WORK_ROOT="$ROOT_DIR/work/debian-live"
 OUT_DIR="$ROOT_DIR/out/debian"
 IMAGE_NAME="sigmaos-debian"
+DEBIAN_DIST="${SIGMAOS_DEBIAN_DIST:-trixie}"
 
 usage() {
   cat <<'EOF'
@@ -70,7 +71,7 @@ configure_live_build() (
   cd "$1"
   lb config --ignore-system-defaults \
     --mode debian \
-    --distribution stable \
+    --distribution "$DEBIAN_DIST" \
     --archive-areas "main contrib non-free non-free-firmware" \
     --architectures amd64 \
     --binary-image iso-hybrid \
