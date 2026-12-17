@@ -8,10 +8,11 @@ set -e
 
 lb config --ignore-system-defaults \
   --mode debian \
-  --distribution stable \
+  --distribution "${SIGMAOS_DEBIAN_DIST:-trixie}" \
+  --archive-areas "main contrib non-free non-free-firmware" \
   --architectures amd64 \
   --binary-image iso-hybrid \
   --iso-volume SIGMAOS_DEBIAN \
   --apt-recommends true \
-  --debian-installer none \
-  --bootappend-live "boot=live components username=sigmaos hostname=sigmaos locales=en_US.UTF-8"
+  --debian-installer "${SIGMAOS_DEBIAN_INSTALLER:-live}" \
+  --bootappend-live "boot=live components username=sigmaos hostname=sigmaos locales=en_US.UTF-8 console=ttyS0,115200n8"
