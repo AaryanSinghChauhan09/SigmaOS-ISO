@@ -4,6 +4,7 @@ task-xfce-desktop
 live-boot
 live-config
 live-config-systemd
+debian-installer-launcher
 # ── Networking ───────────────────────────────────────────────────────────────
 network-manager
 network-manager-gnome

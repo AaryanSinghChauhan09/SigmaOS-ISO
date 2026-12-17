@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Install SigmaOS (Debian Edition)
+Comment=Launch the Debian-based SigmaOS system installer
+Exec=/usr/sbin/debian-installer-launcher
+Icon=system-software-install
+Terminal=false
+Categories=System;Settings;
+Keywords=install;sigmaos;debian;

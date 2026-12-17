@@ -10,6 +10,7 @@ WORK_ROOT="$ROOT_DIR/work/debian-live"
 OUT_DIR="$ROOT_DIR/out/debian"
 IMAGE_NAME="sigmaos-debian"
 DEBIAN_DIST="${SIGMAOS_DEBIAN_DIST:-trixie}"
+DEBIAN_INSTALLER="${SIGMAOS_DEBIAN_INSTALLER:-live}"
 
 usage() {
   cat <<'EOF'
@@ -77,7 +78,7 @@ configure_live_build() (
     --binary-image iso-hybrid \
     --iso-volume SIGMAOS_DEBIAN \
     --apt-recommends true \
-    --debian-installer none \
+    --debian-installer "$DEBIAN_INSTALLER" \
     --bootappend-live "boot=live components username=sigmaos hostname=sigmaos locales=en_US.UTF-8 console=ttyS0,115200n8"
 )
 
