@@ -30,12 +30,15 @@ description: Maintain the SigmaOS live image profile, boot credentials, installe
 
 ## Change and verification flow
 
-1. Make scoped changes in canonical files under `iso/archiso/` and `scripts/`;
+1. Make scoped changes in canonical files under `iso/archiso/`, `iso/debian-live/`, and `scripts/`;
    avoid duplicate implementations.
-2. Run `bash -n` on changed shell scripts and
-   `bash scripts/ci/hygiene-checks.sh`.
-3. Run `cargo test --offline` for crate changes and image/QEMU workflows for
-   profile, boot, or credential lifecycle changes.
-4. Update `CHANGELOG.md`, `STATUS.md`, and Wiki staging pages when behavior or
+2. Keep the Debian live profile pinned to `trixie` (never floating `stable`) in both
+   `iso/debian-live/auto/config` and `scripts/build_debian_live.sh`, with
+   `--debian-installer live`, PipeWire + WirePlumber audio, and `signed-by=` keyrings.
+3. Run `bash -n` on changed shell scripts, `bash scripts/ci/hygiene-checks.sh`,
+   and `bash scripts/build_debian_live.sh --validate-only`.
+4. Run `cargo test --offline` for crate changes, `make debian-audit` in `SigmaOS`,
+   and image/QEMU workflows for profile, boot, or credential lifecycle changes.
+5. Update `CHANGELOG.md`, `STATUS.md`, and Wiki staging pages when behavior or
    support claims change.
-5. Merge tested work to `main` and refresh generated fleet status.
+6. Merge tested work to `main` and refresh generated fleet status.
