@@ -63,6 +63,12 @@ acpid
 tlp
 # ── Accessibility (required by Debian live standard profile) ─────────────────
 at-spi2-core
+orca
+# ── Printing & Bluetooth (out-of-the-box hardware parity) ────────────────────
+cups
+system-config-printer
+bluez
+blueman
 # ── Security hardening (AppArmor — mirrors Debian default-enabled posture) ───
 apparmor
 apparmor-profiles

@@ -1,0 +1,7 @@
+NAME="SigmaOS"
+PRETTY_NAME="SigmaOS (Debian Trixie Edition)"
+ID=sigmaos
+ID_LIKE=debian
+VERSION_CODENAME=trixie
+HOME_URL="https://github.com/AaryanSinghChauhan09/SigmaOS"
+SUPPORT_URL="https://github.com/AaryanSinghChauhan09/SigmaOS/wiki"
