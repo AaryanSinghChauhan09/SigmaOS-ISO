@@ -19,6 +19,11 @@ OUT_DIR="$ROOT_DIR/out/debian"
 IMAGE_NAME="sigmaos-debian"
 DEBIAN_DIST="${SIGMAOS_DEBIAN_DIST:-trixie}"
 DEBIAN_INSTALLER="${SIGMAOS_DEBIAN_INSTALLER:-live}"
+if [[ -z "${SIGMAOS_DEBIAN_INSTALLER:-}" ]] && [[ -f /usr/lib/live/build/lb_binary_debian-installer ]] \
+   && grep -Fq 'linux-image-2.6-amd64' /usr/lib/live/build/lb_binary_debian-installer; then
+  echo "Warning: host live-build hardcodes legacy lilo/linux-image-2.6-amd64; using --debian-installer none (run inside debian:trixie-slim for live d-i)." >&2
+  DEBIAN_INSTALLER="none"
+fi
 
 usage() {
   cat <<'EOF'
