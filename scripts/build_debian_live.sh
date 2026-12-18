@@ -86,6 +86,7 @@ configure_live_build() (
     --binary-image iso-hybrid \
     --iso-volume SIGMAOS_DEBIAN \
     --apt-recommends true \
+    --initsystem systemd \
     --security false \
     --firmware-chroot false \
     --firmware-binary false \
