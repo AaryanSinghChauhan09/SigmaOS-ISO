@@ -86,6 +86,7 @@ configure_live_build() (
     --binary-image iso-hybrid \
     --iso-volume SIGMAOS_DEBIAN \
     --apt-recommends true \
+    --apt-options "--yes -o Acquire::Retries=5 -o Acquire::ForceIPv4=true" \
     --initsystem systemd \
     --security false \
     --firmware-chroot false \
