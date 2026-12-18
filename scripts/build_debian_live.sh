@@ -6,7 +6,15 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(dirname "$SCRIPT_DIR")"
 PROFILE_DIR="$ROOT_DIR/iso/debian-live/config"
-WORK_ROOT="$ROOT_DIR/work/debian-live"
+WORK_ROOT="${SIGMAOS_DEBIAN_WORK_ROOT:-$ROOT_DIR/work/debian-live}"
+if [[ -z "${SIGMAOS_DEBIAN_WORK_ROOT:-}" ]] && command -v findmnt >/dev/null 2>&1; then
+  mount_opts="$(findmnt -no OPTIONS -T "$ROOT_DIR" 2>/dev/null || true)"
+  case ",$mount_opts," in
+    *,nodev,*|*,noexec,*)
+      WORK_ROOT="/var/tmp/sigmaos-debian-live-work"
+      ;;
+  esac
+fi
 OUT_DIR="$ROOT_DIR/out/debian"
 IMAGE_NAME="sigmaos-debian"
 DEBIAN_DIST="${SIGMAOS_DEBIAN_DIST:-trixie}"
