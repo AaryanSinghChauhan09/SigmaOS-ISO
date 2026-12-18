@@ -31,7 +31,9 @@ unsquashfs -f -d "$root" "$squashfs" \
 	usr/local/sbin/sigmaos-init-live-credentials \
 	usr/local/bin/sigmaos-live-password \
 	etc/xdg/autostart/sigmaos-live-credential.desktop \
-	usr/share/applications/sigmaos-debian-installer.desktop >/dev/null
+	usr/share/applications/sigmaos-debian-installer.desktop \
+	etc/apt/sources.list.d/sigmaos-debian-trixie.sources \
+	etc/apt/apt.conf.d/50sigmaos-unattended-upgrades >/dev/null
 
 service="$root/usr/local/lib/systemd/system/sigmaos-live-credentials.service"
 enablement="$root/etc/systemd/system/multi-user.target.wants/sigmaos-live-credentials.service"
@@ -40,7 +42,9 @@ for required_file in \
 	"$root/usr/local/sbin/sigmaos-init-live-credentials" \
 	"$root/usr/local/bin/sigmaos-live-password" \
 	"$root/etc/xdg/autostart/sigmaos-live-credential.desktop" \
-	"$root/usr/share/applications/sigmaos-debian-installer.desktop"; do
+	"$root/usr/share/applications/sigmaos-debian-installer.desktop" \
+	"$root/etc/apt/sources.list.d/sigmaos-debian-trixie.sources" \
+	"$root/etc/apt/apt.conf.d/50sigmaos-unattended-upgrades"; do
 	if [[ ! -s "$required_file" ]]; then
 		echo "Debian live root filesystem is missing required file: ${required_file#"$root"/}" >&2
 		find "$root" -maxdepth 8 -name '*sigmaos*' -ls >&2
