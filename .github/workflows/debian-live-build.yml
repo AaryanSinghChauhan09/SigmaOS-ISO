@@ -1,4 +1,4 @@
-name: Debian stable live image
+name: Debian trixie live image
 
 on:
   push:
@@ -31,12 +31,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y qemu-system-x86 squashfs-tools xorriso
-      - name: Validate and build inside Debian stable
+      - name: Validate and build inside Debian trixie
         run: |
           sudo docker run --privileged --rm \
             --volume "$GITHUB_WORKSPACE:/workspace" \
             --workdir /workspace \
-            debian:stable-slim \
+            debian:trixie-slim \
             bash -ec 'apt-get update && \
               DEBIAN_FRONTEND=noninteractive apt-get install -y \
                 bash debootstrap debian-archive-keyring live-build xorriso && \
@@ -61,6 +61,7 @@ jobs:
           path: |
             out/debian/*.iso
             out/debian/*.sha256
+            out/debian/*.manifest.txt
             out/debian/qemu-boot/serial.log
           if-no-files-found: error
           retention-days: 14

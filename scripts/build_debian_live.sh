@@ -119,6 +119,7 @@ mkdir -p "$WORK_ROOT" "$OUT_DIR"
 rm -rf "$WORK_ROOT/config" "$WORK_ROOT/auto" "$WORK_ROOT/local" \
   "$WORK_ROOT/chroot" "$WORK_ROOT/binary" "$WORK_ROOT/cache" \
   "$WORK_ROOT/.build" "$WORK_ROOT/.stage"
+export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$ROOT_DIR" log -1 --format=%ct 2>/dev/null || date +%s)}"
 cp -a "$PROFILE_DIR" "$WORK_ROOT/config"
 configure_live_build "$WORK_ROOT"
 cd "$WORK_ROOT"
@@ -130,6 +131,14 @@ size="$(stat -c '%s' "$image")"
 (( size >= 104857600 )) || { echo "ISO is suspiciously small: $size bytes" >&2; exit 1; }
 xorriso -indev "$image" -find / -maxdepth 0 >/dev/null
 output="$OUT_DIR/${IMAGE_NAME}-amd64.hybrid.iso"
+manifest="$OUT_DIR/${IMAGE_NAME}-amd64.manifest.txt"
 install -m 0644 "$image" "$output"
 sha256sum "$output" > "$output.sha256"
-echo "Validated Debian stable live ISO: $output ($size bytes)"
+{
+  echo "SIGMAOS_DEBIAN_DIST=$DEBIAN_DIST"
+  echo "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH"
+  if [[ -f "$WORK_ROOT/binary/live/filesystem.packages" ]]; then
+    cat "$WORK_ROOT/binary/live/filesystem.packages"
+  fi
+} > "$manifest"
+echo "Validated Debian trixie live ISO: $output ($size bytes)"
