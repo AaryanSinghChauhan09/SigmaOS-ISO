@@ -14,5 +14,6 @@ lb config --ignore-system-defaults \
   --binary-image iso-hybrid \
   --iso-volume SIGMAOS_DEBIAN \
   --apt-recommends true \
+  --security false \
   --debian-installer "${SIGMAOS_DEBIAN_INSTALLER:-live}" \
   --bootappend-live "boot=live components username=sigmaos hostname=sigmaos locales=en_US.UTF-8 console=ttyS0,115200n8"

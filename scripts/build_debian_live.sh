@@ -86,6 +86,7 @@ configure_live_build() (
     --binary-image iso-hybrid \
     --iso-volume SIGMAOS_DEBIAN \
     --apt-recommends true \
+    --security false \
     --debian-installer "$DEBIAN_INSTALLER" \
     --bootappend-live "boot=live components username=sigmaos hostname=sigmaos locales=en_US.UTF-8 console=ttyS0,115200n8"
 )
