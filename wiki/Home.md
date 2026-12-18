@@ -1,6 +1,8 @@
 # SigmaOS-ISO
 
-SigmaOS is a rolling-release Arch-based Linux distribution delivered as a live ISO with an integrated installer. It is designed for developers, power users, and AI-assisted workflows.
+SigmaOS is a rolling-release Linux distribution delivered as live ISOs with integrated installers for developers, power users, and AI-assisted workflows:
+- **Arch Flagship Edition (`iso/archiso/`):** `scripts/build_iso.sh` (Hyprland/Wayland, `sigmaos-install`).
+- **Debian Trixie Edition (`iso/debian-live/`):** `scripts/build_debian_live.sh` (pinned `trixie`, XFCE, PipeWire/WirePlumber, `deb822` `trixie-security` sources, `unattended-upgrades`, CUPS/Bluetooth/Orca, `preseed.cfg`, `SOURCE_DATE_EPOCH` + manifest, ephemeral `/run` live credentials).
 
 ## Download
 
