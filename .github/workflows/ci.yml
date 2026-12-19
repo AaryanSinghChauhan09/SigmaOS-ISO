@@ -96,3 +96,14 @@ jobs:
           bash scripts/gen-swappable-docs.sh "$tmp"
           diff -u wiki/Swappable-Components.md "$tmp"
 
+
+  debian-packaging:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install packaging tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq dpkg-dev ripgrep
+      - name: live-credentials .deb verification
+        run: bash scripts/ci/verify_live_credentials_deb.sh
+      - name: hygiene checks
+        run: bash scripts/ci/hygiene-checks.sh
