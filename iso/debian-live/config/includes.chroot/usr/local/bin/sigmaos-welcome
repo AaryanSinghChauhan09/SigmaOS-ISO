@@ -1,0 +1,45 @@
+#!/bin/bash
+set -u
+# sigmaos-welcome — show the SigmaOS welcome/cheatsheet once per user.
+# Safe to run any time; pass --force to show again.
+
+case "${1:-}" in
+    ""|--force) ;;
+    -h|--help) sed -n '3,4p' "$0"; exit 0 ;;
+    *) echo "usage: sigmaos-welcome [--force]" >&2; exit 2 ;;
+esac
+
+WELCOME_FILE=/usr/share/sigmaos/welcome.txt
+MARKER="$HOME/.local/state/sigmaos-welcome-seen"
+
+[ -f "$WELCOME_FILE" ] || exit 0
+
+if [ "${1:-}" != "--force" ] && [ -f "$MARKER" ]; then
+    exit 0
+fi
+
+mkdir -p "$(dirname "$MARKER")"
+touch "$MARKER"
+
+# Show as a desktop notification plus a readable terminal window.
+if command -v notify-send >/dev/null 2>&1; then
+    notify-send -u normal -i dialog-information "SigmaOS" \
+        "Welcome! Press SUPER+D and type 'welcome' or run: sigmaos-welcome --force" 2>/dev/null || true
+fi
+
+# Use the first available terminal (foot, alacritty, konsole, xfce4-terminal)
+term_cmd=""
+if command -v foot >/dev/null 2>&1; then
+    term_cmd="foot"
+elif command -v alacritty >/dev/null 2>&1; then
+    term_cmd="alacritty"
+elif command -v konsole >/dev/null 2>&1; then
+    term_cmd="konsole"
+elif command -v xfce4-terminal >/dev/null 2>&1; then
+    term_cmd="xfce4-terminal"
+fi
+if [ -n "$term_cmd" ]; then
+    mkdir -p "$(dirname "$MARKER")"
+    touch "$MARKER"
+    $term_cmd --title "SigmaOS Welcome" bash -c 'cat /usr/share/sigmaos/welcome.txt; echo; read -p "Press Enter to close..."' >/dev/null 2>&1 &
+fi

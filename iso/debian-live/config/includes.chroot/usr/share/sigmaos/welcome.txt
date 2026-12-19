@@ -1,0 +1,39 @@
+SigmaOS — Sovereign Linux Desktop (Debian Edition)
+================================================================================
+
+Welcome to SigmaOS on Debian trixie. SigmaOS layers its own tools and
+defaults on top of the Debian base while staying compatible with apt.
+
+Getting Started
+================================================================================
+
+This is the live environment. To install SigmaOS to your disk, use the
+SigmaOS installer from the applications menu or run:
+
+  sigmaos-debian-installer
+
+Packages from SigmaOS ship in the signed trixie-sigmaos apt overlay:
+  sudo apt update && apt-cache policy sigmaos-base
+
+First Boot After Installation
+================================================================================
+
+After installation and first boot:
+  1. Configure your user in the welcome wizard
+  2. Update the system: sudo apt update && sudo apt full-upgrade
+  3. Check system health: sigmaos-doctor
+  4. Browse release notes: sigmaos-changelog list
+
+Useful Commands
+================================================================================
+
+  sigmaos-doctor            system diagnostics
+  sigmaos-changelog list    release notes for components
+  apt search sigmaos        find SigmaOS packages in the overlay
+  dget -d <pkg>             fetch Debian source packages
+
+Support
+================================================================================
+
+SigmaOS is a community distribution. Report issues through the project
+repository and consult the documentation before changing system files.

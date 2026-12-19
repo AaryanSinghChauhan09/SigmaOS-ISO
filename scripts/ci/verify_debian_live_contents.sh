@@ -32,6 +32,9 @@ unsquashfs -f -d "$root" "$squashfs" \
 	etc/systemd/system/multi-user.target.wants/sigmaos-debian-extras.service \
 	usr/local/sbin/sigmaos-init-live-credentials \
 	usr/local/bin/sigmaos-live-password \
+	usr/local/bin/sigmaos-doctor \
+	usr/local/bin/sigmaos-welcome \
+	usr/share/sigmaos/welcome.txt \
 	etc/xdg/autostart/sigmaos-live-credential.desktop \
 	usr/share/applications/sigmaos-debian-installer.desktop \
 	etc/apt/sources.list.d/sigmaos-debian-trixie.sources \
@@ -46,6 +49,9 @@ for required_file in \
 	"$root/etc/systemd/system/multi-user.target.wants/sigmaos-debian-extras.service" \
 	"$root/usr/local/sbin/sigmaos-init-live-credentials" \
 	"$root/usr/local/bin/sigmaos-live-password" \
+	"$root/usr/local/bin/sigmaos-doctor" \
+	"$root/usr/local/bin/sigmaos-welcome" \
+	"$root/usr/share/sigmaos/welcome.txt" \
 	"$root/etc/xdg/autostart/sigmaos-live-credential.desktop" \
 	"$root/usr/share/applications/sigmaos-debian-installer.desktop" \
 	"$root/etc/apt/sources.list.d/sigmaos-debian-trixie.sources" \
@@ -57,7 +63,7 @@ for required_file in \
 		exit 1
 	fi
 done
-for executable in "$root/usr/local/sbin/sigmaos-init-live-credentials" "$root/usr/local/bin/sigmaos-live-password"; do
+for executable in "$root/usr/local/sbin/sigmaos-init-live-credentials" "$root/usr/local/bin/sigmaos-live-password" "$root/usr/local/bin/sigmaos-doctor" "$root/usr/local/bin/sigmaos-welcome"; do
 	if [[ ! -x "$executable" ]]; then
 		echo "Debian live credential tool is not executable: ${executable#"$root"/}" >&2
 		stat -c '%A %a %n' "$executable" >&2

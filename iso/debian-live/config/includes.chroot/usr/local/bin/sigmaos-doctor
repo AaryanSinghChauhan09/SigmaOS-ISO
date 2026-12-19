@@ -1,0 +1,284 @@
+#!/bin/bash
+# sigmaos-doctor — SigmaOS diagnostics
+# Checks boot/session, display, network, audio, disk, and update health.
+# Prints plain-language results and suggests safe next steps.
+# Exit code: 0 = all checks passed, 1 = one or more warnings, 2 = failures.
+
+set -u
+FAIL=0
+WARN=0
+
+ok()   { printf '  \033[32m[OK]\033[0m   %s\n' "$1"; }
+bad()  { printf '  \033[31m[FAIL]\033[0m %s\n' "$1"; FAIL=1; }
+warn() { printf '  \033[33m[WARN]\033[0m %s\n' "$1"; WARN=1; }
+info() { printf '        %s\n' "$1"; }
+
+section() { printf '\n== %s ==\n' "$1"; }
+
+case "${1:-}" in
+  -h|--help|help)
+    sed -n '2,5p' "$0"
+    echo "Usage: sigmaos-doctor [-h|--help]"
+    echo "Runs all diagnostics checks. Exit 0=pass, 1=warnings, 2=failures."
+    exit 0 ;;
+esac
+
+section "Identity"
+if [ -r /etc/os-release ]; then
+  . /etc/os-release
+  info "Distro: ${PRETTY_NAME:-unknown}"
+else
+  warn "/etc/os-release missing"
+fi
+if [ -b /dev/sr0 ] || findmnt -rn -o SOURCE /run/archiso 2>/dev/null | grep -q . || findmnt -rn -o SOURCE /run/live/medium 2>/dev/null | grep -q .; then
+  info "Running from live ISO media"
+fi
+
+section "Boot / Session"
+if [ "$(id -u)" = "0" ]; then
+  info "Running as root"
+elif [ -n "${SUDO_USER:-}" ]; then
+  info "Running as $USER via sudo"
+fi
+if [ -d /run/systemd/system ]; then
+  ok "systemd is PID 1"
+elif [ -d /run/openrc ]; then
+  ok "OpenRC is active"
+elif command -v sv >/dev/null 2>&1 && [ -d /run/runit ]; then
+  ok "runit is active"
+elif command -v s6-svstat >/dev/null 2>&1 && [ -d /run/s6 ]; then
+  ok "s6 is active"
+else
+  warn "non-systemd init or container environment"
+fi
+if systemctl is-system-running 2>/dev/null | grep -qE '^(running|degraded)$'; then
+  ok "system state: $(systemctl is-system-running 2>/dev/null)"
+else
+  warn "system state: $(systemctl is-system-running 2>/dev/null) (degraded units may need attention)"
+fi
+failed_units=$(systemctl --failed --no-legend --plain 2>/dev/null)
+user_failed_units=$(systemctl --user --failed --no-legend --plain 2>/dev/null)
+if [ -n "$failed_units" ] || [ -n "$user_failed_units" ]; then
+  warn "failed systemd units:"
+  { [ -n "$failed_units" ] && printf '%s\n' "$failed_units"; \
+    [ -n "$user_failed_units" ] && printf '%s\n' "$user_failed_units" | sed 's/^/user: /'; } \
+    | awk 'NF {print "      " $0}' | head -10
+  info "Inspect: systemctl status <unit>; logs: journalctl -u <unit> -b"
+else
+  ok "no failed systemd units"
+fi
+# Time sync matters for TLS, updates and logging; a stopped or unsynced
+# timesyncd is a common silent failure on laptops that suspend a lot.
+if systemctl is-active --quiet systemd-timesyncd.service 2>/dev/null; then
+  if timedatectl show -p NTPSynchronized --value 2>/dev/null | grep -q yes; then
+    ok "system clock synchronized (NTP)"
+  else
+    warn "systemd-timesyncd active but clock not yet synchronized"
+  fi
+else
+  info "systemd-timesyncd inactive (expected on systems without RTC/NTP)"
+fi
+# Journal errors this boot and recent coredumps are the two signals that
+# turn "it feels off" into an actual lead; report counts, not noise.
+journal_errs=$(journalctl -b -p err --no-pager -q 2>/dev/null | grep -c . || true)
+# A handful of error-level lines per boot is normal on Linux; only a flood
+# is actionable, so escalate at 50 rather than crying wolf every boot.
+if [ "${journal_errs:-0}" -gt 50 ]; then
+  warn "$journal_errs error-level journal entries this boot — inspect: journalctl -b -p err"
+elif [ "${journal_errs:-0}" -gt 0 ]; then
+  info "$journal_errs error-level journal entries this boot"
+else
+  ok "no error-level journal entries this boot"
+fi
+if command -v coredumpctl >/dev/null 2>&1; then
+  dumps=$(coredumpctl list --no-pager -q 2>/dev/null | tail -n +2 | wc -l)
+  if [ "${dumps:-0}" -gt 0 ]; then
+    warn "$dumps coredump(s) recorded — inspect: coredumpctl list"
+  else
+    ok "no coredumps recorded"
+  fi
+fi
+
+section "Display / Desktop"
+# Session-aware: the installer offers Hyprland/Sway (Wayland), i3 (X11),
+# and KDE Plasma — detect whichever display stack is actually active.
+if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+  ok "Wayland session active ($WAYLAND_DISPLAY)"
+elif [ -n "${DISPLAY:-}" ]; then
+  ok "X11 session active ($DISPLAY)"
+else
+  warn "No graphical session — are you in a desktop session?"
+fi
+SESSION_PROC=""
+for p in Hyprland sway i3 xfce4-session xfwm4 cinnamon-session kwin_x11 kwin_wayland plasmashell; do
+  pgrep -x "$p" >/dev/null 2>&1 && { SESSION_PROC="$p"; break; }
+done
+if [ -n "$SESSION_PROC" ]; then
+  ok "Session process running: $SESSION_PROC"
+else
+  warn "No desktop session process detected (fine on TTY)"
+fi
+# Panel/launcher checks only apply to the Hyprland/Sway sessions that ship
+# waybar+foot; other sessions have their own panels.
+case "$SESSION_PROC" in
+  Hyprland|sway)
+    for app in waybar foot rofi; do
+      pgrep -x "$app" >/dev/null 2>&1 && ok "$app running" || warn "$app not running"
+    done ;;
+esac
+
+section "Network"
+if systemctl is-active --quiet NetworkManager 2>/dev/null; then
+  ok "NetworkManager active"
+  ip -br addr show 2>/dev/null | awk 'NR>1 && $2!="DOWN" {print "      " $1" "$3}' | head -5
+  if ping -c1 -W3 1.1.1.1 >/dev/null 2>&1 || ping -c1 -W3 deb.debian.org >/dev/null 2>&1; then
+    ok "Internet connectivity"
+  else
+    warn "No internet connectivity — check Wi-Fi/Ethernet"
+  fi
+else
+  bad "NetworkManager is not active"
+  info "Try: sudo systemctl start NetworkManager"
+fi
+
+section "Audio"
+if command -v wpctl >/dev/null 2>&1; then
+  sinks=$(wpctl status 2>/dev/null | grep -c "Audio/Sink" || true)
+  if [ "$sinks" -gt 0 ]; then ok "PipeWire/WirePlumber: $sinks sink(s)"; else warn "No audio sinks found"; fi
+elif command -v pactl >/dev/null 2>&1; then
+  pactl info >/dev/null 2>&1 && ok "PulseAudio/PipeWire running" || warn "No audio server detected"
+else
+  warn "No audio control tool found"
+fi
+
+section "Storage"
+# /tmp often lives on / — dedupe mountpoints so the same filesystem isn't
+# reported twice.
+df -h / /tmp 2>/dev/null | awk 'NR>1 {print $6, $2, $3, $4, $5}' | sort -u \
+  | awk '{printf "      %-8s %s used / %s total (%s)\n", $1, $3, $2, $5}'
+avail_kb=$(df -Pk / | awk 'NR==2 {print $4}')
+if [ "${avail_kb:-0}" -lt 524288 ]; then
+  warn "Less than 512 MiB free on / — consider cleanup"
+elif [ "${avail_kb:-0}" -lt 2097152 ]; then
+  info "Under 2 GiB free on / — monitor disk usage"
+else
+  ok "Sufficient free space on /"
+fi
+
+section "Updates / Packages"
+if command -v sigmaos-pm >/dev/null 2>&1; then
+  ok "sigmaos-pm available"
+  pending=0
+elif command -v sigmaos-apt >/dev/null 2>&1; then
+  ok "sigmaos-apt available"
+  pending=$(apt list --upgradable 2>/dev/null | tail -n +2 | wc -l)
+elif command -v apt-get >/dev/null 2>&1 && command -v dpkg >/dev/null 2>&1; then
+  pm_ver=$(apt-get --version 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9.]+' | head -1 || true)
+  ok "apt available${pm_ver:+ ($pm_ver)}"
+  pending=$(apt list --upgradable 2>/dev/null | tail -n +2 | wc -l)
+elif command -v sigmaos-pacman >/dev/null 2>&1; then
+  ok "sigmaos-pacman available"
+  pending=$(sigmaos-pacman checkupdates 2>/dev/null | wc -l)
+elif command -v pacman >/dev/null 2>&1; then
+  pm_ver=$(pacman -v 2>/dev/null | head -1 || pacman --version 2>/dev/null | head -1 || true)
+  pm_ver=$(echo "$pm_ver" | grep -oE '[0-9]+\.[0-9.]+' | head -1)
+  ok "pacman available${pm_ver:+ ($pm_ver)}"
+  pending=$(checkupdates 2>/dev/null | wc -l || pacman -Qu 2>/dev/null | wc -l)
+else
+  bad "no supported package manager found (sigmaos-pm, apt, or pacman)"
+  pending=0
+fi
+if [ "${pending:-0}" -gt 0 ]; then
+  info "$pending package update(s) pending — run: sudo sigmaos-update full"
+else
+  ok "No pending package updates"
+fi
+
+section "Hardware / Peripherals"
+if command -v bluetoothctl >/dev/null 2>&1; then
+  systemctl is-active --quiet bluetooth.service 2>/dev/null && ok "Bluetooth service active" || info "Bluetooth installed (service inactive)"
+fi
+if command -v lpstat >/dev/null 2>&1; then
+  lpstat -r >/dev/null 2>&1 && ok "CUPS printing scheduler running" || info "CUPS installed (scheduler inactive)"
+  queues=$(lpstat -p 2>/dev/null | wc -l)
+  [ "${queues:-0}" -gt 0 ] && info "  $queues print queue(s) configured"
+fi
+# Wi-Fi: report the first wifi device's link state (top-10 support list).
+if command -v nmcli >/dev/null 2>&1; then
+  wifi_dev=$(nmcli -t -f DEVICE,TYPE dev status 2>/dev/null | awk -F: '$2=="wifi"{print $1; exit}')
+  if [ -n "$wifi_dev" ]; then
+    wifi_state=$(nmcli -t -f GENERAL.STATE dev show "$wifi_dev" 2>/dev/null | cut -d: -f2)
+    case "$wifi_state" in
+      *100*|*connected*) ok "Wi-Fi ($wifi_dev): connected" ;;
+      *) info "Wi-Fi ($wifi_dev): ${wifi_state:-unknown}" ;;
+    esac
+  else
+    info "No Wi-Fi device detected"
+  fi
+fi
+# Suspend: /sys/power/mem presence means the kernel offers S3.
+if [ -e /sys/power/mem ]; then
+  ok "Suspend-to-RAM supported"
+else
+  info "No suspend-to-RAM support detected"
+fi
+# GPU/driver detection — report only; proprietary drivers stay opt-in.
+if command -v lspci >/dev/null 2>&1; then
+  gpus=$(lspci -nn 2>/dev/null | grep -iE 'vga compatible|3d controller' || true)
+  if [ -n "$gpus" ]; then
+    printf '%s\n' "$gpus" | sed 's/^/      /' | head -4
+    if printf '%s\n' "$gpus" | grep -qi nvidia; then
+      if command -v nvidia-smi >/dev/null 2>&1; then
+        ok "NVIDIA GPU with proprietary driver active"
+      else
+        info "NVIDIA GPU detected — proprietary driver not loaded (opt-in via non-free)"
+      fi
+    fi
+  fi
+fi
+
+section "Security"
+if [ -f /etc/shadow ] && [ "$(stat -c %a /etc/shadow)" = "640" -o "$(stat -c %a /etc/shadow)" = "600" ]; then
+  ok "/etc/shadow permissions correct"
+else
+  warn "/etc/shadow permissions look wrong: $(stat -c %a /etc/shadow 2>/dev/null)"
+fi
+if command -v fail2ban-client >/dev/null 2>&1; then info "fail2ban installed"; fi
+# Firewall: an active ruleset with zero rules is as bad as none.
+if command -v nft >/dev/null 2>&1; then
+  nft_rules=$(nft list ruleset 2>/dev/null | grep -cE '^\s+(tcp|udp|ip|ct|chain|rule)\b' || true)
+  if [ "${nft_rules:-0}" -gt 0 ]; then
+    ok "nftables ruleset active ($nft_rules rules)"
+  else
+    warn "nftables installed but no rules — host is unfirewalled"
+  fi
+elif command -v ufw >/dev/null 2>&1; then
+  ufw status 2>/dev/null | head -1 | grep -q active && ok "ufw active" || warn "ufw installed but inactive"
+elif command -v firewall-cmd >/dev/null 2>&1; then
+  firewall-cmd --state 2>/dev/null | head -1
+fi
+
+section "SigmaOS fleet"
+fleet=$(compgen -c | grep -c '^sigmaos-' || true)
+if [ "${fleet:-0}" -gt 0 ]; then
+  ok "$fleet sigmaos-* commands on PATH"
+  for tool in sigmaos-pacman sigmaos-update sigmaos-doctor sigmaos-snapshot sigmaos-timeshift; do
+    command -v "$tool" >/dev/null 2>&1 && info "  $tool"
+  done
+else
+  info "No sigmaos-* commands on PATH (component repos not installed yet)"
+fi
+
+printf '\n== Summary ==\n'
+if [ "$FAIL" -eq 0 ] && [ "$WARN" -eq 0 ]; then
+  printf '  \033[32mAll checks passed.\033[0m\n'
+elif [ "$FAIL" -eq 0 ]; then
+  printf '  \033[33mPassed with warnings — review [WARN] items above.\033[0m\n'
+else
+  printf '  \033[31mFailures found — review [FAIL] items above.\033[0m\n'
+  printf '  Logs: journalctl -b -p err\n'
+fi
+printf '  Docs: https://github.com/AaryanSinghChauhan09/SigmaOS/wiki\n\n'
+[ "$FAIL" -eq 1 ] && exit 2
+[ "$WARN" -eq 1 ] && exit 1
+exit 0

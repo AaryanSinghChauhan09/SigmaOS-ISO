@@ -77,6 +77,14 @@ credential_enablement="$PROFILE_DIR/includes.chroot/etc/systemd/system/multi-use
   exit 1
 }
 sh -n "$credential_initializer" "$password_reveal"
+doctor_tool="$PROFILE_DIR/includes.chroot/usr/local/bin/sigmaos-doctor"
+welcome_tool="$PROFILE_DIR/includes.chroot/usr/local/bin/sigmaos-welcome"
+welcome_data="$PROFILE_DIR/includes.chroot/usr/share/sigmaos/welcome.txt"
+[[ -x "$doctor_tool" && -x "$welcome_tool" && -s "$welcome_data" ]] || {
+  echo "Debian live SigmaOS tools (sigmaos-doctor, sigmaos-welcome, welcome.txt) are missing." >&2
+  exit 1
+}
+sh -n "$doctor_tool" "$welcome_tool"
 if awk 'NF && $1 !~ /^#/ && $1 !~ /^[[:alnum:]][[:alnum:]+.-]*$/ { bad = 1 } END { exit bad }' "$package_list"; then
   :
 else
