@@ -39,11 +39,13 @@ jobs:
             debian:trixie-slim \
             bash -ec 'apt-get update && \
               DEBIAN_FRONTEND=noninteractive apt-get install -y \
-                bash debootstrap debian-archive-keyring live-build xorriso && \
+                bash debootstrap debian-archive-keyring live-build xorriso cpio && \
               bash scripts/build_debian_live.sh --validate-only && \
               bash scripts/build_debian_live.sh --build'
       - name: Verify credential components are in the live root filesystem
         run: bash scripts/ci/verify_debian_live_contents.sh out/debian/sigmaos-debian-amd64.hybrid.iso
+      - name: Verify installer preseed in d-i initrd
+        run: bash scripts/ci/verify_debian_installer_preseed.sh out/debian/sigmaos-debian-amd64.hybrid.iso
       - name: Boot Debian ISO and verify credential setup
         run: sudo bash scripts/ci/qemu_debian_live_boot.sh out/debian/sigmaos-debian-amd64.hybrid.iso
       - name: Upload QEMU serial log
