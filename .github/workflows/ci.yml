@@ -102,8 +102,12 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Install packaging tools
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq dpkg-dev ripgrep
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq dpkg-dev ripgrep lintian
       - name: live-credentials .deb verification
         run: bash scripts/ci/verify_live_credentials_deb.sh
+      - name: Build live-credentials .deb for lintian
+        run: bash scripts/build-live-credentials-deb.sh --output out/debs
+      - name: Lintian (errors fail)
+        run: lintian out/debs/*.deb
       - name: hygiene checks
         run: bash scripts/ci/hygiene-checks.sh
