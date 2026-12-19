@@ -1,0 +1,73 @@
+name: Debian Installer E2E (QEMU)
+
+# Unattended Debian-installer install test for the SigmaOS Debian live ISO:
+# boots the d-i kernel/initrd with auto=true priority=critical and a CI-only
+# preseed (throwaway user password — the shipped preseed stays
+# credential-free), installs to a blank virtio disk, verifies the installed
+# filesystem, patches console=ttyS0 into grub.cfg, and requires a serial
+# login prompt on the installed system.
+#
+# Not run on every push — a full trixie install under TCG takes tens of
+# minutes. Runs on manual dispatch and weekly.
+
+on:
+  workflow_dispatch:
+    inputs:
+      iso_build_run:
+        description: 'debian-live-build run ID to test (blank = latest successful build)'
+        required: false
+        type: string
+  schedule:
+    - cron: '0 7 * * 2'   # Tuesdays 07:00 UTC
+
+permissions:
+  contents: read
+
+jobs:
+  debian-installer-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install QEMU, OVMF, xorriso, LVM
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 qemu-utils ovmf \
+            xorriso cpio kpartx lvm2 python3 >/dev/null
+
+      - name: Resolve ISO under test
+        id: iso
+        run: |
+          mkdir -p artifacts
+          RUN="${{ inputs.iso_build_run }}"
+          if [ -z "$RUN" ]; then
+            RUN=$(gh run list --repo "$GITHUB_REPOSITORY" \
+              --workflow debian-live-build.yml --status success -L 1 \
+              --json databaseId --jq '.[0].databaseId')
+          fi
+          [ -n "$RUN" ] && [ "$RUN" != "null" ] || {
+            echo "no successful debian-live-build run found" >&2; exit 1; }
+          gh run download "$RUN" --repo "$GITHUB_REPOSITORY" \
+            --name sigmaos-debian-trixie-live-iso --dir artifacts
+          ISO=$(find artifacts -name '*.iso' ! -name '*.iso.*' | head -1)
+          [ -n "$ISO" ] || { echo "no .iso in artifact" >&2; ls -la artifacts >&2; exit 1; }
+          echo "iso=$ISO" >> "$GITHUB_OUTPUT"
+          echo "Testing ISO from run $RUN: $ISO"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run unattended install e2e
+        run: bash scripts/ci/qemu_debian_install_e2e.sh "${{ steps.iso.outputs.iso }}" out/debian-e2e 5400 900
+
+      - name: Upload serial logs on failure
+        if: failure()
+        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        with:
+          name: debian-installer-e2e-serial
+          path: |
+            out/debian-e2e/install-serial.log
+            out/debian-e2e/boot-serial.log
+            out/debian-e2e/qemu.err
+          if-no-files-found: ignore
+          retention-days: 14
