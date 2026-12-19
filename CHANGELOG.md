@@ -6,6 +6,24 @@ All notable changes to SigmaOS-ISO are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2026-12-19] — live-credentials .deb packaging
+
+### Added
+- `iso/debian-live/packages/sigmaos-live-credentials/` — canonical Debian
+  payload for the live-session credential service at proper FHS paths
+  (`/usr/sbin` init script, `/usr/bin` reveal tool,
+  `/usr/lib/systemd/system` unit, `system-preset` enablement, XFCE
+  autostart, copyright).
+- `scripts/build-live-credentials-deb.sh` — packs the payload as
+  `sigmaos-live-credentials_<ver>_all.deb` via `dpkg-deb`
+  (`Architecture: all`, `Depends: passwd`).
+- `scripts/ci/verify_live_credentials_deb.sh` — builds the `.deb` and
+  asserts control fields, payload paths (no `/usr/local` leakage),
+  unit `ExecStart`, preset enablement, and shell syntax.
+
+The `.deb` feeds the `SigmaOS-pkgs-deb` `trixie-sigmaos` overlay; the
+`includes.chroot` copies remain until the live build consumes the repo.
+
 ## [2026-12-19] — Debian live snapshot pinning
 
 ### Added
