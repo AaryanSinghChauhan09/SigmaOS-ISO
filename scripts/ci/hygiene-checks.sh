@@ -27,6 +27,14 @@ check "Debian credential and QEMU scripts parse" \
     bash -c 'sh -n iso/debian-live/config/includes.chroot/usr/local/sbin/sigmaos-init-live-credentials iso/debian-live/config/includes.chroot/usr/local/bin/sigmaos-live-password && bash -n scripts/ci/qemu_debian_live_boot.sh'
 check "Debian live image-content verifier parses" \
     bash -n scripts/ci/verify_debian_live_contents.sh
+check "Debian installer preseed verifier parses" \
+    bash -n scripts/ci/verify_debian_installer_preseed.sh
+check "Debian extras service ships and is enabled" \
+    bash -c 'test -f iso/debian-live/config/includes.chroot/usr/local/lib/systemd/system/sigmaos-debian-extras.service && test -L iso/debian-live/config/includes.chroot/etc/systemd/system/multi-user.target.wants/sigmaos-debian-extras.service'
+check "Debian unattended-upgrades covers SigmaOS security suite" \
+    bash -c 'grep -q "origin=SigmaOS,codename=trixie-sigmaos-security" iso/debian-live/config/includes.chroot/etc/apt/apt.conf.d/50sigmaos-unattended-upgrades'
+check "Debian preseed creates sigmaos user without preseeded password" \
+    bash -c 'grep -q "passwd/username string sigmaos" iso/debian-live/config/includes.installer/preseed.cfg && ! grep -qE "passwd/user-password" iso/debian-live/config/includes.installer/preseed.cfg'
 
 # 1. AUR/package-build helpers must not bypass pacman's user-review prompts.
 check "no makepkg --noconfirm in shipped helpers" \
