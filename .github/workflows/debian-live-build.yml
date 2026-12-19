@@ -116,3 +116,74 @@ jobs:
           path: repro-*/
           if-no-files-found: warn
           retention-days: 30
+
+  # Phase 6.1: sign the ISO + publish a rolling release, mirroring the
+  # Arch build-iso.yml convention (same SIGMAOS_GPG_KEY_FILE secret,
+  # same rolling-tag model). Skips gracefully when the key is unset.
+  publish-debian-release:
+    needs: build-debian-live
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Download built ISO
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: sigmaos-debian-trixie-live-iso
+          path: release_in
+      - name: Sign ISO (detached GPG)
+        continue-on-error: true
+        env:
+          SIGMAOS_GPG_KEY_FILE: ${{ secrets.SIGMAOS_GPG_KEY_FILE }}
+        run: |
+          set -euo pipefail
+          ISO=$(find release_in -name '*.iso' | head -1)
+          BASE=$(basename "$ISO")
+          mkdir -p release_parts
+          cp "$ISO" "release_parts/$BASE"
+          cp "release_in/$BASE.sha256" "release_parts/$BASE.sha256" 2>/dev/null || true
+          cp "$(find release_in -name '*.manifest.txt' | head -1)" release_parts/build-manifest.txt
+          if [[ -z "${SIGMAOS_GPG_KEY_FILE:-}" ]]; then
+            echo "SIGMAOS_GPG_KEY_FILE not set; skipping ISO signing."
+            exit 0
+          fi
+          export GNUPGHOME="$RUNNER_TEMP/sigmaos-gnupg"
+          mkdir -p "$GNUPGHOME" && chmod 700 "$GNUPGHOME"
+          KEYFILE="$RUNNER_TEMP/sigmaos-repo-key"
+          printf '%s' "$SIGMAOS_GPG_KEY_FILE" | base64 -d > "$KEYFILE" 2>/dev/null \
+            || printf '%s' "$SIGMAOS_GPG_KEY_FILE" > "$KEYFILE"
+          gpg --batch --import "$KEYFILE"
+          KEY_ID=$(gpg --batch --with-colons --list-secret-keys | awk -F: '/^sec/{print $5; exit}')
+          gpg --batch --yes --armor --detach-sign --local-user "$KEY_ID" \
+              --output "release_parts/${BASE}.sig" "release_parts/$BASE"
+          echo "Detached signature staged: ${BASE}.sig (key $KEY_ID)"
+      - name: Publish rolling release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          ISO=$(find release_parts -maxdepth 1 -name '*.iso' | head -1)
+          BASE=$(basename "$ISO")
+          TAG="sigmaos-debian-rolling"
+          {
+            echo "sigmaos-commit: $(git rev-parse HEAD)"
+            echo "build-utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "github-run: ${{ github.run_number }} (${{ github.run_id }})"
+            echo "debian-dist: trixie (snapshot pinned in iso/debian-live/auto/snapshot.env)"
+          } > release_parts/build-metadata.txt
+          split -d -b 1900m --additional-suffix=.part "$ISO" "release_parts/${BASE}."
+          (cd release_parts && sha256sum *.part > "${BASE}.parts.sha256")
+          NOTES="SigmaOS Debian trixie live ISO (BIOS+UEFI, d-i preseed installer). Rolling build from CI run ${{ github.run_number }}. Includes *.iso.sig detached GPG signature when SIGMAOS_GPG_KEY_FILE is configured, build-metadata.txt, build-manifest.txt, and *.parts.sha256 checksums. Reassemble parts with scripts/reassemble-iso.sh."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh api "repos/${{ github.repository }}/releases/tags/$TAG" \
+              --jq '.assets[].id' | \
+              while read -r AID; do
+                gh api --method DELETE "repos/${{ github.repository }}/releases/assets/$AID" >/dev/null || true
+              done
+            gh release upload "$TAG" release_parts/* --clobber
+          else
+            gh release create "$TAG" release_parts/* \
+              --title "SigmaOS Debian Trixie Rolling" --notes "$NOTES"
+          fi
