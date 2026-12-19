@@ -6,6 +6,16 @@ All notable changes to SigmaOS-ISO are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2026-12-19] — Debian overlay sources in live image
+
+### Added
+- `scripts/build_debian_live.sh` now accepts `SIGMAOS_DEB_REPO_URL` +
+  `SIGMAOS_ARCHIVE_KEYRING`: when set, the build ships
+  `sigmaos-archive-keyring.gpg` under `/usr/share/keyrings/` and a
+  `sigmaos-overlay.sources` deb822 entry for the `trixie-sigmaos`
+  suite, so installed systems can `apt install sigmaos-*` from the
+  SigmaOS Debian overlay. The URLs are recorded in `/etc/sigmaos-release`.
+
 ## [2026-12-19] — live-credentials .deb packaging
 
 ### Added
