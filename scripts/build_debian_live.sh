@@ -43,6 +43,12 @@ Usage: scripts/build_debian_live.sh [--validate-only | --build]
                    trixie snapshot (SIGMAOS_DEBIAN_SNAPSHOT, default
                    20261201T000000Z; set to 'off' for live mirrors).
                    Requires root and live-build, debootstrap, and xorriso.
+
+  Environment:
+    SIGMAOS_DEB_REPO_URL     When set, ship the SigmaOS trixie-sigmaos
+                             overlay keyring + sources entry in the image.
+    SIGMAOS_ARCHIVE_KEYRING  Path to the sigmaos-archive-keyring .gpg
+                             (required when SIGMAOS_DEB_REPO_URL is set).
 EOF
 }
 
@@ -166,6 +172,35 @@ cp -a "$PROFILE_DIR" "$WORK_ROOT/config"
   echo "SIGMAOS_DEBIAN_SNAPSHOT=$SIGMAOS_DEBIAN_SNAPSHOT"
   echo "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH"
 } >> "$WORK_ROOT/config/includes.chroot/etc/sigmaos-release"
+
+# SigmaOS Debian overlay: when SIGMAOS_DEB_REPO_URL is set, ship the archive
+# public keyring and a deb822 sources entry so installed systems can
+# `apt install sigmaos-*` from trixie-sigmaos. SIGMAOS_ARCHIVE_KEYRING must
+# point at the sigmaos-archive-keyring .gpg built by SigmaOS-pkgs-deb.
+if [[ -n "${SIGMAOS_DEB_REPO_URL:-}" ]]; then
+  keyring_src="${SIGMAOS_ARCHIVE_KEYRING:-}"
+  [[ -n "$keyring_src" && -f "$keyring_src" ]] || {
+    echo "SIGMAOS_DEB_REPO_URL is set but SIGMAOS_ARCHIVE_KEYRING is missing or not a file." >&2
+    echo "Build sigmaos-archive-keyring with SigmaOS-pkgs-deb/scripts/build-keyring-deb.sh first." >&2
+    exit 1
+  }
+  keyrings_dir="$WORK_ROOT/config/includes.chroot/usr/share/keyrings"
+  apt_sources_dir="$WORK_ROOT/config/includes.chroot/etc/apt/sources.list.d"
+  mkdir -p "$keyrings_dir" "$apt_sources_dir"
+  install -m 0644 "$keyring_src" "$keyrings_dir/sigmaos-archive-keyring.gpg"
+  cat > "$apt_sources_dir/sigmaos-overlay.sources" <<EOF
+Types: deb
+URIs: ${SIGMAOS_DEB_REPO_URL}
+Suites: trixie-sigmaos
+Components: main
+Signed-By: /usr/share/keyrings/sigmaos-archive-keyring.gpg
+EOF
+  {
+    echo "SIGMAOS_DEB_REPO_URL=$SIGMAOS_DEB_REPO_URL"
+    echo "SIGMAOS_ARCHIVE_KEYRING=$(basename "$keyring_src")"
+  } >> "$WORK_ROOT/config/includes.chroot/etc/sigmaos-release"
+  echo "SigmaOS Debian overlay enabled: $SIGMAOS_DEB_REPO_URL"
+fi
 configure_live_build "$WORK_ROOT"
 cd "$WORK_ROOT"
 lb build 2>&1 | tee "$OUT_DIR/build.log"
