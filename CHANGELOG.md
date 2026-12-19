@@ -6,6 +6,20 @@ All notable changes to SigmaOS-ISO are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2026-12-20] — Debian installer install e2e
+
+### Added
+- `scripts/ci/qemu_debian_install_e2e.sh` — full unattended d-i install
+  test: d-i kernel/initrd extracted from the ISO, CI-only preseed served
+  over user-mode networking (`auto=true priority=critical`), blank
+  virtio disk, install-complete detection, installed-system reboot,
+  LVM-aware read-only filesystem verification (os-release, sigmaos
+  user, kernel, dpkg DB, trixie sources), `console=ttyS0` grub.cfg patch,
+  and a serial login-prompt proof on the installed system.
+- `.github/workflows/debian-installer-e2e.yml` — manual-dispatch + weekly
+  job resolving the latest `sigmaos-debian-trixie-live-iso` artifact and
+  running the e2e under QEMU/TCG.
+
 ## [2026-12-19] — Debian overlay sources in live image
 
 ### Added
