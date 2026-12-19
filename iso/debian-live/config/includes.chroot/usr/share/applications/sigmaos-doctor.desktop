@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=SigmaOS Doctor
+Comment=Run SigmaOS system diagnostics
+Exec=xfce4-terminal --title=SigmaOS-Doctor --command=/usr/local/bin/sigmaos-doctor
+Icon=utilities-system-monitor
+Terminal=false
+Categories=System;
+Keywords=diagnostics;doctor;health;

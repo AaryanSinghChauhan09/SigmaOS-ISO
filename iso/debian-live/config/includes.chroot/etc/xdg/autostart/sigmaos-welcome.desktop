@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=SigmaOS Welcome
+Comment=Show the SigmaOS welcome cheatsheet once per user
+Exec=/usr/local/bin/sigmaos-welcome
+Terminal=false
+NoDisplay=true

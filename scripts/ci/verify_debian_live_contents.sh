@@ -36,6 +36,8 @@ unsquashfs -f -d "$root" "$squashfs" \
 	usr/local/bin/sigmaos-welcome \
 	usr/share/sigmaos/welcome.txt \
 	etc/xdg/autostart/sigmaos-live-credential.desktop \
+	etc/xdg/autostart/sigmaos-welcome.desktop \
+	usr/share/applications/sigmaos-doctor.desktop \
 	usr/share/applications/sigmaos-debian-installer.desktop \
 	etc/apt/sources.list.d/sigmaos-debian-trixie.sources \
 	etc/apt/apt.conf.d/50sigmaos-unattended-upgrades \
@@ -53,6 +55,8 @@ for required_file in \
 	"$root/usr/local/bin/sigmaos-welcome" \
 	"$root/usr/share/sigmaos/welcome.txt" \
 	"$root/etc/xdg/autostart/sigmaos-live-credential.desktop" \
+	"$root/etc/xdg/autostart/sigmaos-welcome.desktop" \
+	"$root/usr/share/applications/sigmaos-doctor.desktop" \
 	"$root/usr/share/applications/sigmaos-debian-installer.desktop" \
 	"$root/etc/apt/sources.list.d/sigmaos-debian-trixie.sources" \
 	"$root/etc/apt/apt.conf.d/50sigmaos-unattended-upgrades" \
