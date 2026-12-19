@@ -57,7 +57,7 @@ jobs:
       - name: Upload Debian ISO
         uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
         with:
-          name: sigmaos-debian-stable-live-iso
+          name: sigmaos-debian-trixie-live-iso
           path: |
             out/debian/*.iso
             out/debian/*.sha256

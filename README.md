@@ -1,11 +1,11 @@
 # SigmaOS-ISO
 
 The bootable SigmaOS system: an Arch-based live ISO with a pre-configured
-Hyprland desktop and a Debian stable XFCE live image, plus the installer and
+Hyprland desktop and a Debian trixie XFCE live image, plus the installer and
 release pipeline. This repository produces downloadable `.iso` images.
 
 The Arch image ships the standard Linux kernel and Arch packages (`pacman`).
-The Debian live image uses the Debian stable kernel and APT packages. The
+The Debian live image uses the Debian trixie kernel and APT packages. The
 existing installer currently targets the Arch image only; Debian installation
 is not yet supported.
 
@@ -100,11 +100,12 @@ The ISO is produced by `mkarchiso` (archiso), which writes a hybrid
 MBR/GPT El Torito image with the EFI system partition appended as a GPT
 partition — the same mechanism official Arch ISOs use.
 
-### Debian stable live image
+### Debian trixie live image
 
-The Debian target is a separate XFCE live image built from the stable suite.
-It uses the Debian kernel, APT, and live-boot/live-config stack. It does not
-currently include the SigmaOS installer.
+The Debian target is a separate XFCE live image built from the pinned trixie
+snapshot (`SIGMAOS_DEBIAN_SNAPSHOT`, default `20261201T000000Z`; set to `off`
+for live mirrors). It uses the Debian kernel, APT, and live-boot/live-config
+stack. It does not currently include the SigmaOS installer.
 
 Each boot replaces the live user's shared image password with a random
 credential, stores its one-time handoff in volatile `/run`, and opens a
@@ -118,7 +119,9 @@ scripts/build_debian_live.sh --validate-only
 sudo scripts/build_debian_live.sh --build
 ```
 
-Output: `out/debian/sigmaos-debian-amd64.hybrid.iso`, with a SHA-256 file.
+Output: `out/debian/sigmaos-debian-amd64.hybrid.iso`, with a SHA-256 file and
+a `.manifest.txt` recording the snapshot pin, `SOURCE_DATE_EPOCH`, package
+list, best-effort `apt-cache policy`, and the live-build config file list.
 The `debian-live-build.yml` workflow builds the image and runs a QEMU check for
 per-boot credential initialization. The build, credential-content audit, and
 QEMU credential boot check passed at commit `d3221ebe`. The workflow keeps
@@ -149,7 +152,7 @@ qemu-system-x86_64 -m 4G -enable-kvm -cdrom out/*.iso
 ## Repository layout
 
 - `iso/archiso/` — archiso profile (packages, bootloader entries, airootfs)
-- `iso/debian-live/` — Debian stable live-build package profile
+- `iso/debian-live/` — Debian trixie live-build package profile
 - `iso_root/` — legacy installer bits, not consumed by the build (see `iso_root/README.md`)
 - `scripts/` — build, signing, reassembly, CI helpers, package inventory
 - `installer/` — experimental installer prototypes, quarantined (see `installer/README.md`)

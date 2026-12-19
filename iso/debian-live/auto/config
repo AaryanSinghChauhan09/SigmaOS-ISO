@@ -1,12 +1,23 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# auto/config — live-build configuration for the SigmaOS Debian stable live image.
+# auto/config — live-build configuration for the SigmaOS Debian trixie live image.
 # Invoked automatically by `lb config` when run from inside iso/debian-live/.
 # Mirrors the lb config call in scripts/build_debian_live.sh so the profile
 # is self-contained and reproducible without the build script wrapper.
 set -e
 
-lb config --ignore-system-defaults \
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$SCRIPT_DIR/snapshot.env"
+
+APT_OPTIONS="--yes -o Acquire::Retries=5 -o Acquire::ForceIPv4=true"
+if [ -n "$SIGMAOS_DEBIAN_SNAPSHOT_BASE" ]; then
+  # snapshot.debian.org serves immutable archives; Release Valid-Until may
+  # be in the past for older pins, so don't treat it as a freshness failure.
+  APT_OPTIONS="$APT_OPTIONS -o Acquire::Check-Valid-Until=false"
+fi
+
+set -- \
+  --ignore-system-defaults \
   --mode debian \
   --distribution "${SIGMAOS_DEBIAN_DIST:-trixie}" \
   --archive-areas "main contrib non-free non-free-firmware" \
@@ -14,10 +25,24 @@ lb config --ignore-system-defaults \
   --binary-image iso-hybrid \
   --iso-volume SIGMAOS_DEBIAN \
   --apt-recommends true \
-  --apt-options "--yes -o Acquire::Retries=5 -o Acquire::ForceIPv4=true" \
+  --apt-options "$APT_OPTIONS" \
   --initsystem systemd \
   --security false \
   --firmware-chroot false \
   --firmware-binary false \
   --debian-installer "${SIGMAOS_DEBIAN_INSTALLER:-live}" \
   --bootappend-live "boot=live components username=sigmaos hostname=sigmaos locales=en_US.UTF-8 console=ttyS0,115200n8"
+
+if [ -n "$SIGMAOS_DEBIAN_SNAPSHOT_BASE" ]; then
+  set -- "$@" \
+    --mirror-bootstrap "$SIGMAOS_DEBIAN_SNAPSHOT_BASE" \
+    --mirror-chroot "$SIGMAOS_DEBIAN_SNAPSHOT_BASE" \
+    --mirror-chroot-security "$SIGMAOS_DEBIAN_SECURITY_SNAPSHOT_BASE" \
+    --mirror-binary "$SIGMAOS_DEBIAN_SNAPSHOT_BASE" \
+    --mirror-binary-security "$SIGMAOS_DEBIAN_SECURITY_SNAPSHOT_BASE" \
+    --mirror-debian-installer "$SIGMAOS_DEBIAN_SNAPSHOT_BASE"
+fi
+
+# lb config executes this script automatically; re-enter with `noauto` so the
+# inner lb_config does not execute auto/config again.
+lb config noauto "$@"

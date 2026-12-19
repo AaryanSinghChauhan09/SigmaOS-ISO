@@ -1,4 +1,4 @@
-# SigmaOS Debian stable live desktop package set.
+# SigmaOS Debian trixie live desktop package set.
 # ── Live-boot infrastructure ─────────────────────────────────────────────────
 task-xfce-desktop
 live-boot

@@ -14,7 +14,7 @@ license = "GPL-3.0-or-later"
 category = "sigmaos"
 branch = "main"
 docs = "github-wiki"
-description = "Bootable SigmaOS live images and installer pipeline for Arch and Debian stable"
+description = "Bootable SigmaOS live images and installer pipeline for Arch and Debian trixie"
 
 [contract]
 provides = ["component"]
@@ -22,7 +22,7 @@ depends_on = []
 
 [maturity]
 status = "In Progress"
-test_evidence = "Arch live image and UEFI installer have QEMU CI coverage; installer cleanup changes and the BIOS GRUB path are not yet verified by full-install QEMU. Debian stable image build, credential-content check, and per-boot credential QEMU check passed at commit d3221ebe"
+test_evidence = "Arch live image and UEFI installer have QEMU CI coverage; installer cleanup changes and the BIOS GRUB path are not yet verified by full-install QEMU. Debian trixie live profile validate-only passes with pinned snapshot 20261201T000000Z; prior Debian image build, credential-content check, and per-boot credential QEMU check passed at commit d3221ebe"
 next_milestone = "Verify the BIOS GRUB install path in QEMU; implement and verify a Debian-native installer path"
 
 # ---

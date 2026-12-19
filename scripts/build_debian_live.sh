@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Build the Debian stable based SigmaOS live desktop image.
+# Build the Debian trixie based SigmaOS live desktop image.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -25,13 +25,23 @@ if [[ -z "${SIGMAOS_DEBIAN_INSTALLER:-}" ]] && [[ -f /usr/lib/live/build/lb_bina
   DEBIAN_INSTALLER="none"
 fi
 
+. "$ROOT_DIR/iso/debian-live/auto/snapshot.env"
+APT_OPTIONS="--yes -o Acquire::Retries=5 -o Acquire::ForceIPv4=true"
+if [[ -n "$SIGMAOS_DEBIAN_SNAPSHOT_BASE" ]]; then
+  # snapshot.debian.org serves immutable archives; Release Valid-Until may
+  # be in the past for older pins, so don't treat it as a freshness failure.
+  APT_OPTIONS="$APT_OPTIONS -o Acquire::Check-Valid-Until=false"
+fi
+
 usage() {
   cat <<'EOF'
 Usage: scripts/build_debian_live.sh [--validate-only | --build]
 
   --validate-only  Check the profile and live-build configuration without
                    acquiring packages or building an image.
-  --build          Build an amd64 hybrid live ISO from Debian stable.
+  --build          Build an amd64 hybrid live ISO from the pinned Debian
+                   trixie snapshot (SIGMAOS_DEBIAN_SNAPSHOT, default
+                   20261201T000000Z; set to 'off' for live mirrors).
                    Requires root and live-build, debootstrap, and xorriso.
 EOF
 }
@@ -83,21 +93,34 @@ done
 
 configure_live_build() (
   cd "$1"
-  lb config --ignore-system-defaults \
-    --mode debian \
-    --distribution "$DEBIAN_DIST" \
-    --archive-areas "main contrib non-free non-free-firmware" \
-    --architectures amd64 \
-    --binary-image iso-hybrid \
-    --iso-volume SIGMAOS_DEBIAN \
-    --apt-recommends true \
-    --apt-options "--yes -o Acquire::Retries=5 -o Acquire::ForceIPv4=true" \
-    --initsystem systemd \
-    --security false \
-    --firmware-chroot false \
-    --firmware-binary false \
-    --debian-installer "$DEBIAN_INSTALLER" \
+  lb_args=(
+    --ignore-system-defaults
+    --mode debian
+    --distribution "$DEBIAN_DIST"
+    --archive-areas "main contrib non-free non-free-firmware"
+    --architectures amd64
+    --binary-image iso-hybrid
+    --iso-volume SIGMAOS_DEBIAN
+    --apt-recommends true
+    --apt-options "$APT_OPTIONS"
+    --initsystem systemd
+    --security false
+    --firmware-chroot false
+    --firmware-binary false
+    --debian-installer "$DEBIAN_INSTALLER"
     --bootappend-live "boot=live components username=sigmaos hostname=sigmaos locales=en_US.UTF-8 console=ttyS0,115200n8"
+  )
+  if [[ -n "$SIGMAOS_DEBIAN_SNAPSHOT_BASE" ]]; then
+    lb_args+=(
+      --mirror-bootstrap "$SIGMAOS_DEBIAN_SNAPSHOT_BASE"
+      --mirror-chroot "$SIGMAOS_DEBIAN_SNAPSHOT_BASE"
+      --mirror-chroot-security "$SIGMAOS_DEBIAN_SECURITY_SNAPSHOT_BASE"
+      --mirror-binary "$SIGMAOS_DEBIAN_SNAPSHOT_BASE"
+      --mirror-binary-security "$SIGMAOS_DEBIAN_SECURITY_SNAPSHOT_BASE"
+      --mirror-debian-installer "$SIGMAOS_DEBIAN_SNAPSHOT_BASE"
+    )
+  fi
+  lb config "${lb_args[@]}"
 )
 
 validate_live_build_config() {
@@ -118,7 +141,7 @@ validate_live_build_config() {
 validate_live_build_config
 if [[ "$mode" == "--validate-only" ]]; then
   package_count="$(awk 'NF && $1 !~ /^#/ { count++ } END { print count+0 }' "$package_list")"
-  echo "Debian stable live profile validated ($package_count packages)."
+  echo "Debian $DEBIAN_DIST live profile validated ($package_count packages; snapshot=$SIGMAOS_DEBIAN_SNAPSHOT)."
   exit 0
 fi
 
@@ -139,6 +162,10 @@ rm -rf "$WORK_ROOT/config" "$WORK_ROOT/auto" "$WORK_ROOT/local" \
   "$WORK_ROOT/.build" "$WORK_ROOT/.stage"
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$ROOT_DIR" log -1 --format=%ct 2>/dev/null || date +%s)}"
 cp -a "$PROFILE_DIR" "$WORK_ROOT/config"
+{
+  echo "SIGMAOS_DEBIAN_SNAPSHOT=$SIGMAOS_DEBIAN_SNAPSHOT"
+  echo "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH"
+} >> "$WORK_ROOT/config/includes.chroot/etc/sigmaos-release"
 configure_live_build "$WORK_ROOT"
 cd "$WORK_ROOT"
 lb build 2>&1 | tee "$OUT_DIR/build.log"
@@ -154,9 +181,25 @@ install -m 0644 "$image" "$output"
 sha256sum "$output" > "$output.sha256"
 {
   echo "SIGMAOS_DEBIAN_DIST=$DEBIAN_DIST"
+  echo "SIGMAOS_DEBIAN_SNAPSHOT=$SIGMAOS_DEBIAN_SNAPSHOT"
   echo "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH"
+  echo "# dpkg-query -W equivalent (live-build filesystem.packages)"
   if [[ -f "$WORK_ROOT/binary/live/filesystem.packages" ]]; then
     cat "$WORK_ROOT/binary/live/filesystem.packages"
+  else
+    echo "# filesystem.packages missing"
+  fi
+  echo "# apt-cache policy (build chroot, best-effort)"
+  if [[ -x "$WORK_ROOT/chroot/usr/bin/apt-cache" ]]; then
+    chroot "$WORK_ROOT/chroot" /usr/bin/apt-cache policy 2>/dev/null || echo "# apt-cache policy failed"
+  else
+    echo "# apt-cache policy unavailable: chroot not present after build"
+  fi
+  echo "# live-build config files"
+  if [[ -d "$WORK_ROOT/config" ]]; then
+    find "$WORK_ROOT/config" -type f -printf '%P\n' | sort
+  else
+    echo "# config tree missing"
   fi
 } > "$manifest"
-echo "Validated Debian trixie live ISO: $output ($size bytes)"
+echo "Validated Debian $DEBIAN_DIST live ISO: $output ($size bytes; snapshot=$SIGMAOS_DEBIAN_SNAPSHOT)"

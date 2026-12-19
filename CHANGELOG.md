@@ -6,6 +6,22 @@ All notable changes to SigmaOS-ISO are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2026-12-19] — Debian live snapshot pinning
+
+### Added
+- `SIGMAOS_DEBIAN_SNAPSHOT` pin for the Debian live build (default
+  `20261201T000000Z`; `off` uses live mirrors). `auto/config` and
+  `scripts/build_debian_live.sh` point bootstrap/chroot/binary/security/
+  installer mirrors at `snapshot.debian.org` when pinned and set
+  `Acquire::Check-Valid-Until=false` for immutable archives.
+- Build manifest now records the snapshot pin, `SOURCE_DATE_EPOCH`,
+  `filesystem.packages`, best-effort `apt-cache policy`, and the
+  live-build config file list; `/etc/sigmaos-release` records the pin.
+
+### Fixed
+- `iso/debian-live/auto/config` re-enters `lb config` with `noauto` so
+  live-build's automatic `auto/config` execution cannot recurse.
+
 ## [2026-12-14] — Debian live image expansion; swappable registry; wiki sync
 
 ### Added
