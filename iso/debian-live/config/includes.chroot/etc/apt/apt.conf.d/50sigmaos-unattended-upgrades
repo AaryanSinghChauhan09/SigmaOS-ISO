@@ -3,6 +3,7 @@
 Unattended-Upgrade::Origins-Pattern {
     "origin=Debian,codename=${distro_codename},label=Debian-Security";
     "origin=Debian,codename=${distro_codename}-security,label=Debian-Security";
+    "origin=SigmaOS,codename=trixie-sigmaos-security,label=SigmaOS";
 };
 
 Unattended-Upgrade::Package-Blacklist {
