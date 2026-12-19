@@ -27,7 +27,9 @@ xorriso -osirrox on -indev "$iso" -extract /live/filesystem.squashfs "$squashfs"
 root="$work_dir/root"
 unsquashfs -f -d "$root" "$squashfs" \
 	usr/local/lib/systemd/system/sigmaos-live-credentials.service \
+	usr/local/lib/systemd/system/sigmaos-debian-extras.service \
 	etc/systemd/system/multi-user.target.wants/sigmaos-live-credentials.service \
+	etc/systemd/system/multi-user.target.wants/sigmaos-debian-extras.service \
 	usr/local/sbin/sigmaos-init-live-credentials \
 	usr/local/bin/sigmaos-live-password \
 	etc/xdg/autostart/sigmaos-live-credential.desktop \
@@ -40,6 +42,8 @@ service="$root/usr/local/lib/systemd/system/sigmaos-live-credentials.service"
 enablement="$root/etc/systemd/system/multi-user.target.wants/sigmaos-live-credentials.service"
 for required_file in \
 	"$service" \
+	"$root/usr/local/lib/systemd/system/sigmaos-debian-extras.service" \
+	"$root/etc/systemd/system/multi-user.target.wants/sigmaos-debian-extras.service" \
 	"$root/usr/local/sbin/sigmaos-init-live-credentials" \
 	"$root/usr/local/bin/sigmaos-live-password" \
 	"$root/etc/xdg/autostart/sigmaos-live-credential.desktop" \
@@ -64,4 +68,14 @@ done
 	echo "Debian live credential service is not enabled for multi-user.target" >&2
 	exit 1
 }
-echo "Debian live ISO contains the credential service, enablement link, and account tools."
+extras_enablement="$root/etc/systemd/system/multi-user.target.wants/sigmaos-debian-extras.service"
+[[ -L "$extras_enablement" && "$(readlink "$extras_enablement")" == /usr/local/lib/systemd/system/sigmaos-debian-extras.service ]] || {
+	echo "sigmaos-debian-extras.service is not enabled for multi-user.target" >&2
+	exit 1
+}
+grep -q 'origin=SigmaOS,codename=trixie-sigmaos-security' \
+	"$root/etc/apt/apt.conf.d/50sigmaos-unattended-upgrades" || {
+	echo "unattended-upgrades missing SigmaOS security origin" >&2
+	exit 1
+}
+echo "Debian live ISO contains the credential service, enablement links, overlay security origin, and account tools."
