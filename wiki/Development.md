@@ -44,6 +44,50 @@ qemu-system-x86_64 \
 | QEMU UEFI boot | push to main | ISO boots to live shell under QEMU UEFI+OVMF |
 | snapshot-rollback | push to main | Snapshot rollback smoke test |
 
+## Debian track (trixie live image)
+
+Build: `scripts/build_debian_live.sh` inside `debian:trixie-slim`
+(`SOURCE_DATE_EPOCH` pinned to HEAD commit time). CI:
+`debian-live-build.yml` (build + QEMU boot + publish),
+`debian-installer-e2e.yml` (unattended d-i install under QEMU).
+
+### Installer e2e lessons (learned the hard way)
+
+- **Preseed owner syntax**: `d-i <owner>/<question>` — `passwd
+  root-login` (owner `passwd`) is silently ignored and d-i falls back
+  to prompting. Same trap for `clock-setup/utc`. Verify against
+  `example-preseed.txt`, not intuition.
+- **`tasksel`/`unattended-upgrades`** use package-owner form
+  (`tasksel tasksel/first`, `unattended-upgrades
+  unattended-upgrades/enable_auto_updates`) — different from `d-i`
+  questions.
+- **GRUB boot device**: without `grub-installer/bootdev` d-i stops on
+  "Configuring grub-pc" forever. The shipped `preseed.cfg` deliberately
+  leaves it interactive; `qemu_debian_install_e2e.sh` answers it in its
+  CI-only block (`/dev/vda` for the virtio disk) plus kernel-cmdline
+  preseeds as belt-and-suspenders.
+- **Install-complete detection**: the curses "Installation complete"
+  slide is unreliable on serial; watch for `reboot: Restarting system` /
+  `The system is going down` — with `-no-reboot` QEMU exits immediately
+  after, so check success markers before treating a QEMU exit as
+  failure.
+- **`-cdrom` ISO + direct `-kernel/-initrd` boot**: cdrom-detect can't
+  mount the medium; the CI preseed sets `cdrom-detect/retry=false`.
+
+### Reproducibility notes
+
+ISO-level dates are clamped by xorriso via `SOURCE_DATE_EPOCH`, but
+payload tools need their own clamps:
+
+- `mksquashfs` gets `-mkfs-time`/`-all-time` via wrappers — one shipped
+  in `includes.chroot/usr/local/bin/` (must stay mode 755) and one on
+  the build host in `build_debian_live.sh`.
+- `gzip` gets `-n` via a host wrapper because live-build's
+  `Repack_initrd` pipes `cpio | gzip -9` (wall-clock header otherwise).
+- If the repro gate still fails, the diagnostics in
+  `debian-live-build.yml` emit byte offsets, cpio listings, and
+  squashfs metadata diffs — start there before guessing.
+
 ## AI-agent rules
 
 **Domain**: live ISO build scripts and the `sigmaos-install` installer.
