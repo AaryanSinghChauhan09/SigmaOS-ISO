@@ -45,3 +45,26 @@ graph TD
 **AI-agent boundaries.** The domain of automated agents is limited to the live ISO and installer layer. Agents do not interact with physical hardware installs, Secure Boot on enrolled hardware, NVIDIA-specific paths, or aarch64 targets. See [Development](Development.md) for the full rules.
 
 **Single-repo governance.** Each component lives in its own repository and declares its dependencies in `COMPONENT.toml`. The ISO repository is the integration point and does not duplicate component logic.
+
+## Debian-edition pipeline (`iso/debian-live/`)
+
+The Debian trixie track reuses this repo's governance but a different
+build chain:
+
+- `lb config` profile (`iso/debianlive`-style layout under
+  `iso/debian-live/`) pins the Debian snapshot via
+  `auto/snapshot.env` (`SIGMAOS_DEBIAN_SNAPSHOT`, default
+  `20261220T000000Z`) so bootstrap, chroot, binary, security, and
+  installer mirrors all resolve to `snapshot.debian.org`.
+- `config/includes.chroot/` overlays SigmaOS payloads: `sigmaos-doctor`
+  and `sigmaos-welcome` `.deb`s (built by their component repos'
+  `scripts/build-deb.sh`), live-credential and first-boot units.
+- `config/includes.installer/preseed.cfg` drives the Debian installer
+  unattended; `debian-installer-e2e.yml` validates install → filesystem
+  verify → installed-system boot under QEMU.
+- `sigmaos-debian-extras.service` activates the apt overlay on first
+  boot once `SigmaOS-pkgs-deb` publishes `trixie-sigmaos` +
+  `trixie-sigmaos-security` (reprepro, GPG-signed `InRelease`).
+- ISO assembly: xorriso hybrid (BIOS+UEFI) with `SOURCE_DATE_EPOCH` and a
+  build manifest for reproducibility checks (`debian-live-build.yml`
+  double-build SHA-256 compare).

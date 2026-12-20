@@ -49,3 +49,19 @@ SigmaOS supports Secure Boot via a custom CA enrolment workflow:
 The `SigmaOS-live-password` component generates a random password for the live `sigma` user on each boot. The password is displayed on the TTY login prompt and in the MOTD. It is not persisted across reboots.
 
 This prevents unauthorised access to the live session when the machine is left unattended at the login screen.
+
+## Debian-edition trust chain
+
+- **Snapshot pinning:** all Debian mirrors resolve to a pinned
+  `snapshot.debian.org` timestamp (`SIGMAOS_DEBIAN_SNAPSHOT`), removing
+  moving-target supply-chain drift.
+- **Signed overlay:** `trixie-sigmaos` apt suites are published by
+  `SigmaOS-pkgs-deb` via reprepro with GPG-signed `InRelease`; systems
+  use `signed-by` keyrings (never `apt-key`).
+- **Component debs:** `sigmaos-live-credentials` and first-boot payloads
+  are lintian-clean `.deb`s with `debian/changelog`, conffiles, and
+  stripped binaries; live credentials are generated per-boot by a
+  systemd service and never baked into the image.
+- **Unattended install:** `preseed.cfg` answers are static and reviewed;
+  no secrets are embedded — LUKS2 passphrases and user passwords are
+  collected at install time.
