@@ -35,3 +35,4 @@ work/
 build/
 !AGENTS.md
 !SECURITY.md
+.env

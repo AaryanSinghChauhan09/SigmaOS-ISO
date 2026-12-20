@@ -19,7 +19,7 @@ PART_LABEL="GPT"
 FILESYSTEM="SovereignFS"
 HOSTNAME="sigmaos-node"
 SHARD_PRESET="Standard"
-PASSWORD=""
+PASSWORD="${SIGMAOS_INSTALL_PASSWORD:-}"
 ACCESSIBILITY=0
 ARCHINSTALL=0
 CLOUD_INIT=0
@@ -236,21 +236,25 @@ run_interactive_wizard() {
 
     # 5. Security Credentials Set (Secure input masking)
     echo -e "\n\e[36m--- Security & Administrator Credentials ---\e[0m"
-    while true; do
-        read -s -rp "Set root administrator password: " pass1
-        echo
-        read -s -rp "Confirm root administrator password: " pass2
-        echo
-        if [[ "$pass1" == "$pass2" ]]; then
-            if [[ -z "$pass1" ]]; then
-                log_warn "Empty password specified. Setting up lockless system mode."
+    if [ -n "$PASSWORD" ]; then
+        log_info "Root password supplied via SIGMAOS_INSTALL_PASSWORD environment variable."
+    else
+        while true; do
+            read -s -rp "Set root administrator password: " pass1
+            echo
+            read -s -rp "Confirm root administrator password: " pass2
+            echo
+            if [[ "$pass1" == "$pass2" ]]; then
+                if [[ -z "$pass1" ]]; then
+                    log_warn "Empty password specified. Setting up lockless system mode (insecure)."
+                fi
+                PASSWORD="$pass1"
+                break
+            else
+                log_error "Passwords do not match. Please try again."
             fi
-            PASSWORD="$pass1"
-            break
-        else
-            log_error "Passwords do not match. Please try again."
-        fi
-    done
+        done
+    fi
     log_info "Root security credentials accepted."
 
     # 6. Monolithic Shard Profiles

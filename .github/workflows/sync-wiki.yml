@@ -27,8 +27,9 @@ jobs:
           git config --global user.email "actions@github.com"
           git config --global user.name "GitHub Actions"
 
-          # Clone the wiki repository
-          git clone "https://x-access-token:${GITHUB_TOKEN}@github.com/AaryanSinghChauhan09/SigmaOS-ISO.wiki.git" /tmp/wiki
+          # Clone the wiki repository (auth via GITHUB_TOKEN env, not in URL)
+          git config credential.helper '!f() { echo "username=x-access-token"; echo "password=$GITHUB_TOKEN"; }; f'
+          git clone "https://github.com/AaryanSinghChauhan09/SigmaOS-ISO.wiki.git" /tmp/wiki
 
           # Copy all wiki/ files into the wiki repo
           cp -r wiki/. /tmp/wiki/

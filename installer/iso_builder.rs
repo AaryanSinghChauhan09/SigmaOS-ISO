@@ -70,11 +70,15 @@ impl IsoBootConfig {
         self.boot_parameters.push(String::from("single"));
     }
 
-    /// Enable debug mode
+    /// Enable debug mode — controlled by SIGMAOS_DEBUG_MODE env var, defaults to off
     pub fn enable_debug_mode(&mut self) {
-        self.debug_mode = true;
-        self.boot_parameters.push(String::from("debug"));
-        self.boot_parameters.push(String::from("loglevel=7"));
+        if std::env::var("SIGMAOS_DEBUG_MODE").unwrap_or_default() == "1" {
+            self.debug_mode = true;
+            self.boot_parameters.push(String::from("debug"));
+            self.boot_parameters.push(String::from("loglevel=7"));
+        } else {
+            self.debug_mode = false;
+        }
     }
 
     /// Get boot mode as string
@@ -684,11 +688,13 @@ mod tests {
         assert!(config.rescue_mode);
         assert_eq!(config.get_boot_mode(), "rescue");
 
-        // Test debug mode
+        // Test debug mode (requires SIGMAOS_DEBUG_MODE=1)
+        std::env::set_var("SIGMAOS_DEBUG_MODE", "1");
         let mut config = IsoBootConfig::new();
         config.enable_debug_mode();
         assert!(config.debug_mode);
         assert_eq!(config.get_boot_mode(), "debug");
+        std::env::remove_var("SIGMAOS_DEBUG_MODE");
     }
 
     #[test]
