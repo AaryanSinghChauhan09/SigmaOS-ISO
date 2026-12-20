@@ -149,7 +149,11 @@ echo "Phase A: unattended install (timeout ${INSTALL_TIMEOUT}s)"
 elapsed=0
 install_done=0
 while (( elapsed < INSTALL_TIMEOUT )); do
-    if grep -Eq 'Installation complete|reboot: system|Please remove the installation medium' "$INSTALL_LOG"; then
+    # d-i's final "Installation complete" slide is curses-rendered and can
+    # be split by escape codes on serial; the reliable end-of-install
+    # signals are the kernel reboot/poweroff printks (with -no-reboot QEMU
+    # exits right after) and the shutdown banner.
+    if grep -Eq 'Installation complete|reboot: system|reboot: Restarting system|reboot: Power down|Power down|Please remove the installation medium|The system is going down' "$INSTALL_LOG"; then
         install_done=1; break
     fi
     # d-i reports fatal step failures on serial even at critical priority.
@@ -172,6 +176,10 @@ echo "install finished after ~${elapsed}s; letting installed system boot"
 grace=0
 while (( grace < 240 )); do
     if grep -Eq 'login:|Reached target (Multi-User|Graphical)' "$INSTALL_LOG"; then break; fi
+    # With -no-reboot + direct -kernel boot, QEMU exits at the installer
+    # reboot rather than booting the installed system — don't wait out
+    # the full grace period for a login prompt that cannot appear.
+    kill -0 "$QEMU_PID" 2>/dev/null || break
     sleep 10; grace=$((grace + 10))
 done
 qemu_powerdown
