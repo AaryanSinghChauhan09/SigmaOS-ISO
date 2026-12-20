@@ -60,6 +60,11 @@ qemu-system-x86_64 \
 - NVIDIA proprietary driver installation paths
 - aarch64 / ARM target architecture
 - Physical hardware installs (agents run in QEMU only)
-- Debian-native installer: the Debian live image ships no `sigmaos-install`
-  or `sigmaos-*` tool suite yet; a `debootstrap`/APT-based installer path
-  is the next planned milestone for Debian image support
+- Debian-native installer parity: the Debian live image installs via d-i
+  preseed (`config/includes.installer/preseed.cfg`) and ships
+  `sigmaos-live-credentials` + the `sigmaos-debian-extras` first-boot
+  overlay, but has no `sigmaos-install`-equivalent guided installer yet.
+  Remaining Debian-edition gaps (see `STATUS.md` readiness checklist):
+  green `debian-installer-e2e` on main, live `SigmaOS-pkgs-deb` overlay
+  repo (`SIGMAOS_DEB_REPO_URL`), GPG key custody, reproducible-build
+  SHA-256 match, BIOS-path coverage, and a documented upgrade path.
