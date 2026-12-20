@@ -90,9 +90,12 @@ security release gates):
 
 1. **Installer e2e green:** `debian-installer-e2e.yml` must pass Phase A
    (unattended install), Phase B (installed filesystem), and Phase C
-   (installed system reaches serial login). The 2026-12-20 run failed at
-   media mount because the d-i kernel/initrd were booted without the ISO
-   attached; `-cdrom` fix merged in PR #6 — confirm the dispatched run.
+   (installed system reaches serial login). Phase A now completes
+   unattended end-to-end (run 50654653098 reached "booting into your new
+   system"): fixes landed for `-cdrom` media attach (PR #6), preseed
+   owner syntax `d-i passwd/root-login` (PR #10), GRUB boot-device
+   preseeding, and reboot-signal completion detection (PR #13). A fresh
+   dispatch is validating Phase B/C.
 2. **Overlay repo live:** create/publish `SigmaOS-pkgs-deb` (GitHub repo
    creation was rate-limited), run `publish-deb.sh` for
    `sigmaos-base`/`sigmaos-desktop-xfce`/`sigmaos-live-credentials`,
@@ -103,7 +106,12 @@ security release gates):
    master + CI signing subkey) so release ISOs carry `.sig`.
 4. **Reproducibility:** keep the manual `reproducibility` job green
    (identical SHA-256 across two pinned-snapshot builds) or record an
-   accepted-diff list.
+   accepted-diff list. `SOURCE_DATE_EPOCH` is pinned to HEAD commit
+   time; squashfs timestamps are clamped via mksquashfs wrappers and
+   initrd gzip headers via a `gzip -n` wrapper. Remaining known delta:
+   `install/*.initrd.gz` + `live/filesystem.squashfs` (run 50652625058);
+   the job now emits byte-offset, cpio-listing, and squashfs-metadata
+   diffs to localize it.
 5. **BIOS install coverage:** extend installer e2e to a BIOS-booted
    target; current full-install evidence covers UEFI/SeaBIOS disk boot.
 6. **Upgrade path:** document and test previous-point-release → current
