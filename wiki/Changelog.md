@@ -6,6 +6,16 @@ All notable changes to SigmaOS-ISO are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2026-12-20] — Debian rolling release published
+
+### Added
+- `sigmaos-debian-rolling` GitHub release now carries the full Debian
+  trixie hybrid ISO split parts (`*.part`), checksums, build manifest,
+  and metadata — downloadable installation media for the Debian track.
+- Publish step hardened: release is created empty, then assets upload
+  with retries (fixes transient uploads.github.com 404 seen on run
+  50623135699).
+
 ## [2026-12-20] — Debian release publish fix
 
 ### Fixed
