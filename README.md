@@ -278,11 +278,11 @@ For the complete SigmaOS Wiki catalog, see:
 
 Related SigmaOS **Core System** repositories:
 
-- [SigmaOS-sigma-kernel](../SigmaOS-sigma-kernel/README.md) — SigmaOS microkernel / x86_64 kernel
-- [SigmaOS-sigma-sh](../SigmaOS-sigma-sh/README.md) — SigmaOS interactive userspace shell
-- [SigmaOS-sigma-sys](../SigmaOS-sigma-sys/README.md) — SigmaOS syscall ABI & userspace interface
-- [SigmaOS-initramfs](../SigmaOS-initramfs/README.md) — SigmaOS initramfs builder & hook planner
-- [SigmaOS-apt](../SigmaOS-apt/README.md) — APT command integration
-- [SigmaOS-dpkg](../SigmaOS-dpkg/README.md) — Debian package database and package operations
-- [SigmaOS-sigma-bootloader](../SigmaOS-sigma-bootloader/README.md) — SigmaOS bootloader
-- [SigmaOS-installer](../SigmaOS-installer/README.md) — SigmaOS system installer
+- [SigmaOS-sigma-kernel](https://github.com/AaryanSinghChauhan09/SigmaOS-sigma-kernel) — SigmaOS microkernel / x86_64 kernel
+- [SigmaOS-sigma-sh](https://github.com/AaryanSinghChauhan09/SigmaOS-sigma-sh) — SigmaOS interactive userspace shell
+- [SigmaOS-sigma-sys](https://github.com/AaryanSinghChauhan09/SigmaOS-sigma-sys) — SigmaOS syscall ABI & userspace interface
+- [SigmaOS-initramfs](https://github.com/AaryanSinghChauhan09/SigmaOS-initramfs) — SigmaOS initramfs builder & hook planner
+- [SigmaOS-apt](https://github.com/AaryanSinghChauhan09/SigmaOS-apt) — APT command integration
+- [SigmaOS-dpkg](https://github.com/AaryanSinghChauhan09/SigmaOS-dpkg) — Debian package database and package operations
+- [SigmaOS-sigma-bootloader](https://github.com/AaryanSinghChauhan09/SigmaOS-sigma-bootloader) — SigmaOS bootloader
+- [SigmaOS-installer](https://github.com/AaryanSinghChauhan09/SigmaOS-installer) — SigmaOS system installer
