@@ -95,6 +95,11 @@ d-i user-setup/crypt-shares-user-setup boolean false
 # proceeds via the preseeded network mirror instead.
 d-i cdrom-detect/retry boolean false
 d-i cdrom-detect/manual_config boolean false
+# CI-only: the QEMU target disk is virtio (/dev/vda). Answer the
+# "GRUB boot device" prompt without touching the shipped preseed —
+# real hardware still gets the interactive chooser.
+d-i grub-installer/only_debian boolean true
+d-i grub-installer/bootdev string /dev/vda
 EOF
 
 # --- serve preseed over user-mode networking ---------------------------------
