@@ -49,7 +49,7 @@ jobs:
           [ -n "$RUN" ] && [ "$RUN" != "null" ] || {
             echo "no successful debian-live-build run found" >&2; exit 1; }
           gh run download "$RUN" --repo "$GITHUB_REPOSITORY" \
-            --name sigmaos-debian-trixie-live-iso --dir artifacts
+            --name sigmaos-debian-stable-live-iso --dir artifacts
           ISO=$(find artifacts -name '*.iso' ! -name '*.iso.*' | head -1)
           [ -n "$ISO" ] || { echo "no .iso in artifact" >&2; ls -la artifacts >&2; exit 1; }
           echo "iso=$ISO" >> "$GITHUB_OUTPUT"
