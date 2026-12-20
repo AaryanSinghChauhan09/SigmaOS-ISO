@@ -27,6 +27,14 @@ jobs:
           git config --global user.email "actions@github.com"
           git config --global user.name "GitHub Actions"
 
+          # GitHub materialises <repo>.wiki.git lazily; until the Wiki tab has
+          # been opened once the remote does not exist. Skip gracefully rather
+          # than fail CI.
+          if ! git ls-remote "https://github.com/AaryanSinghChauhan09/SigmaOS-ISO.wiki.git" >/dev/null 2>&1; then
+            echo "Wiki repo not materialised yet; skipping sync. Open the Wiki tab once in the web UI to enable it."
+            exit 0
+          fi
+
           # Clone the wiki repository (auth via GITHUB_TOKEN env, not in URL)
           git config credential.helper '!f() { echo "username=x-access-token"; echo "password=$GITHUB_TOKEN"; }; f'
           git clone "https://github.com/AaryanSinghChauhan09/SigmaOS-ISO.wiki.git" /tmp/wiki
@@ -37,4 +45,7 @@ jobs:
           cd /tmp/wiki
           git add -A
           git diff --cached --quiet || git commit -m "docs: sync wiki from main [skip ci]"
-          git push origin master
+          # Wiki default branch is `master` on legacy repos and `main` on newer
+          # ones; push to whichever ref the remote already has, else master.
+          branch=$(git ls-remote --symref origin HEAD 2>/dev/null | awk '/^ref:/ {sub("refs/heads/","",$2); print $2; exit}')
+          git push origin "HEAD:${branch:-master}"
