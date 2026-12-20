@@ -1,6 +1,7 @@
 # SigmaOS-ISO Status and Development Rules
 
-> Updated 2026-12-12 after the Debian live credential QEMU pass.
+> Updated 2026-12-20 after the Debian installer-e2e media fix and
+> live-credentials .deb lintian pass.
 
 ## Current status
 
@@ -17,8 +18,27 @@
   credential handoff now uses a liveuser-private directory and atomic claim.
 - **Debian live target:** XFCE, APT, live-boot/live-config, and NetworkManager.
   Build, root-filesystem credential-content audit, and per-boot credential
-  initialization passed in QEMU at `d3221ebe`. No Debian-native installer or
-  installation QEMU verification exists yet.
+  initialization passed in QEMU at `d3221ebe`.
+- **Debian base pinning:** profile builds `trixie` (never `stable`) against a
+  dated `snapshot.debian.org` pin (`SIGMAOS_DEBIAN_SNAPSHOT`, default
+  `20261220T000000Z`, `off` for live mirrors), emits
+  `*.manifest.txt` + `*.sha256`, and ships trixie/trixie-updates/
+  trixie-security apt sources plus unattended-upgrades config.
+- **Debian installer:** `--debian-installer live` ships a credential-free
+  `preseed.cfg` (guided LVM, trixie mirror, xfce-desktop task,
+  unattended-upgrades); `sigmaos-debian-extras.service` installs
+  `sigmaos-base` on first boot once the `trixie-sigmaos` overlay source
+  exists. `scripts/ci/qemu_debian_install_e2e.sh` drives an unattended
+  install → filesystem verify → installed-system serial boot.
+- **Debian .deb tooling:** `scripts/build-live-credentials-deb.sh` builds a
+  lintian-clean `sigmaos-live-credentials` deb (conffiles, GPL
+  License-Reference, max-compression changelog, xz payload, stripped
+  binaries); `scripts/build_debian_live.sh` can embed the overlay
+  keyring + `sigmaos-debian-trixie.sources` when `SIGMAOS_DEB_REPO_URL`
+  and `SIGMAOS_ARCHIVE_KEYRING` are set.
+- **Release path:** `debian-live-build.yml` publishes a rolling release
+  with detached GPG signature when `SIGMAOS_GPG_KEY_FILE` is configured;
+  a manual `reproducibility` job builds twice and diffs SHA-256.
 - **Installer input handling:** shell, encryption, locale, keyboard, and
   timezone choices are validated before destructive steps and passed to the
   installed system as data. This change still needs the required installer
@@ -62,12 +82,29 @@
 
 ## Next steps
 
-1. Confirm the rerun of formatter, Clippy, and unit-test CI passes.
-2. Add a Debian-native installer path with the existing disk safety
-   invariants before claiming installation support.
-3. Keep Wiki pages synchronized after the hosted Wiki is initialized.
-4. Expand hardware claims only with reproducible test evidence.
-5. Run the installer QEMU workflow for the validated chroot-input change
-   before merging it.
-6. Add BIOS-mode full-install and first-boot QEMU coverage for the new GRUB
-   path; the existing installer workflow covers UEFI only.
+Debian-edition readiness checklist (verify each with CI evidence before
+claiming "ready to use"; process modeled on Debian's install/upgrade/
+security release gates):
+
+1. **Installer e2e green:** `debian-installer-e2e.yml` must pass Phase A
+   (unattended install), Phase B (installed filesystem), and Phase C
+   (installed system reaches serial login). The 2026-12-20 run failed at
+   media mount because the d-i kernel/initrd were booted without the ISO
+   attached; `-cdrom` fix merged in PR #6 — confirm the dispatched run.
+2. **Overlay repo live:** create/publish `SigmaOS-pkgs-deb` (GitHub repo
+   creation was rate-limited), run `publish-deb.sh` for
+   `sigmaos-base`/`sigmaos-desktop-xfce`/`sigmaos-live-credentials`,
+   then rebuild the ISO with `SIGMAOS_DEB_REPO_URL` +
+   `SIGMAOS_ARCHIVE_KEYRING` so `sigmaos-debian-extras.service` can
+   install `sigmaos-base` on first boot.
+3. **GPG signing custody:** configure `SIGMAOS_GPG_KEY_FILE` (offline
+   master + CI signing subkey) so release ISOs carry `.sig`.
+4. **Reproducibility:** keep the manual `reproducibility` job green
+   (identical SHA-256 across two pinned-snapshot builds) or record an
+   accepted-diff list.
+5. **BIOS install coverage:** extend installer e2e to a BIOS-booted
+   target; current full-install evidence covers UEFI/SeaBIOS disk boot.
+6. **Upgrade path:** document and test previous-point-release → current
+   `apt dist-upgrade` once the overlay suite exists.
+7. Keep Wiki pages synchronized after the hosted Wiki is initialized.
+8. Expand hardware claims only with reproducible test evidence.
