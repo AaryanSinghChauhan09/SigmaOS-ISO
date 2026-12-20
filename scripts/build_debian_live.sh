@@ -227,6 +227,19 @@ exec /usr/bin/mksquashfs "$@"
 WRAPPER
   chmod 0755 /usr/local/bin/mksquashfs
 fi
+# live-build's Repack_initrd pipes cpio through plain `gzip -9`, which stamps
+# the wall-clock time into the gzip header. Wrap gzip so compression is
+# deterministic when SOURCE_DATE_EPOCH is set (-n omits name+timestamp).
+if [[ -x /usr/bin/gzip && ! -e /usr/local/bin/gzip ]]; then
+  cat > /usr/local/bin/gzip <<'WRAPPER'
+#!/bin/sh
+if [ -n "${SOURCE_DATE_EPOCH:-}" ]; then
+    exec /usr/bin/gzip -n "$@"
+fi
+exec /usr/bin/gzip "$@"
+WRAPPER
+  chmod 0755 /usr/local/bin/gzip
+fi
 lb build 2>&1 | tee "$OUT_DIR/build.log"
 
 image="$WORK_ROOT/live-image-amd64.hybrid.iso"
