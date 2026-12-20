@@ -1,5 +1,17 @@
 # Installer
 
+SigmaOS has two install paths, one per base track:
+
+- **Arch track** — `sigmaos-install`, documented below. Runs from the live
+  Arch environment and installs the pacman-based system.
+- **Debian track** — Debian Installer (d-i) with the unattended preseed at
+  `iso/debian-live/config/includes.installer/preseed.cfg`. The Debian live
+  ISO is also installable media; `sigmaos-install` does not run on it.
+  Validation: the `debian-installer-e2e` workflow installs the image under
+  QEMU with the preseed applied.
+
+## Arch track: `sigmaos-install`
+
 `sigmaos-install` is the SigmaOS installer script. It runs from the live environment and installs the system to a target disk.
 
 ## Flags
