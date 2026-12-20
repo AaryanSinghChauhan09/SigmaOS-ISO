@@ -176,6 +176,9 @@ jobs:
             echo "debian-dist: trixie (snapshot pinned in iso/debian-live/auto/snapshot.env)"
           } > release_parts/build-metadata.txt
           split -d -b 1900m --additional-suffix=.part "$ISO" "release_parts/${BASE}."
+          # GitHub release assets are capped at 2 GiB; publish only the
+          # split parts plus metadata/signature/checksums.
+          rm -f "$ISO"
           (cd release_parts && sha256sum *.part > "${BASE}.parts.sha256")
           NOTES="SigmaOS Debian trixie live ISO (BIOS+UEFI, d-i preseed installer). Rolling build from CI run ${{ github.run_number }}. Includes *.iso.sig detached GPG signature when SIGMAOS_GPG_KEY_FILE is configured, build-metadata.txt, build-manifest.txt, and *.parts.sha256 checksums. Reassemble parts with scripts/reassemble-iso.sh."
           if gh release view "$TAG" >/dev/null 2>&1; then
