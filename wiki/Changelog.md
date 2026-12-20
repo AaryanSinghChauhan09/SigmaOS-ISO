@@ -16,6 +16,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `*.iso.sha256`, `build-manifest.txt`, `build-metadata.txt`, and the
   optional detached signature.
 
+## [2026-12-20] — Installer e2e artifact name fix
+
+### Fixed
+- `debian-installer-e2e.yml` referenced
+  `sigmaos-debian-stable-live-iso`, but the build workflow uploads
+  `sigmaos-debian-trixie-live-iso`; the resolve step would have failed
+  to locate the ISO. Corrected, and the workflow was dispatched against
+  build run 50585987645 for a real end-to-end run.
+
 ## [2026-12-20] — Debian live build fixes
 
 ### Fixed
