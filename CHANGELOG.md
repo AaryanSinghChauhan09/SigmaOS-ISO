@@ -6,6 +6,19 @@ All notable changes to SigmaOS-ISO are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2026-12-20] — Debian installer e2e: GRUB bootdev preseed fix
+
+### Fixed
+- `qemu_debian_install_e2e.sh`: run `50644254088` stalled ~70 min on
+  d-i's "GRUB boot device" free-text dialog (`grub-installer/bootdev`)
+  even though the file preseed set it — the `seen` flag path in
+  `grub-installer` does not honour URL-preseeded values for this
+  question on trixie. Now also preseeded via kernel cmdline
+  (`grub-installer/bootdev=/dev/vda`, `only_debian`, `with_other_os`)
+  and via `grub-installer/with_other_os` in the file, plus fail-fast
+  detection of boot-device chooser dialogs instead of burning the
+  install timeout.
+
 ## [2026-12-20] — Debian live snapshot expiry fix
 
 ### Fixed

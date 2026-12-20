@@ -99,6 +99,9 @@ d-i cdrom-detect/manual_config boolean false
 # "GRUB boot device" prompt without touching the shipped preseed —
 # real hardware still gets the interactive chooser.
 d-i grub-installer/only_debian boolean true
+# with_other_os keeps the boot-device chooser on the simple path when
+# os-prober finds nothing; harmless on a blank disk.
+d-i grub-installer/with_other_os boolean true
 d-i grub-installer/bootdev string /dev/vda
 EOF
 
@@ -128,7 +131,7 @@ qemu-system-x86_64 \
     -cdrom "$ISO" \
     -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
     -kernel "$WORK/vmlinuz" -initrd "$WORK/initrd" \
-    -append "auto=true priority=critical preseed/url=http://10.0.2.2:$HTTP_PORT/preseed-ci.cfg console=ttyS0,115200n8" \
+    -append "auto=true priority=critical preseed/url=http://10.0.2.2:$HTTP_PORT/preseed-ci.cfg grub-installer/only_debian=true grub-installer/with_other_os=true grub-installer/bootdev=/dev/vda console=ttyS0,115200n8" \
     -no-reboot &
 QEMU_PID=$!
 
@@ -152,7 +155,7 @@ while (( elapsed < INSTALL_TIMEOUT )); do
     # d-i reports fatal step failures on serial even at critical priority.
     # A mount-media dialog means the install medium is missing/broken and
     # the run can never proceed — fail fast instead of burning the timeout.
-    if grep -Eq 'Installation step failed|Unable to install|Go to shell|installation media couldn.t be mounted|Retry mounting installation media' "$INSTALL_LOG"; then
+    if grep -Eq 'Installation step failed|Unable to install|Go to shell|installation media couldn.t be mounted|Retry mounting installation media|make the newly installed system bootable|Boot disk:' "$INSTALL_LOG"; then
         echo "installer reported a failure:" >&2
         tail -40 "$INSTALL_LOG" >&2
         exit 1
