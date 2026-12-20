@@ -6,6 +6,18 @@ All notable changes to SigmaOS-ISO are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2026-12-20] — Debian live build fixes
+
+### Fixed
+- Pinned snapshot bumped to `20261220T000000Z`; new
+  `hooks.chroot/8000-sigmaos-apt-snapshot.hook.chroot` writes
+  `/etc/apt/apt.conf.d/99sigmaos-snapshot` (`Acquire::Check-Valid-Until
+  "false"`) whenever image sources point at snapshot.debian.org, covering
+  apt invocations `--apt-options` cannot reach (debian-installer chroot).
+- `verify_debian_live_contents.sh`: `-s` no longer applied to absolute
+  enablement symlinks (resolved against host root); symlinks accepted,
+  targets still verified.
+
 ## [2026-12-19] — Debian live snapshot pinning
 
 ### Added
