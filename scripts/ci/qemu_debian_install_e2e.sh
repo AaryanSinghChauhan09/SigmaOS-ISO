@@ -88,6 +88,13 @@ cat >> "$WORK/preseed-ci.cfg" <<'EOF'
 d-i passwd/user-password password ci-e2e-not-a-secret
 d-i passwd/user-password-again password ci-e2e-not-a-secret
 d-i user-setup/crypt-shares-user-setup boolean false
+# The d-i kernel/initrd is booted directly; cdrom-detect cannot mount
+# the attached live ISO as installer media and would otherwise loop on
+# the "Retry mounting installation media?" prompt forever (auto=true
+# keeps answering the default Yes). Decline the retry so the install
+# proceeds via the preseeded network mirror instead.
+d-i cdrom-detect/retry boolean false
+d-i cdrom-detect/manual_config boolean false
 EOF
 
 # --- serve preseed over user-mode networking ---------------------------------
