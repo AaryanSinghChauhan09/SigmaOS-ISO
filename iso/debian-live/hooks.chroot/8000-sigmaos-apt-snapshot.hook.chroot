@@ -1,0 +1,14 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# live-build chroot hook: when the image's apt sources point at
+# snapshot.debian.org, Release Valid-Until dates are immutable and may be
+# in the past for older pins. --apt-options does not reach every apt
+# invocation (notably the debian-installer chroot copy), so drop an
+# apt.conf.d fragment that disables the freshness check for all of them.
+set -e
+
+if grep -Rqs 'snapshot\.debian\.org' /etc/apt/sources.list /etc/apt/sources.list.d/ 2>/dev/null; then
+    mkdir -p /etc/apt/apt.conf.d
+    printf '%s\n' 'Acquire::Check-Valid-Until "false";' \
+        > /etc/apt/apt.conf.d/99sigmaos-snapshot
+fi

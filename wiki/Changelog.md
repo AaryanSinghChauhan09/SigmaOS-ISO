@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - `SIGMAOS_DEBIAN_SNAPSHOT` pin for the Debian live build (default
-  `20261201T000000Z`; `off` uses live mirrors). `auto/config` and
+  `20261220T000000Z`; `off` uses live mirrors). `auto/config` and
   `scripts/build_debian_live.sh` point bootstrap/chroot/binary/security/
   installer mirrors at `snapshot.debian.org` when pinned and set
   `Acquire::Check-Valid-Until=false` for immutable archives.

@@ -6,6 +6,20 @@ All notable changes to SigmaOS-ISO are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2026-12-20] — Debian live snapshot expiry fix
+
+### Fixed
+- `debian-live-build` CI failures: the pinned snapshot
+  `20261201T000000Z` Release files expired (`Valid-Until`), and
+  `lb_binary_debian-installer`'s apt run does not receive
+  `--apt-options`, so `Acquire::Check-Valid-Until=false` never applied
+  to the d-i chroot. Bumped the default pin to `20261220T000000Z` and
+  added `hooks.chroot/8000-sigmaos-apt-snapshot.hook.chroot`, which
+  writes `/etc/apt/apt.conf.d/99sigmaos-snapshot` disabling the
+  Valid-Until check whenever the image sources point at
+  snapshot.debian.org — covering every apt invocation including the
+  installer chroot copy and future pin expiries.
+
 ## [2026-12-20] — Debian installer install e2e
 
 ### Added
@@ -52,7 +66,7 @@ The `.deb` feeds the `SigmaOS-pkgs-deb` `trixie-sigmaos` overlay; the
 
 ### Added
 - `SIGMAOS_DEBIAN_SNAPSHOT` pin for the Debian live build (default
-  `20261201T000000Z`; `off` uses live mirrors). `auto/config` and
+  `20261220T000000Z`; `off` uses live mirrors). `auto/config` and
   `scripts/build_debian_live.sh` point bootstrap/chroot/binary/security/
   installer mirrors at `snapshot.debian.org` when pinned and set
   `Acquire::Check-Valid-Until=false` for immutable archives.
