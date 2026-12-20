@@ -211,6 +211,22 @@ EOF
 fi
 configure_live_build "$WORK_ROOT"
 cd "$WORK_ROOT"
+# live-build invokes mksquashfs without timestamp flags; the chroot-side
+# wrapper (includes.chroot/usr/local/bin/mksquashfs) only exists once the
+# chroot is populated, so also wrap the host binary for the non-chroot
+# binary-rootfs path. Both clamp all squashfs timestamps to
+# SOURCE_DATE_EPOCH when it is set.
+if [[ -x /usr/bin/mksquashfs && ! -e /usr/local/bin/mksquashfs ]]; then
+  cat > /usr/local/bin/mksquashfs <<'WRAPPER'
+#!/bin/sh
+if [ -n "${SOURCE_DATE_EPOCH:-}" ]; then
+    exec /usr/bin/mksquashfs -mkfs-time "$SOURCE_DATE_EPOCH" \
+        -all-time "$SOURCE_DATE_EPOCH" "$@"
+fi
+exec /usr/bin/mksquashfs "$@"
+WRAPPER
+  chmod 0755 /usr/local/bin/mksquashfs
+fi
 lb build 2>&1 | tee "$OUT_DIR/build.log"
 
 image="$WORK_ROOT/live-image-amd64.hybrid.iso"

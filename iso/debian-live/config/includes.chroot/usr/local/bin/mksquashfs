@@ -1,0 +1,12 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# live-build invokes plain `mksquashfs` without timestamp flags, so the
+# squashfs payload embeds wall-clock mtimes even when SOURCE_DATE_EPOCH is
+# pinned. When SOURCE_DATE_EPOCH is set (CI pins it to the HEAD commit
+# time), force all filesystem timestamps to it so double builds are
+# byte-identical. Otherwise this is a transparent passthrough.
+if [ -n "${SOURCE_DATE_EPOCH:-}" ] && [ -x /usr/bin/mksquashfs ]; then
+    exec /usr/bin/mksquashfs -mkfs-time "$SOURCE_DATE_EPOCH" \
+        -all-time "$SOURCE_DATE_EPOCH" "$@"
+fi
+exec /usr/bin/mksquashfs "$@"
