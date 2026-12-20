@@ -126,14 +126,37 @@ jobs:
               debian:trixie-slim \
               bash -ec 'set -e
                 apt-get update -qq
-                DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xorriso >/dev/null
+                DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xorriso squashfs-tools cpio >/dev/null
                 for side in a b; do
                   mkdir -p "/workspace/iso-$side"
                   xorriso -osirrox on -indev "/workspace/repro-$side/sigmaos-debian-amd64.hybrid.iso" \
                     -extract / "/workspace/iso-$side" >/dev/null 2>&1
                 done
                 echo "== differing files (first 60) =="
-                diff -rq /workspace/iso-a /workspace/iso-b 2>/dev/null | head -60 || true'
+                diff -rq /workspace/iso-a /workspace/iso-b 2>/dev/null | head -60 || true
+                for f in install/initrd.gz install/gtk/initrd.gz live/filesystem.squashfs; do
+                  echo "== byte offsets differing: $f =="
+                  cmp -l "/workspace/iso-a/$f" "/workspace/iso-b/$f" 2>/dev/null | head -15 || true
+                done
+                # initrd internals: compare decompressed cpio streams and
+                # the cpio listings (names, order, stored mtimes).
+                for side in a b; do
+                  gzip -dc "/workspace/iso-$side/install/initrd.gz" > "/workspace/initrd-$side.cpio" 2>/dev/null || true
+                  (cd /tmp && cpio -itv < "/workspace/initrd-$side.cpio") > "/workspace/initrd-$side.list" 2>/dev/null || true
+                done
+                echo "== initrd cpio stream byte offsets =="
+                cmp -l /workspace/initrd-a.cpio /workspace/initrd-b.cpio 2>/dev/null | head -15 || true
+                echo "== initrd cpio listing diff =="
+                diff -u /workspace/initrd-a.list /workspace/initrd-b.list | head -60 || true
+                # squashfs: superblock info + full metadata listing.
+                for side in a b; do
+                  unsquashfs -s "/workspace/iso-$side/live/filesystem.squashfs" > "/workspace/sqfs-$side.info" 2>&1 || true
+                  unsquashfs -ll "/workspace/iso-$side/live/filesystem.squashfs" > "/workspace/sqfs-$side.list" 2>/dev/null || true
+                done
+                echo "== squashfs superblock diff =="
+                diff -u /workspace/sqfs-a.info /workspace/sqfs-b.info | head -40 || true
+                echo "== squashfs metadata listing diff (first 60) =="
+                diff -u /workspace/sqfs-a.list /workspace/sqfs-b.list | head -60 || true'
             exit 1
           fi
           echo "Reproducible: both builds produced identical SHA-256."
