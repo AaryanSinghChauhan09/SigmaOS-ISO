@@ -11,7 +11,7 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 - **Implementation:** Rust crate — 2 source file(s), ~78 LOC
 - **Language:** rust · **Maturity:** In Progress
 - **Tests:** no `tests/` dir · **CI workflows:** 10
-- **Last commit:** docs(wiki): update Debian installer gap to reflect d-i preseed state (2026-12-20)
+- **Last commit:** docs: changelog entry for e2e cdrom-detect fix (2026-12-20)
 - **Working tree:** clean
 
 ## Connection status
