@@ -117,6 +117,23 @@ jobs:
             echo "::warning::record an accepted-diff list per the gap plan."
             diff -u repro-a/sigmaos-debian-amd64.manifest.txt \
                     repro-b/sigmaos-debian-amd64.manifest.txt || true
+            # Locate the differing payload: extract both ISOs and diff the
+            # file trees so the next iteration knows whether the delta is in
+            # filesystem.squashfs, the d-i initrd, or ISO-level metadata.
+            sudo docker run --rm \
+              --volume "$GITHUB_WORKSPACE:/workspace" \
+              --workdir /workspace \
+              debian:trixie-slim \
+              bash -ec 'set -e
+                apt-get update -qq
+                DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xorriso >/dev/null
+                for side in a b; do
+                  mkdir -p "/workspace/iso-$side"
+                  xorriso -osirrox on -indev "/workspace/repro-$side/sigmaos-debian-amd64.hybrid.iso" \
+                    -extract / "/workspace/iso-$side" >/dev/null 2>&1
+                done
+                echo "== differing files (first 60) =="
+                diff -rq /workspace/iso-a /workspace/iso-b 2>/dev/null | head -60 || true'
             exit 1
           fi
           echo "Reproducible: both builds produced identical SHA-256."

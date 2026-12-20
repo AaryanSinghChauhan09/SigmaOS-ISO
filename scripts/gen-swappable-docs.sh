@@ -26,6 +26,11 @@ with open(src, "rb") as f:
 lines = [
     "# Swappable Components",
     "",
+    "> These overrides apply to `sigmaos-install` on the **Arch track**. The",
+    "> Debian track configures installs through the d-i preseed",
+    "> (`iso/debian-live/config/includes.installer/preseed.cfg`) — see",
+    "> [Installer](Installer.md).",
+    "",
     "SigmaOS-ISO supports run-time substitution of several subsystems via",
     "environment variables. Set the variable before invoking `sigmaos-install`",
     "to override the default.",
