@@ -1,14 +1,16 @@
 # SigmaOS-ISO Status and Development Rules
 
-> Updated 2026-12-20 after the Debian installer-e2e media fix and
-> live-credentials .deb lintian pass.
+> Updated 2026-12-20 after the Debian installer-e2e media fix,
+> live-credentials .deb lintian pass, `sigmaos-debian-rolling` release
+> publication, and the squashfs/`SOURCE_DATE_EPOCH` reproducibility fixes.
 
 ## Current status
 
 - **Component:** SigmaOS live image and installer pipeline.
 - **Canonical repo:** `SigmaOS-ISO`; routine work targets `main`.
-- **Current branch:** `feat/debian-live-ephemeral-credentials`; Debian live
-  build and credential boot CI passed at `d3221ebe`.
+- **Current branch:** `main`; Debian work lands via PRs (#7 release-upload
+  retry, #8 `SOURCE_DATE_EPOCH` host pin, #10 preseed owner-field fix,
+  #11 squashfs timestamp clamp, #12 repro diff diagnostics).
 - **Image architecture:** Arch x86_64 BIOS and UEFI with QEMU coverage; Debian
   stable x86_64 hybrid image has a separate build pipeline.
 - **Rust tests:** 42 library and 3 binary tests passed with `cargo test --offline`.
