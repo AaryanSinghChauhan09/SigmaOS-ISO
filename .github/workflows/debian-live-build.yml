@@ -187,8 +187,17 @@ jobs:
               while read -r AID; do
                 gh api --method DELETE "repos/${{ github.repository }}/releases/assets/$AID" >/dev/null || true
               done
-            gh release upload "$TAG" release_parts/* --clobber
           else
-            gh release create "$TAG" release_parts/* \
+            gh release create "$TAG" \
               --title "SigmaOS Debian Trixie Rolling" --notes "$NOTES"
           fi
+          # uploads.github.com can 404 briefly right after release
+          # creation; retry before failing the publish job.
+          for attempt in 1 2 3 4 5; do
+            if gh release upload "$TAG" release_parts/* --clobber; then
+              exit 0
+            fi
+            echo "upload attempt $attempt failed; retrying in 15s"
+            sleep 15
+          done
+          exit 1
