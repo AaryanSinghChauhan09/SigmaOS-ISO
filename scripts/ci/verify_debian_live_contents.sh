@@ -61,7 +61,10 @@ for required_file in \
 	"$root/etc/apt/sources.list.d/sigmaos-debian-trixie.sources" \
 	"$root/etc/apt/apt.conf.d/50sigmaos-unattended-upgrades" \
 	"$root/etc/sigmaos-release"; do
-	if [[ ! -s "$required_file" ]]; then
+	# Enablement entries are absolute symlinks; -s would resolve them
+	# against the host root. Their targets are verified as regular files
+	# in this same list and by the dedicated -L/readlink checks below.
+	if [[ ! -s "$required_file" && ! -L "$required_file" ]]; then
 		echo "Debian live root filesystem is missing required file: ${required_file#"$root"/}" >&2
 		find "$root" -maxdepth 8 -name '*sigmaos*' -ls >&2
 		exit 1

@@ -20,6 +20,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   snapshot.debian.org — covering every apt invocation including the
   installer chroot copy and future pin expiries.
 
+## [2026-12-20] — Debian live verify symlink fix
+
+### Fixed
+- `verify_debian_live_contents.sh` failed on
+  `etc/systemd/system/multi-user.target.wants/sigmaos-debian-extras.service`:
+  the `-s` size test resolves absolute symlinks against the host root,
+  so enablement links always failed. The check now accepts symlinks;
+  their targets are verified as regular files in the same list and by
+  the dedicated `-L`/`readlink` assertions.
+
 ## [2026-12-20] — Debian installer install e2e
 
 ### Added
