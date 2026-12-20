@@ -41,7 +41,7 @@ Usage: scripts/build_debian_live.sh [--validate-only | --build]
                    acquiring packages or building an image.
   --build          Build an amd64 hybrid live ISO from the pinned Debian
                    trixie snapshot (SIGMAOS_DEBIAN_SNAPSHOT, default
-                   20261201T000000Z; set to 'off' for live mirrors).
+                   20261220T000000Z; set to 'off' for live mirrors).
                    Requires root and live-build, debootstrap, and xorriso.
 
   Environment:

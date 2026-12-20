@@ -103,7 +103,7 @@ partition — the same mechanism official Arch ISOs use.
 ### Debian trixie live image
 
 The Debian target is a separate XFCE live image built from the pinned trixie
-snapshot (`SIGMAOS_DEBIAN_SNAPSHOT`, default `20261201T000000Z`; set to `off`
+snapshot (`SIGMAOS_DEBIAN_SNAPSHOT`, default `20261220T000000Z`; set to `off`
 for live mirrors). It uses the Debian kernel, APT, and live-boot/live-config
 stack. It does not currently include the SigmaOS installer.
 
