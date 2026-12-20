@@ -113,6 +113,7 @@ qemu-system-x86_64 \
     -display none -monitor "unix:$MON_SOCK,server,nowait" \
     -serial "file:$INSTALL_LOG" \
     -drive "file=$DISK,if=virtio,format=raw" \
+    -cdrom "$ISO" \
     -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
     -kernel "$WORK/vmlinuz" -initrd "$WORK/initrd" \
     -append "auto=true priority=critical preseed/url=http://10.0.2.2:$HTTP_PORT/preseed-ci.cfg console=ttyS0,115200n8" \
@@ -137,7 +138,9 @@ while (( elapsed < INSTALL_TIMEOUT )); do
         install_done=1; break
     fi
     # d-i reports fatal step failures on serial even at critical priority.
-    if grep -Eq 'Installation step failed|Unable to install|Go to shell' "$INSTALL_LOG"; then
+    # A mount-media dialog means the install medium is missing/broken and
+    # the run can never proceed — fail fast instead of burning the timeout.
+    if grep -Eq 'Installation step failed|Unable to install|Go to shell|installation media couldn.t be mounted|Retry mounting installation media' "$INSTALL_LOG"; then
         echo "installer reported a failure:" >&2
         tail -40 "$INSTALL_LOG" >&2
         exit 1

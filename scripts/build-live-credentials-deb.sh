@@ -66,14 +66,20 @@ EOF
 mkdir -p "$ROOTDIR"
 cp -a "$PKGDIR"/. "$ROOTDIR/"
 
+# conffiles: every regular file shipped under /etc is administrator-editable
+# configuration (dpkg-deb does not mark /etc files automatically).
+if [ -d "$ROOTDIR/etc" ]; then
+    find "$ROOTDIR/etc" -type f | sed "s|^${ROOTDIR}||" | LC_ALL=C sort > "$DEBIAN/conffiles"
+fi
+
 # changelog.Debian.gz — Debian policy changelog for the overlay package.
 {
     printf '%s (%s) trixie-sigmaos; urgency=medium\n\n' "sigmaos-live-credentials" "$VERSION"
     printf '  * Initial SigmaOS overlay packaging.\n\n'
     printf ' -- SigmaOS Contributors <sigmaos@users.noreply.github.com>  %s\n' \
         "$(date -u '+%a, %d %b %Y %H:%M:%S %z')"
-} | gzip -n > "$ROOTDIR/usr/share/doc/sigmaos-live-credentials/changelog.Debian.gz"
+} | gzip -9n > "$ROOTDIR/usr/share/doc/sigmaos-live-credentials/changelog.Debian.gz"
 
-dpkg-deb --build --root-owner-group "$ROOTDIR" "$OUTPUT/sigmaos-live-credentials_${VERSION}_${ARCH}.deb" >/dev/null
+dpkg-deb --build -Zxz --root-owner-group "$ROOTDIR" "$OUTPUT/sigmaos-live-credentials_${VERSION}_${ARCH}.deb" >/dev/null
 
 echo "built: $OUTPUT/sigmaos-live-credentials_${VERSION}_${ARCH}.deb"
