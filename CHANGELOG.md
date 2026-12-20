@@ -20,6 +20,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   snapshot.debian.org — covering every apt invocation including the
   installer chroot copy and future pin expiries.
 
+## [2026-12-20] — Installer e2e cdrom-detect fix
+
+### Fixed
+- First real `debian-installer-e2e` run exposed an infinite loop: d-i
+  booted fine but sat on "Retry mounting installation media?" —
+  `auto=true` kept answering the default Yes while the attached live
+  ISO is not recognized as installer media. The CI preseed now sets
+  `cdrom-detect/retry=false` and `manual_config=false` so the install
+  proceeds via the preseeded network mirror.
+
 ## [2026-12-20] — Installer e2e artifact name fix
 
 ### Fixed

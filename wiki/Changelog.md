@@ -35,6 +35,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   to locate the ISO. Corrected, and the workflow was dispatched against
   build run 50585987645 for a real end-to-end run.
 
+## [2026-12-20] — Installer e2e cdrom-detect fix
+
+### Fixed
+- First real `debian-installer-e2e` run exposed an infinite loop: d-i
+  booted fine but sat on "Retry mounting installation media?" —
+  `auto=true` kept answering the default Yes while the attached live
+  ISO is not recognized as installer media. The CI preseed now sets
+  `cdrom-detect/retry=false` and `manual_config=false` so the install
+  proceeds via the preseeded network mirror.
+
 ## [2026-12-20] — Debian live build fixes
 
 ### Fixed
