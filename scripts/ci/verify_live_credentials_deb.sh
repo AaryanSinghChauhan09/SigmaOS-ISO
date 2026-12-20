@@ -33,7 +33,8 @@ for f in \
     usr/lib/systemd/system/sigmaos-live-credentials.service \
     usr/lib/systemd/system-preset/50-sigmaos.preset \
     etc/xdg/autostart/sigmaos-live-credential.desktop \
-    usr/share/doc/sigmaos-live-credentials/copyright; do
+    usr/share/doc/sigmaos-live-credentials/copyright \
+    usr/share/doc/sigmaos-live-credentials/changelog.Debian.gz; do
     [ -f "$WORK/root/$f" ] || { echo "FAIL: missing payload $f" >&2; exit 1; }
 done
 
