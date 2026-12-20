@@ -6,6 +6,16 @@ All notable changes to SigmaOS-ISO are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2026-12-20] — Debian release publish fix
+
+### Fixed
+- `publish-debian-release` uploaded the unsplit 2.6 GB ISO alongside the
+  `.part` splits, exceeding GitHub's 2 GiB asset limit (HTTP 422). The
+  full ISO is now removed from the staged assets after splitting; the
+  release carries only `*.part` files, `*.parts.sha256`,
+  `*.iso.sha256`, `build-manifest.txt`, `build-metadata.txt`, and the
+  optional detached signature.
+
 ## [2026-12-20] — Debian live build fixes
 
 ### Fixed
