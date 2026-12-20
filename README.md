@@ -5,9 +5,11 @@ Hyprland desktop and a Debian trixie XFCE live image, plus the installer and
 release pipeline. This repository produces downloadable `.iso` images.
 
 The Arch image ships the standard Linux kernel and Arch packages (`pacman`).
-The Debian live image uses the Debian trixie kernel and APT packages. The
-existing installer currently targets the Arch image only; Debian installation
-is not yet supported.
+The Debian live image uses the Debian trixie kernel and APT packages and
+installs via the Debian installer (d-i) driven by a reviewed preseed
+(`iso/debian-live/config/includes.installer/preseed.cfg`); the
+`debian-installer-e2e` workflow validates unattended install → filesystem
+verify → installed-system boot under QEMU.
 
 ## What you get
 
@@ -105,7 +107,9 @@ partition — the same mechanism official Arch ISOs use.
 The Debian target is a separate XFCE live image built from the pinned trixie
 snapshot (`SIGMAOS_DEBIAN_SNAPSHOT`, default `20261220T000000Z`; set to `off`
 for live mirrors). It uses the Debian kernel, APT, and live-boot/live-config
-stack. It does not currently include the SigmaOS installer.
+stack. Installation is handled by d-i with a preseed for unattended setup;
+the SigmaOS `sigmaos-install` guided installer remains Arch-track only for
+now (parity tracked in `STATUS.md`).
 
 Each boot replaces the live user's shared image password with a random
 credential, stores its one-time handoff in volatile `/run`, and opens a
@@ -125,8 +129,10 @@ list, best-effort `apt-cache policy`, and the live-build config file list.
 The `debian-live-build.yml` workflow builds the image and runs a QEMU check for
 per-boot credential initialization. The build, credential-content audit, and
 QEMU credential boot check passed at commit `d3221ebe`. The workflow keeps
-Debian artifacts separate from the Arch release channel. The Debian target
-still has no installer; it is verified as live media, not installation media.
+Debian artifacts separate from the Arch release channel. The ISO now
+ships d-i + preseed and is exercised as installation media by
+`debian-installer-e2e.yml` (unattended install → filesystem verify →
+installed-system boot); see `STATUS.md` for the remaining readiness gates.
 
 ## Verification
 
