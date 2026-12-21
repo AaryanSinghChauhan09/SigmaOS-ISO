@@ -25,12 +25,12 @@ Use this skill whenever modifying `SigmaOS-ISO` code, tests, manifests, or docum
 
 ## 2. Current Status
 
-- **Working State:** Not recorded
-- **Maturity:** Not recorded
-- **Test Evidence:** Not recorded
-- **Next Milestone:** Not recorded
-- **CI Workflows:** Not recorded
-- **Git State:** Not recorded
+- **Working State:** Implemented — Arch x86_64 live ISO (BIOS+UEFI) plus Debian trixie XFCE live image with d-i preseed installer; release pipeline and QEMU e2e gates
+- **Maturity:** Production-track; Debian installer e2e validated (unattended install → fs verify → installed boot); Secure Boot signing still pending release key
+- **Test Evidence:** 42 lib + 3 bin cargo tests; boot-smoke, installer-e2e, debian-live-build, debian-installer-e2e, secureboot-e2e workflows; lintian-clean sigmaos-live-credentials deb
+- **Next Milestone:** P0 release gates per wiki REMAINING_WORK.md — full-install QEMU run for installer cleanup change, SigmaOS-pkgs-deb overlay publication, GPG custody for signing, Arch ISO rebuild + Secure Boot
+- **CI Workflows:** build-iso.yml, boot-smoke.yml, installer-e2e.yml, debian-live-build.yml, debian-installer-e2e.yml, secureboot-e2e.yml, ci.yml, repository-hygiene.yml, sigmaos-ci.yml, sync-wiki.yml
+- **Git State:** `main` @ 377d405; clean, pushed
 
 ## 3. Rules & Guidelines
 
