@@ -17,7 +17,7 @@ docs = "github-wiki"
 description = "Bootable SigmaOS live images and installer pipeline for Arch and Debian trixie"
 
 [contract]
-provides = ["component"]
+provides = ["sigmaos-iso"]
 depends_on = []
 
 [maturity]
