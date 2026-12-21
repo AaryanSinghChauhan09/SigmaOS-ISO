@@ -7,11 +7,11 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 ## Current working status
 
 - **Component:** SigmaOS-ISO
-- **Description:** (no description)
-- **Implementation:** Rust crate — 2 source file(s), ~78 LOC
+- **Description:** Bootable SigmaOS live images and installer pipeline for Arch and Debian trixie
+- **Implementation:** Rust — 14 source file(s), ~5019 LOC + 27 shell script(s), ~4358 LOC
 - **Language:** rust · **Maturity:** In Progress
 - **Tests:** no `tests/` dir · **CI workflows:** 10
-- **Last commit:** docs: fix broken See-Also links to nonexistent repos (2026-12-21)
+- **Last commit:** docs(skill): fill maintenance status from STATUS.md + README touch-ups (2026-12-21)
 - **Working tree:** clean
 
 ## Connection status
