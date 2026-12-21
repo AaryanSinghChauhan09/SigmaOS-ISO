@@ -285,4 +285,4 @@ Related SigmaOS **Core System** repositories:
 - [SigmaOS-apt](https://github.com/AaryanSinghChauhan09/SigmaOS-apt) — APT command integration
 - [SigmaOS-dpkg](https://github.com/AaryanSinghChauhan09/SigmaOS-dpkg) — Debian package database and package operations
 - [SigmaOS-sigma-bootloader](https://github.com/AaryanSinghChauhan09/SigmaOS-sigma-bootloader) — SigmaOS bootloader
-- [SigmaOS-installer](https://github.com/AaryanSinghChauhan09/SigmaOS-installer) — SigmaOS system installer
+- [SigmaOS-installer](https://github.com/AaryanSinghChauhan09/SigmaOS-live-installer) — SigmaOS system installer
