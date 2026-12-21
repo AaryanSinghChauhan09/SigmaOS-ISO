@@ -118,3 +118,16 @@ security release gates):
    `apt dist-upgrade` once the overlay suite exists.
 7. Keep Wiki pages synchronized after the hosted Wiki is initialized.
 8. Expand hardware claims only with reproducible test evidence.
+
+<!-- sigmaos-whats-next:begin -->
+
+## What's next
+
+- **Declared maturity:** `In Progress`
+- **Next milestone:** Verify the BIOS GRUB install path in QEMU; implement and verify a Debian-native installer path
+- **Test evidence:** Arch live image and UEFI installer have QEMU CI coverage; installer cleanup changes and the BIOS GRUB path are not yet verified by full-install QEMU. Debian trixie live profile validate-only passes with pinned snapshot 20261220T000000Z; prior Debian image build, credential-content check, and per-boot credential QEMU check passed at commit d3221ebe
+- Declared next milestone: Verify the BIOS GRUB install path in QEMU; implement and verify a Debian-native installer path
+- Verify declared maturity against `cargo test` evidence in STATUS.md; close any gap before claiming a higher tier.
+- Agent entry points: `AGENTS.md` (rules), `STATUS.md` (current state + fleet connections), `COMPONENT.toml` (contract), `wiki/` (full docs).
+
+<!-- sigmaos-whats-next:end -->
