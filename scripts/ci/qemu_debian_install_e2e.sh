@@ -165,6 +165,12 @@ while (( elapsed < INSTALL_TIMEOUT )); do
         exit 1
     fi
     if ! kill -0 "$QEMU_PID" 2>/dev/null; then
+        # QEMU exits on the installer's final reboot (-no-reboot). The
+        # serial file may flush the shutdown markers in the same instant
+        # the process dies, so re-check for completion before failing.
+        if grep -Eq 'Installation complete|reboot: system|reboot: Restarting system|reboot: Power down|Power down|Please remove the installation medium|The system is going down' "$INSTALL_LOG"; then
+            install_done=1; break
+        fi
         echo "qemu exited during install" >&2; tail -40 "$INSTALL_LOG" >&2; exit 1
     fi
     sleep 10; elapsed=$((elapsed + 10))
