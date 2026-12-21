@@ -51,7 +51,7 @@ graph TD
 The Debian trixie track reuses this repo's governance but a different
 build chain:
 
-- `lb config` profile (`iso/debianlive`-style layout under
+- `lb config` profile (`iso/debian-live`-style layout under
   `iso/debian-live/`) pins the Debian snapshot via
   `auto/snapshot.env` (`SIGMAOS_DEBIAN_SNAPSHOT`, default
   `20261220T000000Z`) so bootstrap, chroot, binary, security, and
