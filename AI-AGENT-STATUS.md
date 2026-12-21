@@ -11,8 +11,8 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 - **Implementation:** Rust — 14 source file(s), ~5019 LOC + 27 shell script(s), ~4358 LOC
 - **Language:** rust · **Maturity:** In Progress
 - **Tests:** no `tests/` dir · **CI workflows:** 10
-- **Last commit:** docs(skill): fill maintenance status from STATUS.md + README touch-ups (2026-12-21)
-- **Working tree:** clean
+- **Last commit:** docs(status): add generated What's-next block (maturity + milestone) (2026-12-21)
+- **Working tree:** 1 uncommitted change(s)
 
 ## Connection status
 
@@ -22,6 +22,15 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 - **Interconnect:** `tools-sigmaos.sh` present
 - **Provides:** component
 - **Depends on:** —
+
+## What's next
+
+- **Declared maturity:** `In Progress`
+- **Next milestone:** Verify the BIOS GRUB install path in QEMU; implement and verify a Debian-native installer path
+- **Test evidence:** Arch live image and UEFI installer have QEMU CI coverage; installer cleanup changes and the BIOS GRUB path are not yet verified by full-install QEMU. Debian trixie live profile validate-only passes with pinned snapshot 20261220T000000Z; prior Debian image build, credential-content check, and per-boot credential QEMU check passed at commit d3221ebe
+- Declared next milestone: Verify the BIOS GRUB install path in QEMU; implement and verify a Debian-native installer path
+- Verify declared maturity against `cargo test` evidence in STATUS.md; close any gap before claiming a higher tier.
+- Agent entry points: `AGENTS.md` (rules), `STATUS.md` (current state + fleet connections), `COMPONENT.toml` (contract), `wiki/` (full docs).
 
 ## AI agent rules for future development
 
