@@ -264,6 +264,34 @@ fi
 }
 echo "mounted $ROOT_PART ($ROOT_FSTYPE) at $MNT${mounted:+ [$mounted]}"
 
+# Debian's partman LVM recipe puts /boot on its own partition outside the
+# VG — vmlinuz/initrd/grub.cfg live there, not under the root LV. Resolve
+# the /boot entry from the installed fstab and mount it at $MNT/boot.
+BOOT_MOUNTED=""
+boot_spec=""
+while read -r spec mntpt _rest; do
+    [[ "$mntpt" == "/boot" ]] && { boot_spec="$spec"; break; }
+done < <(sudo awk '!/^#/ && NF >= 2 {print $1, $2}' "$MNT/etc/fstab" 2>/dev/null)
+if [[ -n "$boot_spec" ]]; then
+    boot_dev=""
+    case "$boot_spec" in
+        /dev/*) boot_dev="$boot_spec" ;;
+        UUID=*) boot_dev="$(sudo findfs "$boot_spec" 2>/dev/null || true)" ;;
+        LABEL=*) boot_dev="$(sudo findfs "$boot_spec" 2>/dev/null || true)" ;;
+        *) boot_dev="$(sudo findfs "UUID=$boot_spec" 2>/dev/null \
+                || sudo findfs "LABEL=$boot_spec" 2>/dev/null || true)" ;;
+    esac
+    if [[ -n "$boot_dev" && -b "$boot_dev" ]]; then
+        sudo mkdir -p "$MNT/boot"
+        if sudo mount "$boot_dev" "$MNT/boot" 2>/dev/null; then
+            BOOT_MOUNTED="$boot_dev"
+            echo "mounted /boot partition $boot_dev at $MNT/boot"
+        fi
+    else
+        echo "warning: could not resolve /boot device '$boot_spec'" >&2
+    fi
+fi
+
 osrel="$(sudo cat "$MNT/etc/os-release" 2>/dev/null || true)"
 grep -q 'PRETTY_NAME="Debian' <<<"$osrel" || { echo "installed os-release is not Debian: $osrel" >&2; exit 1; }
 grep -q 'sigmaos' "$MNT/etc/passwd" || { echo "sigmaos user missing from installed /etc/passwd" >&2; exit 1; }
@@ -283,6 +311,7 @@ if sudo grep -q 'console=ttyS0' "$MNT"/boot/grub/grub.cfg 2>/dev/null; then
 else
     sudo sed -i -E 's/^(\s*linux\s+.*)$/\1 console=ttyS0,115200n8/' "$MNT"/boot/grub/grub.cfg
 fi
+[[ -n "$BOOT_MOUNTED" ]] && sudo umount "$MNT/boot" || true
 sudo umount "$MNT"
 [[ -n "$VG_NAME" ]] && sudo vgchange -an "$VG_NAME" >/dev/null 2>&1 || true
 sudo losetup -d "$LOOP"; LOOP=""
