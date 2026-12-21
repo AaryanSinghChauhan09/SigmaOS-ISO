@@ -11,7 +11,7 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 - **Implementation:** Rust crate — 2 source file(s), ~78 LOC
 - **Language:** rust · **Maturity:** In Progress
 - **Tests:** no `tests/` dir · **CI workflows:** 10
-- **Last commit:** docs: changelog entry for e2e cdrom-detect fix (2026-12-20)
+- **Last commit:** fix(e2e): Phase B rootfs detection — LVM activation, fs types, subvols (#14) (2026-12-21)
 - **Working tree:** clean
 
 ## Connection status
