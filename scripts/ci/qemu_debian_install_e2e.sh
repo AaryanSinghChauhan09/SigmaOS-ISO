@@ -198,39 +198,83 @@ sleep 1
 
 # The shipped preseed uses partman lvm, so the root filesystem lives on an
 # LVM logical volume, not a partition. Activate VG(s) on the loop device
-# and prefer the largest ext4 LV; fall back to the largest ext4 partition.
+# and pick the root LV (name match first, then largest). The filesystem
+# may be ext4 or btrfs depending on the partman recipe — accept both,
+# plus xfs for safety. Fall back to scanning the loop partitions.
 sudo vgchange -ay >/dev/null 2>&1 || true
 VG_NAME=""
 VG_NAME="$(sudo pvs --noheadings -o vg_name,pv_name 2>/dev/null \
     | awk -v loop="$LOOP" '$2 ~ ("^" loop) {print $1; exit}')"
-ROOT_PART=""; ROOT_SZ=0
-while read -r dev; do
-    [[ -n "$dev" ]] || continue
+ROOT_PART=""; ROOT_FSTYPE=""; ROOT_SZ=0
+consider() { # $1=device — sets ROOT_* if it looks like a root fs
+    local dev="$1" fstype sz
     fstype="$(sudo blkid -s TYPE -o value "$dev" 2>/dev/null || true)"
-    [[ "$fstype" == "ext4" ]] || continue
+    case "$fstype" in ext4|btrfs|xfs) ;; *) return ;; esac
     sz=$(sudo blockdev --getsz64 "$dev" 2>/dev/null || echo 0)
-    if [[ "$sz" -gt "$ROOT_SZ" ]]; then ROOT_PART="$dev"; ROOT_SZ="$sz"; fi
-done < <(if [[ -n "$VG_NAME" ]]; then sudo lvs -o lv_path --noheadings "$VG_NAME" 2>/dev/null || true; fi)
+    # Prefer a volume whose name says 'root'; otherwise largest wins.
+    if [[ "$dev" == *root* && "$ROOT_PART" != *root* ]]; then
+        ROOT_PART="$dev"; ROOT_FSTYPE="$fstype"; ROOT_SZ=$sz; return
+    fi
+    if [[ "$dev" != *root* && "$ROOT_PART" == *root* ]]; then return; fi
+    if [[ -z "$ROOT_PART" || "$sz" -gt "$ROOT_SZ" ]]; then
+        ROOT_PART="$dev"; ROOT_FSTYPE="$fstype"; ROOT_SZ=$sz
+    fi
+}
+while read -r dev; do [[ -n "$dev" ]] && consider "$dev"; done \
+    < <(if [[ -n "$VG_NAME" ]]; then sudo lvs -o lv_path --noheadings "$VG_NAME" 2>/dev/null || true; fi)
+# mapper device nodes can lag vgchange slightly — also scan /dev/mapper.
+for dev in /dev/mapper/*; do [[ -b "$dev" ]] && consider "$dev"; done
 if [[ -z "$ROOT_PART" ]]; then
     while read -r dev fstype; do
-        [[ "$fstype" == "ext4" ]] || continue
+        [[ "$fstype" == ext4 || "$fstype" == btrfs || "$fstype" == xfs ]] || continue
         sz=$(sudo blockdev --getsz64 "$dev" 2>/dev/null || echo 0)
-        if [[ "$sz" -gt "$ROOT_SZ" ]]; then ROOT_PART="$dev"; ROOT_SZ="$sz"; fi
-    done < <(sudo blkid -o device,type ${LOOP}* 2>/dev/null | grep ' ext4$' || true)
+        if [[ "$sz" -gt "$ROOT_SZ" ]]; then ROOT_PART="$dev"; ROOT_FSTYPE="$fstype"; ROOT_SZ=$sz; fi
+    done < <(sudo blkid -o device,type ${LOOP}* 2>/dev/null || true)
 fi
-[[ -n "$ROOT_PART" ]] || { echo "no ext4 root filesystem found on $LOOP" >&2; sudo fdisk -l "$LOOP" >&2 || true; sudo pvs >&2 || true; exit 1; }
-echo "root filesystem: $ROOT_PART"
+[[ -n "$ROOT_PART" ]] || {
+    echo "no root filesystem found on $LOOP (VG=${VG_NAME:-none})" >&2
+    sudo fdisk -l "$LOOP" >&2 || true
+    sudo pvs >&2 || true
+    sudo lvs -a -o lv_name,vg_name,lv_path >&2 2>/dev/null || true
+    sudo blkid ${LOOP}* /dev/mapper/* >&2 2>/dev/null || true
+    exit 1
+}
+echo "root filesystem: $ROOT_PART ($ROOT_FSTYPE)"
 MNT="$WORK/mnt"
 sudo mkdir -p "$MNT"
-sudo mount "$ROOT_PART" "$MNT"
+# btrfs installs may keep / in a subvolume (@, @root, root). Try the
+# plain mount first, then each common subvolume name until os-release
+# appears at the mount root.
+mounted=""
+if [[ "$ROOT_FSTYPE" == "btrfs" ]]; then
+    for opt in "" "-o subvol=@" "-o subvol=@root" "-o subvol=root"; do
+        sudo umount "$MNT" 2>/dev/null || true
+        if sudo mount $opt "$ROOT_PART" "$MNT" 2>/dev/null \
+            && sudo test -f "$MNT/etc/os-release"; then
+            mounted="$opt"; break
+        fi
+    done
+else
+    sudo mount "$ROOT_PART" "$MNT" && mounted="plain"
+fi
+[[ -n "$mounted" ]] || {
+    echo "could not mount root fs $ROOT_PART ($ROOT_FSTYPE) with a usable /etc/os-release" >&2
+    sudo find "$MNT" -maxdepth 4 -name os-release 2>/dev/null | head -10 >&2
+    exit 1
+}
+echo "mounted $ROOT_PART ($ROOT_FSTYPE) at $MNT${mounted:+ [$mounted]}"
 
 osrel="$(sudo cat "$MNT/etc/os-release" 2>/dev/null || true)"
 grep -q 'PRETTY_NAME="Debian' <<<"$osrel" || { echo "installed os-release is not Debian: $osrel" >&2; exit 1; }
 grep -q 'sigmaos' "$MNT/etc/passwd" || { echo "sigmaos user missing from installed /etc/passwd" >&2; exit 1; }
 sudo ls "$MNT"/boot/vmlinuz-* >/dev/null 2>&1 || { echo "no kernel in installed /boot" >&2; exit 1; }
 sudo test -s "$MNT/var/lib/dpkg/status" || { echo "dpkg status DB missing" >&2; exit 1; }
-grep -q 'trixie' "$MNT/etc/apt/sources.list" "$MNT"/etc/apt/sources.list.d/*.list "$MNT"/etc/apt/sources.list.d/*.sources 2>/dev/null \
-    || { echo "no trixie apt sources in installed system" >&2; exit 1; }
+srcfiles=()
+for f in "$MNT"/etc/apt/sources.list "$MNT"/etc/apt/sources.list.d/*.list "$MNT"/etc/apt/sources.list.d/*.sources; do
+    [[ -f "$f" ]] && srcfiles+=("$f")
+done
+sudo grep -qs 'trixie' "${srcfiles[@]}" \
+    || { echo "no trixie apt sources in installed system (${#srcfiles[@]} files)" >&2; exit 1; }
 echo "installed system verified: Debian userland, sigmaos account, kernel, dpkg DB, trixie sources"
 
 # Ensure the serial console is enabled in the installed GRUB for Phase C.
