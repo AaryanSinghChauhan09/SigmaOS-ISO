@@ -202,19 +202,42 @@ open(start_path, "w").write("\n".join(slines) + "\n")
 
 # --- grub.cfg: serial console, default = 'Start installer' ---------------
 gpath, glines = load("grub.cfg")
-# Count depth-0 menuentries before the install_start source line.
-default_idx = None
-depth = 0
-count = 0
-for i, ln in enumerate(glines):
-    stripped = ln.strip()
-    if re.match(r'menuentry\b', stripped) and depth == 0:
-        count += 1
-    depth += ln.count('{') - ln.count('}')
-    if depth == 0 and re.match(r'source\s+\S*install_start', stripped):
-        # The sourced file contributes the next top-level entry.
-        default_idx = count
-        break
+
+# Count the top-level menuentries GRUB registers before the sourced
+# install_start*.cfg file. Sourced files may themselves contribute
+# entries (live-build can emit live.cfg), so resolve `source` lines
+# recursively: each source's entries count at the position it appears.
+def scan(lines, seen):
+    """Returns (index of first install_start entry or None,
+    total top-level entries)."""
+    idx = None
+    total = 0
+    depth = 0
+    for ln in lines:
+        stripped = ln.strip()
+        if depth == 0:
+            if re.match(r'menuentry\b', stripped):
+                total += 1
+            else:
+                m = re.match(r'source\s+(\S+)', stripped)
+                if m:
+                    target = m.group(1)
+                    if re.match(r'.*install_start', target):
+                        if idx is None:
+                            idx = total
+                    elif target not in seen:
+                        tp = os.path.join(gdir, os.path.basename(target))
+                        if os.path.isfile(tp):
+                            seen.add(target)
+                            _, tl = load(os.path.basename(tp))
+                            sub_idx, sub_total = scan(tl, seen)
+                            if idx is None and sub_idx is not None:
+                                idx = total + sub_idx
+                            total += sub_total
+        depth += ln.count('{') - ln.count('}')
+    return idx, total
+
+default_idx, _ = scan(glines, set())
 if default_idx is None:
     sys.exit("no install_start source line in grub.cfg")
 serial = [
@@ -494,7 +517,9 @@ echo "Phase B complete."
 echo "Phase C: booting installed disk (timeout ${BOOT_TIMEOUT}s)"
 : > "$BOOT_LOG"
 if [[ "$FIRMWARE" == "uefi" ]]; then
-    cp "$OVMF_VARS" "$OVMF_VARS_COPY"
+    # Reuse the Phase-A OVMF_VARS_COPY: d-i's grub-efi install registers
+    # an efibootmgr entry there, and a fresh vars image would leave OVMF
+    # with no boot entry for the disk (no EFI/BOOT fallback is created).
     qemu-system-x86_64 \
         "${QEMU_ACCEL[@]}" \
         -m 2048 -smp 2 \
