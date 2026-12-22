@@ -63,7 +63,7 @@
 
 ## Connections
 
-- **Provides:** `sigmaos-iso`
+- **Provides:** sigmaos-iso
 - **Direct dependency declarations:** none in `COMPONENT.toml`.
 - **Fleet registry:** central `SigmaOS/COMPONENTS.toml`.
 - **Interconnect helper:** `tools-sigmaos.sh`.
@@ -108,10 +108,11 @@ security release gates):
    (identical SHA-256 across two pinned-snapshot builds) or record an
    accepted-diff list. `SOURCE_DATE_EPOCH` is pinned to HEAD commit
    time; squashfs timestamps are clamped via mksquashfs wrappers and
-   initrd gzip headers via a `gzip -n` wrapper. Remaining known delta:
-   `install/*.initrd.gz` + `live/filesystem.squashfs` (run 50652625058);
-   the job now emits byte-offset, cpio-listing, and squashfs-metadata
-   diffs to localize it.
+   initrd gzip headers via a `gzip -n` wrapper, and initrd cpio header
+   mtimes via `cpio -i -m` patch + `includes.installer` SDE clamp.
+   Remaining known delta: `live/filesystem.squashfs` only — metadata
+   identical, ~1KB content delta at equal file sizes (wall-clock inside
+   a file; suspect-tree extraction diff added to the repro job).
 5. **BIOS install coverage:** extend installer e2e to a BIOS-booted
    target; current full-install evidence covers UEFI/SeaBIOS disk boot.
 6. **Upgrade path:** document and test previous-point-release → current
