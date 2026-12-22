@@ -95,12 +95,18 @@ security release gates):
    (6h34m) after fixes for `-cdrom` media attach (PR #6), preseed owner
    syntax `d-i passwd/root-login` (PR #10), GRUB boot-device preseeding,
    and reboot-signal completion detection (PR #13).
-2. **Overlay repo live:** create/publish `SigmaOS-pkgs-deb` (GitHub repo
-   creation was rate-limited), run `publish-deb.sh` for
-   `sigmaos-base`/`sigmaos-desktop-xfce`/`sigmaos-live-credentials`,
-   then rebuild the ISO with `SIGMAOS_DEB_REPO_URL` +
-   `SIGMAOS_ARCHIVE_KEYRING` so `sigmaos-debian-extras.service` can
-   install `sigmaos-base` on first boot.
+2. **Overlay repo live:** `SigmaOS-pkgs-deb` published its first
+   (unsigned dev) `trixie-sigmaos` repo to GitHub Pages —
+   `https://aaryansinghchauhan09.github.io/SigmaOS-pkgs-deb/` serves
+   `sigmaos-base`, `sigmaos-desktop-xfce`, `sigmaos-changelog`,
+   `sigmaos-doctor`, `sigmaos-welcome`, `sigmaos-live-credentials`;
+   verified consumable by apt in a clean trixie container (run
+   `51041204229`). `SIGMAOS_DEB_REPO_URL` repo variable is set and
+   `debian-live-build.yml` forwards it plus `SIGMAOS_ARCHIVE_KEYRING_B64`
+   (secret, pending key custody) into the image build. Rebuild with the
+   keyring secret so `sigmaos-debian-extras.service` can
+   `apt install sigmaos-base` on first boot; signed publish still needs
+   `SIGMAOS_DEB_SIGN_KEY` + `SIGMAOS_ARCHIVE_PUBKEY` secrets.
 3. **GPG signing custody:** configure `SIGMAOS_GPG_KEY_FILE` (offline
    master + CI signing subkey) so release ISOs carry `.sig`.
 4. **Reproducibility — VERIFIED:** run 51010218156 built the ISO twice
