@@ -1,8 +1,8 @@
 # SigmaOS-ISO Status and Development Rules
 
-> Updated 2026-12-20 after the Debian installer-e2e media fix,
+> Updated 2026-12-22 after the Debian installer-e2e green run,
 > live-credentials .deb lintian pass, `sigmaos-debian-rolling` release
-> publication, and the squashfs/`SOURCE_DATE_EPOCH` reproducibility fixes.
+> publication, and verified byte-identical reproducible builds.
 
 ## Current status
 
@@ -90,12 +90,11 @@ security release gates):
 
 1. **Installer e2e green:** `debian-installer-e2e.yml` must pass Phase A
    (unattended install), Phase B (installed filesystem), and Phase C
-   (installed system reaches serial login). Phase A now completes
-   unattended end-to-end (run 50654653098 reached "booting into your new
-   system"): fixes landed for `-cdrom` media attach (PR #6), preseed
-   owner syntax `d-i passwd/root-login` (PR #10), GRUB boot-device
-   preseeding, and reboot-signal completion detection (PR #13). A fresh
-   dispatch is validating Phase B/C.
+   (installed system reaches serial login). Phase A completes unattended
+   end-to-end and the full workflow is green: run 50845221369 succeeded
+   (6h34m) after fixes for `-cdrom` media attach (PR #6), preseed owner
+   syntax `d-i passwd/root-login` (PR #10), GRUB boot-device preseeding,
+   and reboot-signal completion detection (PR #13).
 2. **Overlay repo live:** create/publish `SigmaOS-pkgs-deb` (GitHub repo
    creation was rate-limited), run `publish-deb.sh` for
    `sigmaos-base`/`sigmaos-desktop-xfce`/`sigmaos-live-credentials`,
@@ -104,15 +103,19 @@ security release gates):
    install `sigmaos-base` on first boot.
 3. **GPG signing custody:** configure `SIGMAOS_GPG_KEY_FILE` (offline
    master + CI signing subkey) so release ISOs carry `.sig`.
-4. **Reproducibility:** keep the manual `reproducibility` job green
-   (identical SHA-256 across two pinned-snapshot builds) or record an
-   accepted-diff list. `SOURCE_DATE_EPOCH` is pinned to HEAD commit
-   time; squashfs timestamps are clamped via mksquashfs wrappers and
-   initrd gzip headers via a `gzip -n` wrapper, and initrd cpio header
-   mtimes via `cpio -i -m` patch + `includes.installer` SDE clamp.
-   Remaining known delta: `live/filesystem.squashfs` only — metadata
-   identical, ~1KB content delta at equal file sizes (wall-clock inside
-   a file; suspect-tree extraction diff added to the repro job).
+4. **Reproducibility — VERIFIED:** run 51010218156 built the ISO twice
+   from the pinned snapshot and produced byte-identical SHA-256
+   (`da2239a327022bd9cc0925024b9b43fef13ddb4b86f447d2f6731d2f7cdf8c1d`).
+   The fix chain: `SOURCE_DATE_EPOCH` pinned to HEAD commit time; squashfs
+   `-mkfs-time`/`-all-time` via mksquashfs wrappers plus live-build's
+   native `config/rootfs/excludes` for `/var/cache/apt/{src,}pkgcache.bin`
+   (the squashfs is built inside the chroot, so host-side `-ef` never
+   applied); initrd gzip headers via a `gzip -n` wrapper; initrd cpio via
+   `cpio -i -m` (preserve mtimes), `touch -h -d @SDE` on every entry
+   (directory mtimes reset on extraction), and `cpio --reproducible`
+   (normalizes st_ino/st_dev header fields); `includes.installer` file
+   mtimes clamped to SDE. Keep the manual `reproducibility` job green on
+   future changes.
 5. **BIOS install coverage:** extend installer e2e to a BIOS-booted
    target; current full-install evidence covers UEFI/SeaBIOS disk boot.
 6. **Upgrade path:** document and test previous-point-release → current
