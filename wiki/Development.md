@@ -73,6 +73,20 @@ Build: `scripts/build_debian_live.sh` inside `debian:trixie-slim`
   failure.
 - **`-cdrom` ISO + direct `-kernel/-initrd` boot**: cdrom-detect can't
   mount the medium; the CI preseed sets `cdrom-detect/retry=false`.
+- **UEFI boot**: `firmware=uefi` boots the ISO under OVMF pflash, but
+  GRUB config lives on the ISO medium (`/boot/grub/*.cfg`), not inside
+  `efi.img` — efi.img only holds `bootx64.efi`. live-build splits the
+  menu: `grub.cfg` sources `config.cfg` + `install_start.cfg`, and the
+  `Start installer` menuentry (with the `linux` line carrying
+  `vga=788 ... --- quiet`) is in `install_start.cfg`. To inject CI
+  preseeds, patch the linux line **before** the ` --- ` separator,
+  insert serial-console + `set default=N` lines after the
+  `config.cfg` source in `grub.cfg` (N = count of depth-0
+  `menuentry`s before the `install_start` source), and rebuild the ISO
+  with `xorriso -boot_image any replay -map <file> /<iso-path>` per
+  touched file. Do NOT use `-rm` with `-map` — `-rm` swallows the
+  following `-map` args as removal paths ("Cannot find path '-map'").
+  `-map` alone overwrites the ISO path.
 
 ### Reproducibility notes
 

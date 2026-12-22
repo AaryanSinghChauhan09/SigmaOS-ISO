@@ -127,7 +127,11 @@ security release gates):
    path now exists — `debian-installer-e2e.yml` input `firmware=uefi`
    patches the ISO's EFI image (serial console + CI preseed on the
    Install menuentry), rebuilds with xorriso, and runs Phase A/B/C
-   under OVMF; first dispatch is validating it.
+   under OVMF. Patching targets the on-medium split config
+   (`boot/grub/install_start.cfg` for the linux line, `grub.cfg` for
+   serial/`set default`) — efi.img holds only `bootx64.efi`; see
+   `wiki/Development.md` "UEFI boot". First green validation pending
+   run `51110753860`.
 6. **Upgrade path:** document and test previous-point-release → current
    `apt dist-upgrade` once the overlay suite exists.
 7. Keep Wiki pages synchronized after the hosted Wiki is initialized.
