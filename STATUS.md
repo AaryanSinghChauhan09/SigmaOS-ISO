@@ -63,7 +63,7 @@
 
 ## Connections
 
-- **Provides:** bootable SigmaOS live media and installer entry point.
+- **Provides:** `sigmaos-iso`
 - **Direct dependency declarations:** none in `COMPONENT.toml`.
 - **Fleet registry:** central `SigmaOS/COMPONENTS.toml`.
 - **Interconnect helper:** `tools-sigmaos.sh`.
