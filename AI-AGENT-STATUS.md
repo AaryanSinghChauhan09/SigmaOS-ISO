@@ -11,7 +11,7 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 - **Implementation:** Rust — 14 source file(s), ~5019 LOC + 27 shell script(s), ~4386 LOC
 - **Language:** rust · **Maturity:** In Progress
 - **Tests:** no `tests/` dir · **CI workflows:** 10
-- **Last commit:** ci(debian): wire optional overlay repo URL + keyring secret into ISO build (2026-12-22)
+- **Last commit:** docs(status): overlay repo published to Pages, ISO wiring ready (2026-12-22)
 - **Working tree:** clean
 
 ## Connection status
