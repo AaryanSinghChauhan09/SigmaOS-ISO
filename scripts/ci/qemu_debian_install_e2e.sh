@@ -14,12 +14,21 @@
 # /boot, and GRUB config. Patches console=ttyS0 into the installed
 # grub.cfg so the serial console works.
 #
-# Phase C: boots the installed disk under SeaBIOS and requires a login
-# prompt on serial — proving GRUB + LVM root actually boot.
+# Phase C: boots the installed disk under the same firmware and requires
+# a login prompt on serial — proving GRUB + LVM root actually boot.
+#
+# Firmware: SIGMAOS_E2E_FIRMWARE=uefi boots the ISO's own EFI path
+# (OVMF + cdrom) instead of direct -kernel boot. The ISO is patched
+# first: serial console lines and the CI preseed parameters are injected
+# into the d-i "Install" menuentry inside the El Torito EFI image, then
+# the ISO is rebuilt with xorriso -boot_image any replay. Phase B/C then
+# run under OVMF as well.
 #
 # Requires: qemu-system-x86_64, qemu-img, xorriso/bsdtar/7z, python3,
 #           cpio, sudo (passwordless), losetup/util-linux, kpartx or
-#           loop partition scanning. Runs under TCG when KVM is absent.
+#           loop partition scanning, mtools (UEFI path only), OVMF
+#           firmware files (UEFI path only). Runs under TCG when KVM
+#           is absent.
 #
 # Usage: qemu_debian_install_e2e.sh <iso> [workdir] [install-timeout] [boot-timeout]
 set -euo pipefail
@@ -28,6 +37,8 @@ ISO="${1:?usage: qemu_debian_install_e2e.sh <iso> [workdir] [install-timeout] [b
 WORK="${2:-$(mktemp -d /tmp/sigmaos-deb-e2e-XXXXXX)}"
 INSTALL_TIMEOUT="${3:-5400}"
 BOOT_TIMEOUT="${4:-900}"
+FIRMWARE="${SIGMAOS_E2E_FIRMWARE:-bios}"
+case "$FIRMWARE" in bios|uefi) ;; *) echo "SIGMAOS_E2E_FIRMWARE must be bios or uefi" >&2; exit 2 ;; esac
 LOOP=""
 QEMU_PID=""
 PRESEED_SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/iso/debian-live/config/includes.installer/preseed.cfg"
@@ -116,23 +127,144 @@ trap cleanup EXIT
 sleep 1
 kill -0 "$HTTP_PID" 2>/dev/null || { echo "preseed http server failed to start" >&2; exit 1; }
 
+# --- optional UEFI path: patch the ISO's EFI boot image ----------------------
+# Direct -kernel boot cannot present EFI firmware to d-i, so a UEFI install
+# must go through the ISO's own El Torito EFI image under OVMF. The menu is
+# made serial-visible and the d-i "Install" entry gets the CI preseed, then
+# the ISO is rebuilt preserving all boot records.
+ISO_TO_BOOT="$ISO"
+OVMF_CODE=""; OVMF_VARS=""
+if [[ "$FIRMWARE" == "uefi" ]]; then
+    command -v mcopy >/dev/null && command -v mtype >/dev/null \
+        || { echo "UEFI path requires mtools (mcopy/mtype)" >&2; exit 1; }
+    for cand in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/qemu/OVMF_CODE.fd \
+                /usr/share/OVMF/OVMF_CODE.fd; do
+        [[ -f "$cand" ]] && { OVMF_CODE="$cand"; break; }
+    done
+    for cand in /usr/share/OVMF/OVMF_VARS_4M.fd /usr/share/qemu/OVMF_VARS.fd \
+                /usr/share/OVMF/OVMF_VARS.fd; do
+        [[ -f "$cand" ]] && { OVMF_VARS="$cand"; break; }
+    done
+    [[ -n "$OVMF_CODE" && -n "$OVMF_VARS" ]] \
+        || { echo "UEFI path requires OVMF firmware files" >&2; exit 1; }
+
+    TREE="$WORK/iso-tree"
+    xorriso -osirrox on -indev "$ISO" -extract / "$TREE" >/dev/null
+    EFI_IMG=""
+    for cand in efi.img grub/efi.img boot/grub/efi.img; do
+        [[ -f "$TREE/$cand" ]] && { EFI_IMG="$TREE/$cand"; break; }
+    done
+    [[ -n "$EFI_IMG" ]] || EFI_IMG="$(find "$TREE" -name '*.img' -type f | head -1)"
+    [[ -n "$EFI_IMG" && -f "$EFI_IMG" ]] || { echo "no EFI boot image found in ISO" >&2; exit 1; }
+    EFI_ISO_REL="${EFI_IMG#"$TREE"/}"
+    echo "UEFI boot image: /$EFI_ISO_REL"
+
+    GRUB_IN=""
+    for p in boot/grub/grub.cfg EFI/BOOT/grub.cfg grub.cfg boot/grub2/grub.cfg; do
+        if mtype -i "$EFI_IMG" "::/$p" >/dev/null 2>&1; then GRUB_IN="$p"; break; fi
+    done
+    [[ -n "$GRUB_IN" ]] || { echo "no grub.cfg found inside $EFI_ISO_REL" >&2; mdir -i "$EFI_IMG" -/ :: 2>/dev/null | head -30 >&2; exit 1; }
+    echo "UEFI grub.cfg: ::/$GRUB_IN"
+
+    mcopy -i "$EFI_IMG" "::/$GRUB_IN" "$WORK/grub-uefi.cfg"
+    HTTP_PORT="$HTTP_PORT" python3 - "$WORK/grub-uefi.cfg" <<'PY'
+import os, re, sys
+path, port = sys.argv[1], os.environ["HTTP_PORT"]
+lines = open(path, encoding="utf-8", errors="replace").read().splitlines()
+extra = (" auto=true priority=critical "
+         f"preseed/url=http://10.0.2.2:{port}/preseed-ci.cfg "
+         "console=ttyS0,115200n8")
+# Find the d-i installer menuentry (title mentions install) and append the
+# preseed parameters to its linux/linuxefi line only — the live desktop
+# entries must stay untouched.
+idx = None
+for i, ln in enumerate(lines):
+    if re.match(r'\s*menuentry\b', ln) and re.search(r'install', ln, re.I):
+        idx = i
+        break
+if idx is None:
+    sys.exit("no 'Install' menuentry found in EFI grub.cfg")
+# Walk forward to the closing brace, patching the first linux* line.
+depth = lines[idx].count('{') - lines[idx].count('}')
+patched = False
+j = idx + 1
+while j < len(lines) and depth > 0:
+    if re.match(r'\s*(linux|linuxefi)\s', lines[j]):
+        if 'preseed/url=' not in lines[j]:
+            lines[j] = lines[j].rstrip() + extra
+        patched = True
+        break
+    depth += lines[j].count('{') - lines[j].count('}')
+    j += 1
+if not patched:
+    sys.exit("no linux line inside the Install menuentry")
+# Count menuentries before idx to compute the GRUB default index, and drop
+# any existing `set default=` so the prepended one wins.
+default_idx = sum(1 for ln in lines[:idx] if re.match(r'\s*menuentry\b', ln))
+lines = [ln for ln in lines if not re.match(r'\s*set\s+default\s*=', ln)]
+serial = [
+    "serial --unit=0 --speed=115200",
+    "if [ \"${console}\" = \"serial\" ]; then",
+    "  terminal_input serial",
+    "  terminal_output serial",
+    "else",
+    "  terminal_input console serial",
+    "  terminal_output console serial",
+    "fi",
+    f"set default={default_idx}",
+]
+open(path, "w", encoding="utf-8").write("\n".join(serial + [""] + lines) + "\n")
+PY
+
+    EFI_PATCHED="$WORK/efi-patched.img"
+    cp "$EFI_IMG" "$EFI_PATCHED"
+    mcopy -o -i "$EFI_PATCHED" "$WORK/grub-uefi.cfg" "::/$GRUB_IN"
+    ISO_TO_BOOT="$WORK/iso-uefi.iso"
+    xorriso -indev "$ISO" -outdev "$ISO_TO_BOOT" \
+        -boot_image any replay \
+        -rm "/$EFI_ISO_REL" \
+        -map "$EFI_PATCHED" "/$EFI_ISO_REL" >/dev/null
+    echo "UEFI ISO patched: $ISO_TO_BOOT"
+fi
+
 qemu-img create -f raw "$DISK" 16G >/dev/null
 
 QEMU_ACCEL=()
 if [[ -w /dev/kvm ]]; then QEMU_ACCEL=(-enable-kvm -cpu host); else QEMU_ACCEL=(-machine accel=tcg); fi
 
+# OVMF needs a writable vars copy per boot.
+OVMF_VARS_COPY=""
+if [[ "$FIRMWARE" == "uefi" ]]; then
+    OVMF_VARS_COPY="$WORK/OVMF_VARS.fd"
+    cp "$OVMF_VARS" "$OVMF_VARS_COPY"
+fi
+
 QEMU_PID=""
-qemu-system-x86_64 \
-    "${QEMU_ACCEL[@]}" \
-    -m 3072 -smp 2 \
-    -display none -monitor "unix:$MON_SOCK,server,nowait" \
-    -serial "file:$INSTALL_LOG" \
-    -drive "file=$DISK,if=virtio,format=raw" \
-    -cdrom "$ISO" \
-    -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
-    -kernel "$WORK/vmlinuz" -initrd "$WORK/initrd" \
-    -append "auto=true priority=critical preseed/url=http://10.0.2.2:$HTTP_PORT/preseed-ci.cfg grub-installer/only_debian=true grub-installer/with_other_os=true grub-installer/bootdev=/dev/vda console=ttyS0,115200n8" \
-    -no-reboot &
+if [[ "$FIRMWARE" == "uefi" ]]; then
+    qemu-system-x86_64 \
+        "${QEMU_ACCEL[@]}" \
+        -m 3072 -smp 2 \
+        -display none -monitor "unix:$MON_SOCK,server,nowait" \
+        -serial "file:$INSTALL_LOG" \
+        -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" \
+        -drive if=pflash,format=raw,file="$OVMF_VARS_COPY" \
+        -drive "file=$DISK,if=virtio,format=raw" \
+        -cdrom "$ISO_TO_BOOT" \
+        -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
+        -no-reboot &
+else
+    qemu-system-x86_64 \
+        "${QEMU_ACCEL[@]}" \
+        -m 3072 -smp 2 \
+        -display none -monitor "unix:$MON_SOCK,server,nowait" \
+        -serial "file:$INSTALL_LOG" \
+        -drive "file=$DISK,if=virtio,format=raw" \
+        -cdrom "$ISO_TO_BOOT" \
+        -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
+        -kernel "$WORK/vmlinuz" -initrd "$WORK/initrd" \
+        -append "auto=true priority=critical preseed/url=http://10.0.2.2:$HTTP_PORT/preseed-ci.cfg grub-installer/only_debian=true grub-installer/with_other_os=true grub-installer/bootdev=/dev/vda console=ttyS0,115200n8" \
+        -no-reboot &
+fi
 QEMU_PID=$!
 
 qemu_powerdown() {
@@ -317,6 +449,11 @@ if sudo grep -q 'console=ttyS0' "$MNT"/boot/grub/grub.cfg 2>/dev/null; then
 else
     sudo sed -i -E 's/^(\s*linux\s+.*)$/\1 console=ttyS0,115200n8/' "$MNT"/boot/grub/grub.cfg
 fi
+# For the UEFI path, GRUB's own menu/output must also go to serial — the
+# kernel cmdline alone only covers post-boot messages.
+if [[ "$FIRMWARE" == "uefi" ]] && ! sudo grep -q '^serial ' "$MNT"/boot/grub/grub.cfg 2>/dev/null; then
+    sudo sed -i '1i serial --unit=0 --speed=115200\nterminal_input serial console\nterminal_output serial console' "$MNT"/boot/grub/grub.cfg
+fi
 [[ -n "$BOOT_MOUNTED" ]] && sudo umount "$MNT/boot" || true
 sudo umount "$MNT"
 [[ -n "$VG_NAME" ]] && sudo vgchange -an "$VG_NAME" >/dev/null 2>&1 || true
@@ -326,14 +463,28 @@ echo "Phase B complete."
 # --- Phase C: boot the installed disk ----------------------------------------
 echo "Phase C: booting installed disk (timeout ${BOOT_TIMEOUT}s)"
 : > "$BOOT_LOG"
-qemu-system-x86_64 \
-    "${QEMU_ACCEL[@]}" \
-    -m 2048 -smp 2 \
-    -display none -monitor none \
-    -serial "file:$BOOT_LOG" \
-    -drive "file=$DISK,if=virtio,format=raw" \
-    -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
-    -no-reboot &
+if [[ "$FIRMWARE" == "uefi" ]]; then
+    cp "$OVMF_VARS" "$OVMF_VARS_COPY"
+    qemu-system-x86_64 \
+        "${QEMU_ACCEL[@]}" \
+        -m 2048 -smp 2 \
+        -display none -monitor none \
+        -serial "file:$BOOT_LOG" \
+        -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" \
+        -drive if=pflash,format=raw,file="$OVMF_VARS_COPY" \
+        -drive "file=$DISK,if=virtio,format=raw" \
+        -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
+        -no-reboot &
+else
+    qemu-system-x86_64 \
+        "${QEMU_ACCEL[@]}" \
+        -m 2048 -smp 2 \
+        -display none -monitor none \
+        -serial "file:$BOOT_LOG" \
+        -drive "file=$DISK,if=virtio,format=raw" \
+        -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
+        -no-reboot &
+fi
 QEMU_PID=$!
 
 elapsed=0; boot_ok=0

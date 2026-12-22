@@ -17,6 +17,12 @@ on:
         description: 'debian-live-build run ID to test (blank = latest successful build)'
         required: false
         type: string
+      firmware:
+        description: 'Firmware path to test (bios = direct kernel boot + SeaBIOS disk boot; uefi = OVMF cdrom install + OVMF disk boot)'
+        required: false
+        type: choice
+        options: [bios, uefi]
+        default: bios
   schedule:
     - cron: '0 7 * * 2'   # Tuesdays 07:00 UTC
 
@@ -34,7 +40,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq qemu-system-x86 qemu-utils ovmf \
-            xorriso cpio kpartx lvm2 python3 >/dev/null
+            xorriso cpio kpartx lvm2 python3 mtools >/dev/null
 
       - name: Resolve ISO under test
         id: iso
@@ -58,6 +64,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Run unattended install e2e
+        env:
+          SIGMAOS_E2E_FIRMWARE: ${{ inputs.firmware || 'bios' }}
         run: bash scripts/ci/qemu_debian_install_e2e.sh "${{ steps.iso.outputs.iso }}" out/debian-e2e 5400 900
 
       - name: Upload serial logs on failure
