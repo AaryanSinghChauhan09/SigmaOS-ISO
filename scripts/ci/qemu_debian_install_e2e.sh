@@ -150,62 +150,110 @@ if [[ "$FIRMWARE" == "uefi" ]]; then
 
     TREE="$WORK/iso-tree"
     xorriso -osirrox on -indev "$ISO" -extract / "$TREE" >/dev/null
-    GRUB_TREE=""
-    for p in boot/grub/grub.cfg boot/grub2/grub.cfg grub.cfg EFI/BOOT/grub.cfg; do
-        [[ -f "$TREE/$p" ]] && { GRUB_TREE="$TREE/$p"; GRUB_ISO_REL="$p"; break; }
+    chmod -R u+w "$TREE"
+    GRUB_DIR=""
+    for p in boot/grub grub; do
+        [[ -f "$TREE/$p/grub.cfg" ]] && { GRUB_DIR="$TREE/$p"; break; }
     done
-    [[ -n "$GRUB_TREE" ]] || { echo "no grub.cfg found on ISO medium" >&2; find "$TREE" -name 'grub.cfg' >&2; exit 1; }
-    echo "UEFI grub.cfg: /$GRUB_ISO_REL"
+    [[ -n "$GRUB_DIR" ]] || { echo "no grub.cfg found on ISO medium" >&2; find "$TREE" -name 'grub.cfg' >&2; exit 1; }
+    echo "UEFI grub dir: ${GRUB_DIR#"$TREE"/}"
 
-    HTTP_PORT="$HTTP_PORT" python3 - "$GRUB_TREE" <<'PY'
+    # live-build splits the menu: grub.cfg sources live.cfg entries plus
+    # install_start.cfg ('Start installer' menuentry). Patch both: serial
+    # console + default=Start-installer in grub.cfg, CI preseed on the
+    # installer's linux line.
+    HTTP_PORT="$HTTP_PORT" GRUB_DIR="$GRUB_DIR" python3 - <<'PY'
 import os, re, sys
-path, port = sys.argv[1], os.environ["HTTP_PORT"]
-lines = open(path, encoding="utf-8", errors="replace").read().splitlines()
+port = os.environ["HTTP_PORT"]
+gdir = os.environ["GRUB_DIR"]
 extra = (" auto=true priority=critical "
          f"preseed/url=http://10.0.2.2:{port}/preseed-ci.cfg "
          "console=ttyS0,115200n8")
-# Find the d-i installer menuentry (title mentions install) and append the
-# preseed parameters to its linux/linuxefi line only — the live desktop
-# entries must stay untouched.
-idx = None
-for i, ln in enumerate(lines):
-    if re.match(r'\s*menuentry\b', ln) and re.search(r'install', ln, re.I):
-        idx = i
+
+def load(name):
+    p = os.path.join(gdir, name)
+    return p, open(p, encoding="utf-8", errors="replace").read().splitlines()
+
+# --- install_start.cfg: append preseed to the linux line -----------------
+start_path = None
+for cand in ("install_start.cfg", "install_start_text.cfg", "install_start_gui.cfg"):
+    p = os.path.join(gdir, cand)
+    if os.path.isfile(p):
+        start_path = p
         break
-if idx is None:
-    sys.exit("no 'Install' menuentry found in grub.cfg")
-# Walk forward to the closing brace, patching the first linux* line.
-depth = lines[idx].count('{') - lines[idx].count('}')
+if start_path is None:
+    sys.exit("no install_start*.cfg found under grub dir")
+_, slines = load(os.path.basename(start_path))
 patched = False
-j = idx + 1
-while j < len(lines) and depth > 0:
-    if re.match(r'\s*(linux|linuxefi)\s', lines[j]):
-        if 'preseed/url=' not in lines[j]:
-            lines[j] = lines[j].rstrip() + extra
+for i, ln in enumerate(slines):
+    if re.match(r'\s*(linux|linuxefi)\s', ln):
+        if 'preseed/url=' not in ln:
+            # Keep d-i params before the ' --- ' boot-param separator.
+            if ' --- ' in ln:
+                head, tail = ln.split(' --- ', 1)
+                slines[i] = head.rstrip() + extra + ' --- ' + tail
+            else:
+                slines[i] = ln.rstrip() + extra
         patched = True
         break
-    depth += lines[j].count('{') - lines[j].count('}')
-    j += 1
 if not patched:
-    sys.exit("no linux line inside the Install menuentry")
-# Count menuentries before idx to compute the GRUB default index, and drop
-# any existing `set default=` so the prepended one wins.
-default_idx = sum(1 for ln in lines[:idx] if re.match(r'\s*menuentry\b', ln))
-lines = [ln for ln in lines if not re.match(r'\s*set\s+default\s*=', ln)]
+    sys.exit("no linux line in " + os.path.basename(start_path))
+open(start_path, "w").write("\n".join(slines) + "\n")
+
+# --- grub.cfg: serial console, default = 'Start installer' ---------------
+gpath, glines = load("grub.cfg")
+# Count depth-0 menuentries before the install_start source line.
+default_idx = None
+depth = 0
+count = 0
+for i, ln in enumerate(glines):
+    stripped = ln.strip()
+    if re.match(r'menuentry\b', stripped) and depth == 0:
+        count += 1
+    depth += ln.count('{') - ln.count('}')
+    if depth == 0 and re.match(r'source\s+\S*install_start', stripped):
+        # The sourced file contributes the next top-level entry.
+        default_idx = count
+        break
+if default_idx is None:
+    sys.exit("no install_start source line in grub.cfg")
 serial = [
+    "",
+    "# CI e2e: serial console for unattended UEFI install",
     "serial --unit=0 --speed=115200",
     "terminal_input serial console",
     "terminal_output serial console",
     f"set default={default_idx}",
 ]
-open(path, "w", encoding="utf-8").write("\n".join(serial + [""] + lines) + "\n")
+out = []
+inserted = False
+for ln in glines:
+    out.append(ln)
+    if not inserted and re.match(r'\s*source\s+/boot/grub/config\.cfg', ln):
+        out.extend(serial)
+        inserted = True
+if not inserted:
+    out = serial + [""] + out
+# Drop any pre-existing default= so ours wins (ours sits after config.cfg).
+out = [ln for ln in out if not re.match(r'\s*set\s+default\s*=', ln) or ln in serial]
+open(gpath, "w").write("\n".join(out) + "\n")
 PY
 
+    # Rebuild the ISO replacing the patched grub files.
+    TOUCHED=("$GRUB_DIR/grub.cfg")
+    for cand in install_start.cfg install_start_text.cfg install_start_gui.cfg; do
+        [[ -f "$GRUB_DIR/$cand" ]] && TOUCHED+=("$GRUB_DIR/$cand")
+    done
+    XARGS=()
+    for f in "${TOUCHED[@]}"; do
+        rel="${f#"$TREE"/}"
+        # -map overwrites an existing ISO path; -rm would swallow the
+        # following -map args as removal paths, so it must not be used.
+        XARGS+=(-map "$f" "/$rel")
+    done
     ISO_TO_BOOT="$WORK/iso-uefi.iso"
     xorriso -indev "$ISO" -outdev "$ISO_TO_BOOT" \
-        -boot_image any replay \
-        -rm "/$GRUB_ISO_REL" \
-        -map "$GRUB_TREE" "/$GRUB_ISO_REL" >/dev/null
+        -boot_image any replay "${XARGS[@]}" >/dev/null
     echo "UEFI ISO patched: $ISO_TO_BOOT"
 fi
 
