@@ -131,7 +131,8 @@ security release gates):
    (`boot/grub/install_start.cfg` for the linux line, `grub.cfg` for
    serial/`set default`) — efi.img holds only `bootx64.efi`; see
    `wiki/Development.md` "UEFI boot". First green validation pending
-   run `51110753860`.
+   run `51111833713` (supersedes `51110753860`, cancelled after
+   Phase-C OVMF-vars and recursive `default=` fixes in `602a2af`).
 6. **Upgrade path:** document and test previous-point-release → current
    `apt dist-upgrade` once the overlay suite exists.
 7. Keep Wiki pages synchronized after the hosted Wiki is initialized.
