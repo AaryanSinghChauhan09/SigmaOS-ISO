@@ -220,12 +220,8 @@ if [[ -x /usr/bin/mksquashfs && ! -e /usr/local/bin/mksquashfs ]]; then
   cat > /usr/local/bin/mksquashfs <<'WRAPPER'
 #!/bin/sh
 if [ -n "${SOURCE_DATE_EPOCH:-}" ]; then
-    _excl="$(mktemp 2>/dev/null || echo "/tmp/sigmaos-sqfs-excludes.$$")"
-    printf '%s\n' \
-        'var/cache/apt/pkgcache.bin' \
-        'var/cache/apt/srcpkgcache.bin' > "$_excl"
     exec /usr/bin/mksquashfs -mkfs-time "$SOURCE_DATE_EPOCH" \
-        -all-time "$SOURCE_DATE_EPOCH" -ef "$_excl" "$@"
+        -all-time "$SOURCE_DATE_EPOCH" "$@"
 fi
 exec /usr/bin/mksquashfs "$@"
 WRAPPER
@@ -257,7 +253,7 @@ if [[ -f "$DI_INSTALLER" ]] && ! grep -q 'SOURCE_DATE_EPOCH:-0' "$DI_INSTALLER";
   # SOURCE_DATE_EPOCH immediately before re-archiving.
   sed -i \
     -e 's|cpio -i --make-directories|cpio -i -m --make-directories|' \
-    -e 's#find -print0 | cpio -H newc -o0#find . -exec touch -h -d "@${SOURCE_DATE_EPOCH:-0}" {} + \&\& find -print0 | cpio -H newc -o0#' \
+    -e 's#find -print0 | cpio -H newc -o0#find . -exec touch -h -d "@${SOURCE_DATE_EPOCH:-0}" {} + \&\& find -print0 | cpio -H newc -o0 --reproducible#' \
     "$DI_INSTALLER"
 fi
 # includes.installer files are copied into the repacked initrd with their

@@ -1,0 +1,6 @@
+# live-build passes this file to mksquashfs via -wildcards -ef.
+# apt's binary package caches embed build-time state and differ across
+# identical builds (verified via ISO tree diff); they are pure caches the
+# live system regenerates on demand.
+var/cache/apt/pkgcache.bin
+var/cache/apt/srcpkgcache.bin
