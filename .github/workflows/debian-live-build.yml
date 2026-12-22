@@ -156,7 +156,20 @@ jobs:
                 echo "== squashfs superblock diff =="
                 diff -u /workspace/sqfs-a.info /workspace/sqfs-b.info | head -40 || true
                 echo "== squashfs metadata listing diff (first 60) =="
-                diff -u /workspace/sqfs-a.list /workspace/sqfs-b.list | head -60 || true'
+                diff -u /workspace/sqfs-a.list /workspace/sqfs-b.list | head -60 || true
+                # Metadata is identical but the archive is ~1KB smaller in
+                # one build, so some file CONTENT differs at equal size —
+                # classic wall-clock-inside-file case (logs, caches).
+                # Extract the usual suspects and diff contents.
+                for side in a b; do
+                  mkdir -p "/workspace/sqfs-x-$side"
+                  unsquashfs -d "/workspace/sqfs-x-$side" \
+                    "/workspace/iso-$side/live/filesystem.squashfs" \
+                    /var/log /var/cache /var/lib/dpkg /etc /root /home \
+                    >/dev/null 2>&1 || true
+                done
+                echo "== squashfs suspect-tree content diff =="
+                diff -rq /workspace/sqfs-x-a /workspace/sqfs-x-b 2>/dev/null | head -40 || true'
             exit 1
           fi
           echo "Reproducible: both builds produced identical SHA-256."

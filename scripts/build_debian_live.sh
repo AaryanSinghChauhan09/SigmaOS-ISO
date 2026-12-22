@@ -240,6 +240,21 @@ exec /usr/bin/gzip "$@"
 WRAPPER
   chmod 0755 /usr/local/bin/gzip
 fi
+# live-build's Repack_initrd extracts the downloaded d-i initrd with plain
+# `cpio -i`, which stamps wall-clock extraction time into every file; the
+# re-archive (`cpio -H newc -o`) then embeds those times in each header.
+# Patch the vendored script to preserve archive mtimes on extraction so
+# the repacked initrd is byte-identical across builds.
+DI_INSTALLER=/usr/lib/live/build/installer_debian-installer
+if [[ -f "$DI_INSTALLER" ]] && ! grep -q 'cpio -i -m --make-directories' "$DI_INSTALLER"; then
+  sed -i 's|cpio -i --make-directories|cpio -i -m --make-directories|' "$DI_INSTALLER"
+fi
+# includes.installer files are copied into the repacked initrd with their
+# on-disk mtimes (git checkout time). Clamp them to SOURCE_DATE_EPOCH so
+# the initrd does not depend on when the workspace was checked out.
+if [[ -n "${SOURCE_DATE_EPOCH:-}" && -d "$PROFILE_DIR/includes.installer" ]]; then
+  find "$PROFILE_DIR/includes.installer" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
+fi
 lb build 2>&1 | tee "$OUT_DIR/build.log"
 
 image="$WORK_ROOT/live-image-amd64.hybrid.iso"
