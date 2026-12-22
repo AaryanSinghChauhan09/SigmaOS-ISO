@@ -127,16 +127,16 @@ trap cleanup EXIT
 sleep 1
 kill -0 "$HTTP_PID" 2>/dev/null || { echo "preseed http server failed to start" >&2; exit 1; }
 
-# --- optional UEFI path: patch the ISO's EFI boot image ----------------------
+# --- optional UEFI path: patch the ISO's GRUB config --------------------------
 # Direct -kernel boot cannot present EFI firmware to d-i, so a UEFI install
-# must go through the ISO's own El Torito EFI image under OVMF. The menu is
-# made serial-visible and the d-i "Install" entry gets the CI preseed, then
-# the ISO is rebuilt preserving all boot records.
+# must go through the ISO's own El Torito EFI image under OVMF. The efi.img
+# El Torito image contains only bootx64.efi — GRUB reads its config from
+# /boot/grub/grub.cfg on the medium itself. That file gets serial console
+# lines and the CI preseed on the d-i "Install" menuentry only, then the ISO
+# is rebuilt preserving all boot records.
 ISO_TO_BOOT="$ISO"
 OVMF_CODE=""; OVMF_VARS=""
 if [[ "$FIRMWARE" == "uefi" ]]; then
-    command -v mcopy >/dev/null && command -v mtype >/dev/null \
-        || { echo "UEFI path requires mtools (mcopy/mtype)" >&2; exit 1; }
     for cand in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/qemu/OVMF_CODE.fd \
                 /usr/share/OVMF/OVMF_CODE.fd; do
         [[ -f "$cand" ]] && { OVMF_CODE="$cand"; break; }
@@ -150,24 +150,14 @@ if [[ "$FIRMWARE" == "uefi" ]]; then
 
     TREE="$WORK/iso-tree"
     xorriso -osirrox on -indev "$ISO" -extract / "$TREE" >/dev/null
-    EFI_IMG=""
-    for cand in efi.img grub/efi.img boot/grub/efi.img; do
-        [[ -f "$TREE/$cand" ]] && { EFI_IMG="$TREE/$cand"; break; }
+    GRUB_TREE=""
+    for p in boot/grub/grub.cfg boot/grub2/grub.cfg grub.cfg EFI/BOOT/grub.cfg; do
+        [[ -f "$TREE/$p" ]] && { GRUB_TREE="$TREE/$p"; GRUB_ISO_REL="$p"; break; }
     done
-    [[ -n "$EFI_IMG" ]] || EFI_IMG="$(find "$TREE" -name '*.img' -type f | head -1)"
-    [[ -n "$EFI_IMG" && -f "$EFI_IMG" ]] || { echo "no EFI boot image found in ISO" >&2; exit 1; }
-    EFI_ISO_REL="${EFI_IMG#"$TREE"/}"
-    echo "UEFI boot image: /$EFI_ISO_REL"
+    [[ -n "$GRUB_TREE" ]] || { echo "no grub.cfg found on ISO medium" >&2; find "$TREE" -name 'grub.cfg' >&2; exit 1; }
+    echo "UEFI grub.cfg: /$GRUB_ISO_REL"
 
-    GRUB_IN=""
-    for p in boot/grub/grub.cfg EFI/BOOT/grub.cfg grub.cfg boot/grub2/grub.cfg; do
-        if mtype -i "$EFI_IMG" "::/$p" >/dev/null 2>&1; then GRUB_IN="$p"; break; fi
-    done
-    [[ -n "$GRUB_IN" ]] || { echo "no grub.cfg found inside $EFI_ISO_REL" >&2; mdir -i "$EFI_IMG" -/ :: 2>/dev/null | head -30 >&2; exit 1; }
-    echo "UEFI grub.cfg: ::/$GRUB_IN"
-
-    mcopy -i "$EFI_IMG" "::/$GRUB_IN" "$WORK/grub-uefi.cfg"
-    HTTP_PORT="$HTTP_PORT" python3 - "$WORK/grub-uefi.cfg" <<'PY'
+    HTTP_PORT="$HTTP_PORT" python3 - "$GRUB_TREE" <<'PY'
 import os, re, sys
 path, port = sys.argv[1], os.environ["HTTP_PORT"]
 lines = open(path, encoding="utf-8", errors="replace").read().splitlines()
@@ -183,7 +173,7 @@ for i, ln in enumerate(lines):
         idx = i
         break
 if idx is None:
-    sys.exit("no 'Install' menuentry found in EFI grub.cfg")
+    sys.exit("no 'Install' menuentry found in grub.cfg")
 # Walk forward to the closing brace, patching the first linux* line.
 depth = lines[idx].count('{') - lines[idx].count('}')
 patched = False
@@ -204,26 +194,18 @@ default_idx = sum(1 for ln in lines[:idx] if re.match(r'\s*menuentry\b', ln))
 lines = [ln for ln in lines if not re.match(r'\s*set\s+default\s*=', ln)]
 serial = [
     "serial --unit=0 --speed=115200",
-    "if [ \"${console}\" = \"serial\" ]; then",
-    "  terminal_input serial",
-    "  terminal_output serial",
-    "else",
-    "  terminal_input console serial",
-    "  terminal_output console serial",
-    "fi",
+    "terminal_input serial console",
+    "terminal_output serial console",
     f"set default={default_idx}",
 ]
 open(path, "w", encoding="utf-8").write("\n".join(serial + [""] + lines) + "\n")
 PY
 
-    EFI_PATCHED="$WORK/efi-patched.img"
-    cp "$EFI_IMG" "$EFI_PATCHED"
-    mcopy -o -i "$EFI_PATCHED" "$WORK/grub-uefi.cfg" "::/$GRUB_IN"
     ISO_TO_BOOT="$WORK/iso-uefi.iso"
     xorriso -indev "$ISO" -outdev "$ISO_TO_BOOT" \
         -boot_image any replay \
-        -rm "/$EFI_ISO_REL" \
-        -map "$EFI_PATCHED" "/$EFI_ISO_REL" >/dev/null
+        -rm "/$GRUB_ISO_REL" \
+        -map "$GRUB_TREE" "/$GRUB_ISO_REL" >/dev/null
     echo "UEFI ISO patched: $ISO_TO_BOOT"
 fi
 
