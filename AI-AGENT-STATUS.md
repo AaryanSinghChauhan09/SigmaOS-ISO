@@ -8,11 +8,11 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 - **Component:** SigmaOS-ISO
 - **Description:** Bootable SigmaOS live images and installer pipeline for Arch and Debian trixie
-- **Implementation:** Rust — 14 source file(s), ~5019 LOC + 27 shell script(s), ~4358 LOC
+- **Implementation:** Rust — 14 source file(s), ~5019 LOC + 27 shell script(s), ~4386 LOC
 - **Language:** rust · **Maturity:** In Progress
 - **Tests:** no `tests/` dir · **CI workflows:** 10
-- **Last commit:** docs(status): add generated What's-next block (maturity + milestone) (2026-12-21)
-- **Working tree:** 1 uncommitted change(s)
+- **Last commit:** ci(debian): wire optional overlay repo URL + keyring secret into ISO build (2026-12-22)
+- **Working tree:** clean
 
 ## Connection status
 
