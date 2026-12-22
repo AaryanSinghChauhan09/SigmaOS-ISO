@@ -31,13 +31,33 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y qemu-system-x86 squashfs-tools xorriso
+      - name: Prepare Debian overlay keyring
+        env:
+          SIGMAOS_ARCHIVE_KEYRING_B64: ${{ secrets.SIGMAOS_ARCHIVE_KEYRING_B64 }}
+        run: |
+          # Materialize the sigmaos-archive-keyring .gpg for the ISO build
+          # when the secret is configured; otherwise the overlay stays off.
+          if [[ -n "${SIGMAOS_ARCHIVE_KEYRING_B64:-}" ]]; then
+            printf '%s' "$SIGMAOS_ARCHIVE_KEYRING_B64" | base64 -d \
+              > "$RUNNER_TEMP/sigmaos-archive-keyring.gpg"
+            echo "SIGMAOS_ARCHIVE_KEYRING=$RUNNER_TEMP/sigmaos-archive-keyring.gpg" >> "$GITHUB_ENV"
+          fi
       - name: Validate and build inside Debian trixie
+        env:
+          SIGMAOS_DEB_REPO_URL: ${{ vars.SIGMAOS_DEB_REPO_URL }}
         run: |
           # Pin SOURCE_DATE_EPOCH to the HEAD commit time so rebuilds of the
           # same commit are byte-identical (reproducibility gate).
           export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          overlay_env=()
+          if [[ -n "${SIGMAOS_DEB_REPO_URL:-}" && -n "${SIGMAOS_ARCHIVE_KEYRING:-}" ]]; then
+            overlay_env+=(--env SIGMAOS_DEB_REPO_URL --env SIGMAOS_ARCHIVE_KEYRING)
+          elif [[ -n "${SIGMAOS_DEB_REPO_URL:-}" ]]; then
+            echo "::warning::SIGMAOS_DEB_REPO_URL set but SIGMAOS_ARCHIVE_KEYRING_B64 secret missing — overlay disabled"
+          fi
           sudo docker run --privileged --rm \
             --env SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \
+            "${overlay_env[@]}" \
             --volume "$GITHUB_WORKSPACE:/workspace" \
             --workdir /workspace \
             debian:trixie-slim \
