@@ -122,8 +122,12 @@ security release gates):
    (normalizes st_ino/st_dev header fields); `includes.installer` file
    mtimes clamped to SDE. Keep the manual `reproducibility` job green on
    future changes.
-5. **BIOS install coverage:** extend installer e2e to a BIOS-booted
-   target; current full-install evidence covers UEFI/SeaBIOS disk boot.
+5. **Firmware coverage:** existing full-install evidence is the BIOS
+   path (direct d-i kernel boot + SeaBIOS installed-disk boot). A UEFI
+   path now exists — `debian-installer-e2e.yml` input `firmware=uefi`
+   patches the ISO's EFI image (serial console + CI preseed on the
+   Install menuentry), rebuilds with xorriso, and runs Phase A/B/C
+   under OVMF; first dispatch is validating it.
 6. **Upgrade path:** document and test previous-point-release → current
    `apt dist-upgrade` once the overlay suite exists.
 7. Keep Wiki pages synchronized after the hosted Wiki is initialized.
