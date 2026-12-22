@@ -5,8 +5,16 @@
 # pinned. When SOURCE_DATE_EPOCH is set (CI pins it to the HEAD commit
 # time), force all filesystem timestamps to it so double builds are
 # byte-identical. Otherwise this is a transparent passthrough.
+#
+# Also exclude apt's binary package caches: their contents embed
+# build-time state (verified differing across identical builds) and they
+# are pure caches the live image does not need.
 if [ -n "${SOURCE_DATE_EPOCH:-}" ] && [ -x /usr/bin/mksquashfs ]; then
+    _excl="$(mktemp 2>/dev/null || echo "/tmp/sigmaos-sqfs-excludes.$$")"
+    printf '%s\n' \
+        'var/cache/apt/pkgcache.bin' \
+        'var/cache/apt/srcpkgcache.bin' > "$_excl"
     exec /usr/bin/mksquashfs -mkfs-time "$SOURCE_DATE_EPOCH" \
-        -all-time "$SOURCE_DATE_EPOCH" "$@"
+        -all-time "$SOURCE_DATE_EPOCH" -ef "$_excl" "$@"
 fi
 exec /usr/bin/mksquashfs "$@"

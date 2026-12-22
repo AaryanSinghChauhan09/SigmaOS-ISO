@@ -220,8 +220,12 @@ if [[ -x /usr/bin/mksquashfs && ! -e /usr/local/bin/mksquashfs ]]; then
   cat > /usr/local/bin/mksquashfs <<'WRAPPER'
 #!/bin/sh
 if [ -n "${SOURCE_DATE_EPOCH:-}" ]; then
+    _excl="$(mktemp 2>/dev/null || echo "/tmp/sigmaos-sqfs-excludes.$$")"
+    printf '%s\n' \
+        'var/cache/apt/pkgcache.bin' \
+        'var/cache/apt/srcpkgcache.bin' > "$_excl"
     exec /usr/bin/mksquashfs -mkfs-time "$SOURCE_DATE_EPOCH" \
-        -all-time "$SOURCE_DATE_EPOCH" "$@"
+        -all-time "$SOURCE_DATE_EPOCH" -ef "$_excl" "$@"
 fi
 exec /usr/bin/mksquashfs "$@"
 WRAPPER
@@ -246,8 +250,15 @@ fi
 # Patch the vendored script to preserve archive mtimes on extraction so
 # the repacked initrd is byte-identical across builds.
 DI_INSTALLER=/usr/lib/live/build/installer_debian-installer
-if [[ -f "$DI_INSTALLER" ]] && ! grep -q 'cpio -i -m --make-directories' "$DI_INSTALLER"; then
-  sed -i 's|cpio -i --make-directories|cpio -i -m --make-directories|' "$DI_INSTALLER"
+if [[ -f "$DI_INSTALLER" ]] && ! grep -q 'SOURCE_DATE_EPOCH:-0' "$DI_INSTALLER"; then
+  # -m preserves file mtimes from the downloaded initrd, but directory
+  # mtimes are always reset to extraction time (contents are written
+  # into them during unpack), so every entry is additionally clamped to
+  # SOURCE_DATE_EPOCH immediately before re-archiving.
+  sed -i \
+    -e 's|cpio -i --make-directories|cpio -i -m --make-directories|' \
+    -e 's#find -print0 | cpio -H newc -o0#find . -exec touch -h -d "@${SOURCE_DATE_EPOCH:-0}" {} + \&\& find -print0 | cpio -H newc -o0#' \
+    "$DI_INSTALLER"
 fi
 # includes.installer files are copied into the repacked initrd with their
 # on-disk mtimes (git checkout time). Clamp them to SOURCE_DATE_EPOCH so
