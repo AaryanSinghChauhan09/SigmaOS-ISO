@@ -23,7 +23,7 @@ provides = ["sigmaos-iso"]
 depends_on = []
 
 [maturity]
-status = "In Progress"
+status = "Beta"
 test_evidence = "Arch live image and UEFI installer have QEMU CI coverage; installer cleanup changes and the BIOS GRUB path are not yet verified by full-install QEMU. Debian trixie live profile validate-only passes with pinned snapshot 20261220T000000Z; prior Debian image build, credential-content check, and per-boot credential QEMU check passed at commit d3221ebe"
 next_milestone = "Verify the BIOS GRUB install path in QEMU; implement and verify a Debian-native installer path"
 
