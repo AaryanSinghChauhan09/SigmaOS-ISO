@@ -82,11 +82,23 @@ Build: `scripts/build_debian_live.sh` inside `debian:trixie-slim`
   preseeds, patch the linux line **before** the ` --- ` separator,
   insert serial-console + `set default=N` lines after the
   `config.cfg` source in `grub.cfg` (N = count of depth-0
-  `menuentry`s before the `install_start` source), and rebuild the ISO
-  with `xorriso -boot_image any replay -map <file> /<iso-path>` per
-  touched file. Do NOT use `-rm` with `-map` — `-rm` swallows the
-  following `-map` args as removal paths ("Cannot find path '-map'").
-  `-map` alone overwrites the ISO path.
+  `menuentry`s before the `install_start` source — resolve `source`
+  lines recursively because live entries can live in a sourced file),
+  and rebuild the ISO with `xorriso -boot_image any replay -map
+  <file> /<iso-path>` per touched file. Do NOT use `-rm` with `-map` —
+  `-rm` swallows the following `-map` args as removal paths ("Cannot
+  find path '-map'"). `-map` alone overwrites the ISO path.
+  Two failure modes observed in CI: (1) `config.cfg` sets **no
+  `timeout`** — without an explicit `set timeout=N` GRUB can park at
+  the menu forever (run `51111833713` sat 90 min with the installer
+  entry highlighted); strip pre-existing `set default=`/`set timeout=`
+  and inject both after the `config.cfg` source. (2) Patch **every**
+  `linux`/`linuxefi` line in **every** `install_start*.cfg` — the gui
+  variant has "Start installer" + "speech synthesis" entries and the
+  generated file name varies; patching only the first candidate's
+  first line can leave the booted entry without `console=ttyS0` /
+  `preseed/url=`, producing a silent headless d-i on the invisible
+  framebuffer.
 
 ### Reproducibility notes
 
