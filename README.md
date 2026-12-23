@@ -274,6 +274,12 @@ Detailed Wiki documentation is available in the standalone Wiki repository:
 For the complete SigmaOS Wiki catalog, see:
 - [SigmaOS Wiki Staging](https://github.com/AaryanSinghChauhan09/sigmaos-wiki-staging)
 
+## What's next
+
+- Declared next milestone: signed `trixie-sigmaos` overlay publish + signed ISO release (pending maintainer GPG key custody); upgrade-path testing once a point release exists
+- Verify declared maturity against `cargo test` evidence in STATUS.md; close any gap before claiming a higher tier.
+- Agent entry points: `AGENTS.md` (rules), `STATUS.md` (current state + fleet connections), `COMPONENT.toml` (contract), `wiki/` (full docs).
+
 ## See Also
 
 Related SigmaOS **Core System** repositories:
