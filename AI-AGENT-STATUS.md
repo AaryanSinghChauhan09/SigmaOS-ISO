@@ -9,10 +9,10 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 - **Component:** SigmaOS-ISO
 - **Description:** Bootable SigmaOS live images and installer pipeline for Arch and Debian trixie
 - **Implementation:** Rust — 14 source file(s), ~5019 LOC + 27 shell script(s), ~4597 LOC
-- **Language:** rust · **Maturity:** In Progress
+- **Language:** rust · **Maturity:** Beta
 - **Tests:** no `tests/` dir · **CI workflows:** 10
-- **Last commit:** docs: promote component description to top-level manifest field and sync surfaces (2026-12-23)
-- **Working tree:** clean
+- **Last commit:** chore(manifest): backfill language field (2026-12-23)
+- **Working tree:** 3 uncommitted change(s)
 
 ## Connection status
 
@@ -25,11 +25,11 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 ## What's next
 
-- **Declared maturity:** `In Progress`
+- **Declared maturity:** `Beta`
 - **Next milestone:** Verify the BIOS GRUB install path in QEMU; implement and verify a Debian-native installer path
 - **Test evidence:** Arch live image and UEFI installer have QEMU CI coverage; installer cleanup changes and the BIOS GRUB path are not yet verified by full-install QEMU. Debian trixie live profile validate-only passes with pinned snapshot 20261220T000000Z; prior Debian image build, credential-content check, and per-boot credential QEMU check passed at commit d3221ebe
 - Declared next milestone: Verify the BIOS GRUB install path in QEMU; implement and verify a Debian-native installer path
-- Verify declared maturity against `cargo test` evidence in STATUS.md; close any gap before claiming a higher tier.
+- Harden edge cases, extend differential tests against the reference behavior, and wire the component into the ISO image / dependent suites.
 - Agent entry points: `AGENTS.md` (rules), `STATUS.md` (current state + fleet connections), `COMPONENT.toml` (contract), `wiki/` (full docs).
 
 ## AI agent rules for future development
