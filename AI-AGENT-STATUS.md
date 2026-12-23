@@ -8,11 +8,11 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 - **Component:** SigmaOS-ISO
 - **Description:** Bootable SigmaOS live images and installer pipeline for Arch and Debian trixie
-- **Implementation:** Rust — 14 source file(s), ~5019 LOC + 27 shell script(s), ~4592 LOC
+- **Implementation:** Rust — 14 source file(s), ~5019 LOC + 27 shell script(s), ~4597 LOC
 - **Language:** rust · **Maturity:** In Progress
 - **Tests:** no `tests/` dir · **CI workflows:** 10
-- **Last commit:** docs(status): point UEFI e2e validation at run 51111833713 (2026-12-22)
-- **Working tree:** clean
+- **Last commit:** fix: correct Cargo.toml repository URL to match origin (2026-12-22)
+- **Working tree:** 1 uncommitted change(s)
 
 ## Connection status
 
