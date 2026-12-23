@@ -11,8 +11,8 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 - **Implementation:** Rust — 14 source file(s), ~5019 LOC + 27 shell script(s), ~4597 LOC
 - **Language:** rust · **Maturity:** In Progress
 - **Tests:** no `tests/` dir · **CI workflows:** 10
-- **Last commit:** docs: record UEFI e2e timeout + multi-entry patching lessons (2026-12-23)
-- **Working tree:** 1 uncommitted change(s)
+- **Last commit:** docs: promote component description to top-level manifest field and sync surfaces (2026-12-23)
+- **Working tree:** clean
 
 ## Connection status
 
