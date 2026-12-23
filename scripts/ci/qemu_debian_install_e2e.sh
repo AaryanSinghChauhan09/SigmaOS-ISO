@@ -174,31 +174,25 @@ def load(name):
     p = os.path.join(gdir, name)
     return p, open(p, encoding="utf-8", errors="replace").read().splitlines()
 
-# --- install_start.cfg: append preseed to the linux line -----------------
-start_path = None
-for cand in ("install_start.cfg", "install_start_text.cfg", "install_start_gui.cfg"):
-    p = os.path.join(gdir, cand)
-    if os.path.isfile(p):
-        start_path = p
-        break
-if start_path is None:
+# --- install_start*.cfg: append preseed to EVERY linux line --------------
+# live-build generates install_start.cfg from the gui or text variant;
+# patch every candidate file and every entry so whichever menuentry the
+# default index lands on carries the CI preseed + serial console.
+import glob
+start_files = sorted(glob.glob(os.path.join(gdir, "install_start*.cfg")))
+if not start_files:
     sys.exit("no install_start*.cfg found under grub dir")
-_, slines = load(os.path.basename(start_path))
-patched = False
-for i, ln in enumerate(slines):
-    if re.match(r'\s*(linux|linuxefi)\s', ln):
-        if 'preseed/url=' not in ln:
+for start_path in start_files:
+    _, slines = load(os.path.basename(start_path))
+    for i, ln in enumerate(slines):
+        if re.match(r'\s*(linux|linuxefi)\s', ln) and 'preseed/url=' not in ln:
             # Keep d-i params before the ' --- ' boot-param separator.
             if ' --- ' in ln:
                 head, tail = ln.split(' --- ', 1)
                 slines[i] = head.rstrip() + extra + ' --- ' + tail
             else:
                 slines[i] = ln.rstrip() + extra
-        patched = True
-        break
-if not patched:
-    sys.exit("no linux line in " + os.path.basename(start_path))
-open(start_path, "w").write("\n".join(slines) + "\n")
+    open(start_path, "w").write("\n".join(slines) + "\n")
 
 # --- grub.cfg: serial console, default = 'Start installer' ---------------
 gpath, glines = load("grub.cfg")
@@ -247,6 +241,10 @@ serial = [
     "terminal_input serial console",
     "terminal_output serial console",
     f"set default={default_idx}",
+    # config.cfg sets no timeout; without an explicit value GRUB can sit
+    # at the menu forever. Force a short countdown so the default entry
+    # always boots.
+    "set timeout=10",
 ]
 out = []
 inserted = False
@@ -257,15 +255,22 @@ for ln in glines:
         inserted = True
 if not inserted:
     out = serial + [""] + out
-# Drop any pre-existing default= so ours wins (ours sits after config.cfg).
-out = [ln for ln in out if not re.match(r'\s*set\s+default\s*=', ln) or ln in serial]
-open(gpath, "w").write("\n".join(out) + "\n")
+# Drop any pre-existing default=/timeout= so ours wins (ours sits after
+# config.cfg; a later grub.cfg line could otherwise override it).
+kept = []
+for ln in out:
+    if re.match(r'\s*set\s+default\s*=', ln) and ln not in serial:
+        continue
+    if re.match(r'\s*set\s+timeout\s*=', ln) and ln not in serial:
+        continue
+    kept.append(ln)
+open(gpath, "w").write("\n".join(kept) + "\n")
 PY
 
     # Rebuild the ISO replacing the patched grub files.
     TOUCHED=("$GRUB_DIR/grub.cfg")
-    for cand in install_start.cfg install_start_text.cfg install_start_gui.cfg; do
-        [[ -f "$GRUB_DIR/$cand" ]] && TOUCHED+=("$GRUB_DIR/$cand")
+    for f in "$GRUB_DIR"/install_start*.cfg; do
+        [[ -f "$f" ]] && TOUCHED+=("$f")
     done
     XARGS=()
     for f in "${TOUCHED[@]}"; do
