@@ -94,7 +94,9 @@ security release gates):
    end-to-end and the full workflow is green: run 50845221369 succeeded
    (6h34m) after fixes for `-cdrom` media attach (PR #6), preseed owner
    syntax `d-i passwd/root-login` (PR #10), GRUB boot-device preseeding,
-   and reboot-signal completion detection (PR #13).
+   and reboot-signal completion detection (PR #13). The UEFI path is
+   green too: run `51259805934` passed all phases under OVMF
+   (`firmware=uefi`), so both BIOS and UEFI installer coverage exist.
 2. **Overlay repo live:** `SigmaOS-pkgs-deb` published its first
    (unsigned dev) `trixie-sigmaos` repo to GitHub Pages —
    `https://aaryansinghchauhan09.github.io/SigmaOS-pkgs-deb/` serves
@@ -130,9 +132,10 @@ security release gates):
    under OVMF. Patching targets the on-medium split config
    (`boot/grub/install_start.cfg` for the linux line, `grub.cfg` for
    serial/`set default`) — efi.img holds only `bootx64.efi`; see
-   `wiki/Development.md` "UEFI boot". First green validation pending
-   run `51111833713` (supersedes `51110753860`, cancelled after
-   Phase-C OVMF-vars and recursive `default=` fixes in `602a2af`).
+   `wiki/Development.md` "UEFI boot". **Verified green 2026-12-23:**
+   run `51259805934` completed Phase A (unattended d-i install under
+   OVMF), Phase B (installed filesystem checks), and Phase C (installed
+   system boots to login on serial) — full UEFI path works end-to-end.
 6. **Upgrade path:** document and test previous-point-release → current
    `apt dist-upgrade` once the overlay suite exists.
 7. Keep Wiki pages synchronized after the hosted Wiki is initialized.
