@@ -135,7 +135,8 @@ security release gates):
    timeout` — efi.img holds only `bootx64.efi`; see `wiki/Development.md`
    "UEFI boot". `debian-installer-e2e.yml` matrixes the `firmwares` JSON
    input (default `["bios","uefi"]`), so the weekly schedule covers both
-   firmware paths.
+   firmware paths — matrix validated end-to-end by run `51264858658`
+   (both `bios` and `uefi` legs green in one dispatch).
 6. **Upgrade path:** document and test previous-point-release → current
    `apt dist-upgrade` once the overlay suite exists.
 7. Keep Wiki pages synchronized after the hosted Wiki is initialized.
