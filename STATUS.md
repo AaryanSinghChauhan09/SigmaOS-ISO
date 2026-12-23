@@ -96,7 +96,8 @@ security release gates):
    syntax `d-i passwd/root-login` (PR #10), GRUB boot-device preseeding,
    and reboot-signal completion detection (PR #13). The UEFI path is
    green too: run `51259805934` passed all phases under OVMF
-   (`firmware=uefi`), so both BIOS and UEFI installer coverage exist.
+   (`firmwares='["uefi"]'` matrix leg), so both BIOS and UEFI installer
+   coverage exist and run every dispatch/schedule.
 2. **Overlay repo live:** `SigmaOS-pkgs-deb` published its first
    (unsigned dev) `trixie-sigmaos` repo to GitHub Pages —
    `https://aaryansinghchauhan09.github.io/SigmaOS-pkgs-deb/` serves
@@ -124,18 +125,17 @@ security release gates):
    (normalizes st_ino/st_dev header fields); `includes.installer` file
    mtimes clamped to SDE. Keep the manual `reproducibility` job green on
    future changes.
-5. **Firmware coverage:** existing full-install evidence is the BIOS
-   path (direct d-i kernel boot + SeaBIOS installed-disk boot). A UEFI
-   path now exists — `debian-installer-e2e.yml` input `firmware=uefi`
-   patches the ISO's EFI image (serial console + CI preseed on the
-   Install menuentry), rebuilds with xorriso, and runs Phase A/B/C
-   under OVMF. Patching targets the on-medium split config
-   (`boot/grub/install_start.cfg` for the linux line, `grub.cfg` for
-   serial/`set default`) — efi.img holds only `bootx64.efi`; see
-   `wiki/Development.md` "UEFI boot". **Verified green 2026-12-23:**
-   run `51259805934` completed Phase A (unattended d-i install under
-   OVMF), Phase B (installed filesystem checks), and Phase C (installed
-   system boots to login on serial) — full UEFI path works end-to-end.
+5. **Firmware coverage:** ~~existing full-install evidence is the BIOS
+   path only~~ — **both paths verified green.** BIOS: run `50845221369`.
+   UEFI: run `51259805934` under OVMF (`firmwares` matrix leg). The UEFI
+   path patches the ISO's on-medium GRUB config (serial console + CI
+   preseed on the Install menuentry), rebuilds with xorriso, and runs
+   Phase A/B/C under OVMF; patching targets `boot/grub/install_start*.cfg`
+   for the linux lines and `grub.cfg` for serial/`set default`/`set
+   timeout` — efi.img holds only `bootx64.efi`; see `wiki/Development.md`
+   "UEFI boot". `debian-installer-e2e.yml` matrixes the `firmwares` JSON
+   input (default `["bios","uefi"]`), so the weekly schedule covers both
+   firmware paths.
 6. **Upgrade path:** document and test previous-point-release → current
    `apt dist-upgrade` once the overlay suite exists.
 7. Keep Wiki pages synchronized after the hosted Wiki is initialized.

@@ -73,7 +73,9 @@ Build: `scripts/build_debian_live.sh` inside `debian:trixie-slim`
   failure.
 - **`-cdrom` ISO + direct `-kernel/-initrd` boot**: cdrom-detect can't
   mount the medium; the CI preseed sets `cdrom-detect/retry=false`.
-- **UEFI boot**: `firmware=uefi` boots the ISO under OVMF pflash, but
+- **UEFI boot**: the `firmwares` matrix leg (`firmwares='["uefi"]'` or
+  the default `["bios","uefi"]` on dispatch/schedule) boots the ISO
+  under OVMF pflash, but
   GRUB config lives on the ISO medium (`/boot/grub/*.cfg`), not inside
   `efi.img` — efi.img only holds `bootx64.efi`. live-build splits the
   menu: `grub.cfg` sources `config.cfg` + `install_start.cfg`, and the
