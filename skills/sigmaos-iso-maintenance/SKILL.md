@@ -20,7 +20,7 @@ Use this skill whenever modifying `SigmaOS-ISO` code, tests, manifests, or docum
 | **Language** | shell |
 | **License** | GPL-3.0-or-later |
 | **Tier** | Tier 0 |
-| **Provides** | "live-iso", "installer-payload", "boot-verification" |
+| **Provides** | "sigmaos-iso" |
 | **Depends on** | None declared |
 
 ## 2. Current Status
