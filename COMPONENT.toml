@@ -10,6 +10,8 @@ format = "source"
 id = "sigmaos-iso"
 license = "GPL-3.0-or-later"
 
+description = "Bootable SigmaOS live images and installer pipeline for Arch and Debian trixie"
+
 [component.metadata]
 category = "sigmaos"
 branch = "main"
