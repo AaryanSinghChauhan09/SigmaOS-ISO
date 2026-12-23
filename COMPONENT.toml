@@ -3,7 +3,7 @@
 # ---
 
 [component]
-name = "sigmaos-iso"
+name = "SigmaOS-ISO"
 kind = "component"
 version = "0.1.0"
 format = "source"
