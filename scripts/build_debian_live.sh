@@ -204,7 +204,7 @@ if [[ -n "${SIGMAOS_DEB_REPO_URL:-}" ]]; then
   cat > "$apt_sources_dir/sigmaos-overlay.sources" <<EOF
 Types: deb
 URIs: ${SIGMAOS_DEB_REPO_URL}
-Suites: trixie-sigmaos
+Suites: trixie-sigmaos trixie-sigmaos-security
 Components: main
 Signed-By: /usr/share/keyrings/sigmaos-archive-keyring.gpg
 EOF
