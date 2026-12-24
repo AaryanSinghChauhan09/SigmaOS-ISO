@@ -8,11 +8,11 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 - **Component:** SigmaOS-ISO
 - **Description:** Bootable SigmaOS live images and installer pipeline for Arch and Debian trixie
-- **Implementation:** Rust — 14 source file(s), ~5019 LOC + 27 shell script(s), ~4597 LOC
+- **Implementation:** Rust — 14 source file(s), ~5019 LOC + 27 shell script(s), ~4602 LOC
 - **Language:** rust · **Maturity:** Beta
 - **Tests:** no `tests/` dir · **CI workflows:** 10
-- **Last commit:** chore(manifest): backfill language field (2026-12-23)
-- **Working tree:** 3 uncommitted change(s)
+- **Last commit:** skills: add Pop!_OS and Bodhi Linux parity benchmarks (2026-12-24)
+- **Working tree:** clean
 
 ## Connection status
 
