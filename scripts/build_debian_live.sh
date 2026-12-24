@@ -18,6 +18,11 @@ fi
 OUT_DIR="$ROOT_DIR/out/debian"
 IMAGE_NAME="sigmaos-debian"
 DEBIAN_DIST="${SIGMAOS_DEBIAN_DIST:-trixie}"
+DEBIAN_ARCH="${SIGMAOS_DEBIAN_ARCH:-amd64}"
+case "$DEBIAN_ARCH" in
+  amd64|arm64) ;;
+  *) echo "Unsupported SIGMAOS_DEBIAN_ARCH '$DEBIAN_ARCH' (supported: amd64, arm64)" >&2; exit 2 ;;
+esac
 DEBIAN_INSTALLER="${SIGMAOS_DEBIAN_INSTALLER:-live}"
 if [[ -z "${SIGMAOS_DEBIAN_INSTALLER:-}" ]] && [[ -f /usr/lib/live/build/lb_binary_debian-installer ]] \
    && grep -Fq 'linux-image-2.6-amd64' /usr/lib/live/build/lb_binary_debian-installer; then
@@ -112,7 +117,7 @@ configure_live_build() (
     --mode debian
     --distribution "$DEBIAN_DIST"
     --archive-areas "main contrib non-free non-free-firmware"
-    --architectures amd64
+    --architectures "$DEBIAN_ARCH"
     --binary-image iso-hybrid
     --iso-volume SIGMAOS_DEBIAN
     --apt-recommends true
@@ -264,13 +269,13 @@ if [[ -n "${SOURCE_DATE_EPOCH:-}" && -d "$PROFILE_DIR/includes.installer" ]]; th
 fi
 lb build 2>&1 | tee "$OUT_DIR/build.log"
 
-image="$WORK_ROOT/live-image-amd64.hybrid.iso"
+image="$WORK_ROOT/live-image-${DEBIAN_ARCH}.hybrid.iso"
 [[ -s "$image" ]] || { echo "live-build did not produce $image" >&2; exit 1; }
 size="$(stat -c '%s' "$image")"
 (( size >= 104857600 )) || { echo "ISO is suspiciously small: $size bytes" >&2; exit 1; }
 xorriso -indev "$image" -find / -maxdepth 0 >/dev/null
-output="$OUT_DIR/${IMAGE_NAME}-amd64.hybrid.iso"
-manifest="$OUT_DIR/${IMAGE_NAME}-amd64.manifest.txt"
+output="$OUT_DIR/${IMAGE_NAME}-${DEBIAN_ARCH}.hybrid.iso"
+manifest="$OUT_DIR/${IMAGE_NAME}-${DEBIAN_ARCH}.manifest.txt"
 install -m 0644 "$image" "$output"
 sha256sum "$output" > "$output.sha256"
 {
