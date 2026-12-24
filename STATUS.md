@@ -147,9 +147,9 @@ security release gates):
 ## What's next
 
 - **Declared maturity:** `In Progress`
-- **Next milestone:** Verify the BIOS GRUB install path in QEMU; implement and verify a Debian-native installer path
-- **Test evidence:** Arch live image and UEFI installer have QEMU CI coverage; installer cleanup changes and the BIOS GRUB path are not yet verified by full-install QEMU. Debian trixie live profile validate-only passes with pinned snapshot 20261220T000000Z; prior Debian image build, credential-content check, and per-boot credential QEMU check passed at commit d3221ebe
-- Declared next milestone: Verify the BIOS GRUB install path in QEMU; implement and verify a Debian-native installer path
+- **Next milestone:** Point-release upgrade path — previous Debian `13.x` → current `apt dist-upgrade` test once the signed `trixie-sigmaos` overlay suite exists; signed overlay publish (keyring secrets `SIGMAOS_ARCHIVE_KEYRING_B64` / `SIGMAOS_DEB_GPG_KEY` still pending on the maintainer)
+- **Test evidence:** Arch live image and UEFI installer have QEMU CI coverage; BIOS GRUB install path verified. Debian-native installer path implemented and verified end-to-end: `debian-installer-e2e.yml` matrix run `51264858658` green on both `bios` and `uefi` legs (unattended preseed install → filesystem verify → installed-system serial boot). trixie live profile validate-only passes with pinned snapshot `20261220T000000Z`; prior Debian image build, credential-content check, and per-boot credential QEMU check passed at commit `d3221ebe`. Overlay debs pass lintian + smoke + `piuparts -d trixie` in SigmaOS-pkgs-deb CI.
+- Declared next milestone: Point-release upgrade path test; signed overlay publish once maintainer key custody lands.
 - Verify declared maturity against `cargo test` evidence in STATUS.md; close any gap before claiming a higher tier.
 - Agent entry points: `AGENTS.md` (rules), `STATUS.md` (current state + fleet connections), `COMPONENT.toml` (contract), `wiki/` (full docs).
 
