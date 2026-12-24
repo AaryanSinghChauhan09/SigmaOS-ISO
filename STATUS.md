@@ -20,7 +20,9 @@
   credential handoff now uses a liveuser-private directory and atomic claim.
 - **Debian live target:** XFCE, APT, live-boot/live-config, and NetworkManager.
   Build, root-filesystem credential-content audit, and per-boot credential
-  initialization passed in QEMU at `d3221ebe`.
+  initialization passed in QEMU at `d3221ebe`; re-verified 2026-12-24 on the
+  current `out/debian/sigmaos-debian-amd64.hybrid.iso` via
+  `scripts/ci/qemu_debian_live_boot.sh` (reached `SIGMAOS_LIVE_CREDENTIAL_READY`).
 - **Debian base pinning:** profile builds `trixie` (never `stable`) against a
   dated `snapshot.debian.org` pin (`SIGMAOS_DEBIAN_SNAPSHOT`, default
   `20261220T000000Z`, `off` for live mirrors), emits
