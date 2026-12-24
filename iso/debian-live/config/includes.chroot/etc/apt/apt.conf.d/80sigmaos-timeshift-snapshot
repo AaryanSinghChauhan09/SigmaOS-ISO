@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SigmaOS Debian Edition: create a pre-upgrade Timeshift snapshot on installed
+// systems when configured, without blocking live-media or unconfigured hosts.
+DPkg::Pre-Invoke {
+    "if [ -x /usr/bin/timeshift ] && [ -s /etc/timeshift/timeshift.json ]; then /usr/bin/timeshift --create --comments 'sigmaos-pre-upgrade' --tags O >/dev/null 2>&1 || true; fi";
+};

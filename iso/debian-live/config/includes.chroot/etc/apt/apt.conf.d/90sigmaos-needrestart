@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SigmaOS Debian Edition: list services/kernels needing restart after upgrades
+// without breaking non-interactive unattended-upgrades runs.
+DPkg::Post-Invoke {
+    "if [ -x /usr/sbin/needrestart ] && [ ! -f /run/live/medium/live/filesystem.squashfs ]; then /usr/sbin/needrestart -r l || true; fi";
+};

@@ -69,13 +69,16 @@ cups
 system-config-printer
 bluez
 blueman
-# ── Security hardening (AppArmor — mirrors Debian default-enabled posture) ───
+# ── Security hardening & Secure Boot (AppArmor + UFW + signed UEFI chain) ────
 apparmor
 apparmor-profiles
 ufw
 unattended-upgrades
 apt-listchanges
 needrestart
+timeshift
+shim-signed
+grub-efi-amd64-signed
 # ── Archive / file management ────────────────────────────────────────────────
 zip
 unzip
