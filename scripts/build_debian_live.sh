@@ -54,6 +54,8 @@ Usage: scripts/build_debian_live.sh [--validate-only | --build]
                              overlay keyring + sources entry in the image.
     SIGMAOS_ARCHIVE_KEYRING  Path to the sigmaos-archive-keyring .gpg
                              (required when SIGMAOS_DEB_REPO_URL is set).
+    SIGMAOS_APT_PROXY        Optional HTTP proxy URL (e.g. http://127.0.0.1:3142
+                             from SigmaOS-apt-cacher-ng) for live-build APT.
 EOF
 }
 
@@ -90,6 +92,13 @@ welcome_data="$PROFILE_DIR/includes.chroot/usr/share/sigmaos/welcome.txt"
   exit 1
 }
 sh -n "$doctor_tool" "$welcome_tool"
+forensic_tool="$PROFILE_DIR/includes.chroot/usr/local/sbin/sigmaos-forensic-mode"
+forensic_rule="$PROFILE_DIR/includes.chroot/etc/udev/rules.d/85-sigmaos-forensic-noautomount.rules"
+[[ -x "$forensic_tool" && -s "$forensic_rule" ]] || {
+  echo "Debian live forensic no-automount helper or udev rule is missing." >&2
+  exit 1
+}
+sh -n "$forensic_tool"
 if awk 'NF && $1 !~ /^#/ && $1 !~ /^[[:alnum:]][[:alnum:]+.-]*$/ { bad = 1 } END { exit bad }' "$package_list"; then
   :
 else
@@ -138,6 +147,9 @@ configure_live_build() (
       --mirror-binary-security "$SIGMAOS_DEBIAN_SECURITY_SNAPSHOT_BASE"
       --mirror-debian-installer "$SIGMAOS_DEBIAN_SNAPSHOT_BASE"
     )
+  fi
+  if [[ -n "${SIGMAOS_APT_PROXY:-}" ]]; then
+    lb_args+=(--apt-http-proxy "$SIGMAOS_APT_PROXY")
   fi
   lb config "${lb_args[@]}"
 )
