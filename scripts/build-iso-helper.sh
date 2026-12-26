@@ -12,6 +12,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(dirname "$SCRIPT_DIR")"
+SCRIPT_ARGS=("$@")
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'
 BOLD='\033[1m'; RESET='\033[0m'
@@ -25,7 +26,7 @@ err()     { echo -e "${RED}[iso-helper]${RESET} $*" >&2; }
 check_root() {
     if [[ "$(id -u)" != "0" ]]; then
         err "This script requires root privileges for Docker privileged mode"
-        err "Run with: sudo $0 $*"
+        err "Run with: sudo $0 ${SCRIPT_ARGS[*]}"
         exit 1
     fi
 }
@@ -91,7 +92,7 @@ validate_profile() {
     done
     
     local pkg_count
-    pkg_count=$(grep -v '^#' "$profile_dir/packages.x86_64" | grep -v '^$' | wc -l)
+    pkg_count=$(awk 'NF && $1 !~ /^#/ {n++} END {print n+0}' "$profile_dir/packages.x86_64")
     success "ISO profile validated: $pkg_count packages configured"
 }
 

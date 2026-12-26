@@ -112,12 +112,10 @@ for package in task-xfce-desktop live-boot live-config network-manager; do
   }
 done
 
-for tool in lb; do
-  command -v "$tool" >/dev/null 2>&1 || {
-    echo "Required build tool not found: $tool" >&2
-    exit 1
-  }
-done
+command -v lb >/dev/null 2>&1 || {
+  echo "Required build tool not found: lb" >&2
+  exit 1
+}
 
 configure_live_build() (
   cd "$1"

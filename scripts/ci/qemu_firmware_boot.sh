@@ -50,6 +50,7 @@ run_mode() {
         }
         vars_img="$WORK/OVMF_VARS.fd"
         cp "$OVMF_VARS" "$vars_img"
+        # shellcheck disable=SC2054 # commas are part of the -drive arg, not element separators
         qemu_args+=(
             -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE"
             -drive if=pflash,format=raw,file="$vars_img"
