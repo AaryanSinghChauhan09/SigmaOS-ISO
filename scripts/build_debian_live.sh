@@ -20,8 +20,8 @@ IMAGE_NAME="sigmaos-debian"
 DEBIAN_DIST="${SIGMAOS_DEBIAN_DIST:-trixie}"
 DEBIAN_ARCH="${SIGMAOS_DEBIAN_ARCH:-amd64}"
 case "$DEBIAN_ARCH" in
-  amd64|arm64) ;;
-  *) echo "Unsupported SIGMAOS_DEBIAN_ARCH '$DEBIAN_ARCH' (supported: amd64, arm64)" >&2; exit 2 ;;
+  amd64|arm64|armhf|riscv64) ;;
+  *) echo "Unsupported SIGMAOS_DEBIAN_ARCH '$DEBIAN_ARCH' (supported: amd64, arm64, armhf, riscv64)" >&2; exit 2 ;;
 esac
 DEBIAN_INSTALLER="${SIGMAOS_DEBIAN_INSTALLER:-live}"
 if [[ -z "${SIGMAOS_DEBIAN_INSTALLER:-}" ]] && [[ -f /usr/lib/live/build/lb_binary_debian-installer ]] \
