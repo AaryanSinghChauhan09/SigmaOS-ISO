@@ -143,7 +143,8 @@ snapshot_sources() {
 # Create snapshot
 cmd_create() {
     local description="${1:-Manual snapshot}"
-    local timestamp=$(date +%Y-%m-%d_%H-%M-%S)
+    local timestamp
+    timestamp=$(date +%Y-%m-%d_%H-%M-%S)
     local snapshot_name="snapshot_${timestamp}"
     local snapshot_path="$SNAPSHOT_DIR/$snapshot_name"
 
