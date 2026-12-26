@@ -8,9 +8,6 @@
 # Options:
 #   -u, --update     Update the file database
 #   -l, --list       List all packages containing pattern
-#   -b, --binary     Search binary packages only
-#   -s, --source     Search source packages only
-#   --repo <name>    Search specific repository
 #
 # Examples:
 #   sigmaos-pkgfile /usr/bin/bash
@@ -70,7 +67,7 @@ generate_local_db() {
     log_info "Generating local file database..."
 
     local tmpdb="/tmp/pkgfile-local.db"
-    > "$tmpdb"
+    : > "$tmpdb"
 
     if command -v pacman &>/dev/null; then
         # Arch: use pacman -Ql
@@ -98,19 +95,6 @@ generate_local_db() {
 # Search for file
 search_file() {
     local pattern="$1"
-    local binary_only=false
-    local source_only=false
-    local repo=""
-
-    # Parse options
-    while [[ $# -gt 0 ]]; do
-        case "$1" in
-            -b|--binary) binary_only=true; shift ;;
-            -s|--source) source_only=true; shift ;;
-            --repo) repo="$2"; shift 2 ;;
-            *) break ;;
-        esac
-    done
 
     # Ensure database exists
     if [[ ! -f "$PKGFILE_DB" ]]; then
@@ -126,6 +110,7 @@ search_file() {
         pkg="${line##* }"
 
         # Match pattern (glob or substring)
+        # shellcheck disable=SC2053 # $pattern is an intentional glob
         if [[ "$pattern" == /* ]]; then
             # Exact path match or glob
             if [[ "$file" == $pattern ]] || [[ "$file" == *"$pattern"* ]]; then
@@ -133,6 +118,7 @@ search_file() {
             fi
         else
             # Filename pattern
+            # shellcheck disable=SC2053 # $pattern is an intentional glob
             if [[ "$(basename "$file")" == $pattern ]] || [[ "$file" == *"$pattern"* ]]; then
                 results+=("$pkg")
             fi
@@ -166,17 +152,13 @@ list_package_files() {
 
 # Main
 main() {
-    local update=false list=false binary=false source=false
-    local repo=""
+    local update=false list=false
     local pattern=""
 
     while [[ $# -gt 0 ]]; do
         case "$1" in
             -u|--update) update=true; shift ;;
             -l|--list) list=true; shift ;;
-            -b|--binary) binary=true; shift ;;
-            -s|--source) source=true; shift ;;
-            --repo) repo="$2"; shift 2 ;;
             -h|--help)
                 sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'
                 exit 0
@@ -208,7 +190,7 @@ main() {
         exit 1
     fi
 
-    search_file "$pattern" $binary $source --repo "$repo"
+    search_file "$pattern"
 }
 
 main "$@"
