@@ -2,13 +2,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # sigmaos-timeshift - System restore and snapshot management
 #
-# SigmaOS Btrfs snapshot and rollback tool
+# Inspired by Arch Linux timeshift and Omarchy snapshot tools
 #
 # Usage: sigmaos-timeshift <command> [options]
 #
 # Commands:
 #   create      Create a new system snapshot
-#   list        List available snapshots
+#   list [--json]  List available snapshots (JSON for scripting)
 #   restore     Restore system to a snapshot
 #   delete      Delete a snapshot
 #   info        Show snapshot information
@@ -27,6 +27,15 @@ info()    { echo -e "${CYAN}[timeshift]${RESET} $*"; }
 success() { echo -e "${GREEN}[timeshift]${RESET} $*"; }
 warn()    { echo -e "${YELLOW}[timeshift]${RESET} $*"; }
 err()     { echo -e "${RED}[timeshift]${RESET} $*" >&2; }
+
+json_escape() {
+    local s="$1"
+    s=${s//\\/\\\\}
+    s=${s//\"/\\\"}
+    s=${s//$'\n'/\\n}
+    s=${s//$'\t'/\\t}
+    printf '%s' "$s"
+}
 
 SNAPSHOT_DIR="${SIGMAOS_SNAPSHOT_DIR:-/var/lib/sigmaos/snapshots}"
 CONFIG_FILE="${SIGMAOS_TIMESHIFT_CONFIG:-$HOME/.config/sigmaos/timeshift.conf}"
@@ -49,7 +58,7 @@ Usage: sigmaos-timeshift <command> [options]
 
 Commands:
   create      Create a new system snapshot
-  list        List available snapshots
+  list [--json]  List available snapshots (JSON for scripting)
   restore     Restore system to a snapshot
   delete      Delete a snapshot
   info        Show snapshot information
@@ -188,11 +197,41 @@ EOF
 
 # List snapshots
 cmd_list() {
+    local json=0 arg
+    for arg in "$@"; do
+        case "$arg" in
+            --json) json=1 ;;
+            *) echo "Unknown option: $arg" >&2; exit 2 ;;
+        esac
+    done
     ensure_snapshot_dir
 
     if [[ ! -d "$SNAPSHOT_DIR" ]] || [[ -z "$(ls -A "$SNAPSHOT_DIR" 2>/dev/null)" ]]; then
-        warn "No snapshots found"
+        if (( json )); then
+            printf '{"snapshots":[]}\n'
+        else
+            warn "No snapshots found"
+        fi
         exit 0
+    fi
+
+    if (( json )); then
+        printf '{"snapshots":['
+        local first=1
+        for snapshot in "$SNAPSHOT_DIR"/snapshot_*; do
+            [[ -d "$snapshot" ]] || continue
+            local name date desc size
+            name=$(basename "$snapshot")
+            date=$(cat "$snapshot/info.txt" 2>/dev/null | grep "Created:" | cut -d' ' -f2- || echo "Unknown")
+            desc=$(cat "$snapshot/info.txt" 2>/dev/null | grep "Description:" | cut -d' ' -f2- || echo "No description")
+            size=$(du -sh "$snapshot" | cut -f1)
+            (( first )) && first=0 || printf ','
+            printf '\n    {"name":"%s","date":"%s","description":"%s","size":"%s"}' \
+                "$(json_escape "$name")" "$(json_escape "$date")" \
+                "$(json_escape "$desc")" "$(json_escape "$size")"
+        done
+        printf '\n  ]}\n'
+        return 0
     fi
 
     echo ""
@@ -234,16 +273,12 @@ cmd_restore() {
     warn "This will restore the system to snapshot: $snapshot_name"
     warn "All current system changes will be lost!"
     echo ""
-    if [[ "${SIGMAOS_NONINTERACTIVE:-}" == "1" || "${2:-}" == "--yes" || "${2:-}" == "-y" ]]; then
-        info "Non-interactive mode: proceeding without confirmation"
-    else
-        read -p "Are you sure? [y/N] " -n 1 -r
-        echo ""
+    read -p "Are you sure? [y/N] " -n 1 -r
+    echo ""
 
-        if [[ ! $REPLY =~ ^[Yy]$ ]]; then
-            info "Restore cancelled"
-            exit 0
-        fi
+    if [[ ! $REPLY =~ ^[Yy]$ ]]; then
+        info "Restore cancelled"
+        exit 0
     fi
 
     info "Restoring system from snapshot..."
@@ -372,7 +407,7 @@ cmd_config() {
 # Main
 case "${1:-help}" in
     create)   shift; cmd_create "$@" ;;
-    list)     cmd_list ;;
+    list)     shift; cmd_list "$@" ;;
     restore)  shift; cmd_restore "$@" ;;
     delete)   shift; cmd_delete "$@" ;;
     info)     shift; cmd_info "$@" ;;

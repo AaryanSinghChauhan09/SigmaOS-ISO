@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # sigmaos-debtap - Dependency analysis and visualization
 #
-# SigmaOS dependency inspection tool
+# Inspired by Arch Linux debtap and SigmaOS dependency tools
 #
 # Usage: sigmaos-debtap <command> [options]
 #
@@ -30,6 +30,37 @@ success() { echo -e "${GREEN}[debtap]${RESET} $*"; }
 warn()    { echo -e "${YELLOW}[debtap]${RESET} $*"; }
 err()     { echo -e "${RED}[debtap]${RESET} $*" >&2; }
 
+json_escape() {
+    local s="$1"
+    s=${s//\\/\\\\}
+    s=${s//\"/\\\"}
+    printf '%s' "$s"
+}
+
+# Emit a JSON array of strings, one per line of stdin.
+emit_json_str_array() {
+    local first=1 line
+    while IFS= read -r line; do
+        [ -z "$line" ] && continue
+        (( first )) && first=0 || printf ','
+        printf '\n    "%s"' "$(json_escape "$line")"
+    done
+    printf '\n  '
+}
+
+# Package-query shims: prefer the native SigmaOS pacman engine. `qi`
+# emits pacman -Qi-compatible field labels so downstream greps work
+# unchanged.
+if command -v sigmaos-pacman >/dev/null 2>&1; then
+    qi()  { sigmaos-pacman qi "$@"; }
+    pq()  { sigmaos-pacman installed "$@" >/dev/null 2>&1; }
+    pql() { sigmaos-pacman list --print '%n' 2>/dev/null; }
+else
+    qi()  { pacman -Qi "$@"; }
+    pq()  { pacman -Q "$@" >/dev/null 2>&1; }
+    pql() { pacman -Qq 2>/dev/null; }
+fi
+
 usage() {
     cat <<'EOF'
 sigmaos-debtap — Dependency analysis and visualization
@@ -37,10 +68,10 @@ sigmaos-debtap — Dependency analysis and visualization
 Usage: sigmaos-debtap <command> [options]
 
 Commands:
-  analyze     Analyze package dependencies
+  analyze     Analyze package dependencies [--json]
   tree        Show dependency tree
-  circular    Find circular dependencies
-  orphans     Find orphaned packages
+  circular    Find circular dependencies [--json]
+  orphans     Find orphaned packages [--json]
   why         Explain why a package is installed
   whatif      Show what would happen if package is removed
   help        Show this help
@@ -58,21 +89,35 @@ into the package management system, similar to Arch's debtap.
 EOF
 }
 
+# Tokenize a pacman dependency list: entries are whitespace/comma
+# separated and may carry version constraints (`foo>=1.0-1`) which are
+# stripped so `pacman -Q` lookups use the bare package name.
+dep_tokens() {
+    tr ',' ' ' | tr -s ' ' '\n' | sed 's/[=<>].*$//' | grep -v '^$'
+}
+
 # Get package dependencies
 get_deps() {
     local pkg="$1"
-    pacman -Qi "$pkg" 2>/dev/null | grep "Depends On" | cut -d: -f2 | tr ',' '\n' | sed 's/^ *//;s/ *$//' | grep -v '^$'
+    qi "$pkg" 2>/dev/null | grep "Depends On" | cut -d: -f2- | dep_tokens || true
 }
 
-# Get reverse dependencies
+# Get reverse dependencies ("None" filtered — it is not a package)
 get_reverse_deps() {
     local pkg="$1"
-    pacman -Qi "$pkg" 2>/dev/null | grep "Required By" | cut -d: -f2 | tr ',' '\n' | sed 's/^ *//;s/ *$//' | grep -v '^$'
+    qi "$pkg" 2>/dev/null | grep "Required By" | cut -d: -f2- | dep_tokens | grep -v '^None$' || true
 }
 
 # Analyze command
 cmd_analyze() {
-    local pkg="$1"
+    local pkg="" json=0 arg
+    for arg in "$@"; do
+        case "$arg" in
+            --json) json=1 ;;
+            -*) echo "Unknown option: $arg" >&2; exit 2 ;;
+            *) pkg="$arg" ;;
+        esac
+    done
 
     if [[ -z "$pkg" ]]; then
         err "Package name required"
@@ -80,9 +125,23 @@ cmd_analyze() {
         exit 2
     fi
 
-    if ! pacman -Q "$pkg" >/dev/null 2>&1; then
+    if ! pq "$pkg"; then
         err "Package not installed: $pkg"
         exit 1
+    fi
+
+    if (( json )); then
+        deps=$(get_deps "$pkg")
+        reverse_deps=$(get_reverse_deps "$pkg")
+        dep_count=$(echo "$deps" | grep -c . || true)
+        reverse_count=$(echo "$reverse_deps" | grep -c . || true)
+        printf '{"package":"%s","dependencies":[' "$(json_escape "$pkg")"
+        printf '%s' "$deps" | emit_json_str_array
+        printf '],"required_by":['
+        printf '%s' "$reverse_deps" | emit_json_str_array
+        printf '],"dependency_count":%s,"reverse_dependency_count":%s}\n' \
+            "$dep_count" "$reverse_count"
+        return 0
     fi
 
     echo ""
@@ -90,7 +149,7 @@ cmd_analyze() {
     echo "---"
 
     # Get package info
-    pacman -Qi "$pkg" 2>/dev/null | head -20
+    qi "$pkg" 2>/dev/null | head -20
     echo ""
 
     # Get dependencies
@@ -99,7 +158,7 @@ cmd_analyze() {
     if [[ -n "$deps" ]]; then
         echo "$deps" | while read -r dep; do
             dep_name=$(echo "$dep" | cut -d' ' -f1)
-            if pacman -Q "$dep_name" >/dev/null 2>&1; then
+            if pq "$dep_name"; then
                 echo "  ✓ $dep"
             else
                 echo "  ✗ $dep (not installed)"
@@ -123,8 +182,8 @@ cmd_analyze() {
     echo ""
 
     # Count total dependencies
-    dep_count=$(echo "$deps" | grep -c . || echo 0)
-    reverse_count=$(echo "$reverse_deps" | grep -c . || echo 0)
+    dep_count=$(echo "$deps" | grep -c . || true)
+    reverse_count=$(echo "$reverse_deps" | grep -c . || true)
 
     info "Summary: $dep_count dependencies, $reverse_count reverse dependencies"
 }
@@ -172,24 +231,35 @@ cmd_tree() {
 
 # Circular dependencies command
 cmd_circular() {
-    info "Checking for circular dependencies..."
-    echo ""
+    local json=0 arg
+    for arg in "$@"; do
+        case "$arg" in
+            --json) json=1 ;;
+            *) echo "Unknown option: $arg" >&2; exit 2 ;;
+        esac
+    done
+    (( json )) || info "Checking for circular dependencies..."
+    (( json )) || echo ""
 
     # Get all installed packages
-    ALL_PACKAGES=$(pacman -Qq 2>/dev/null)
+    ALL_PACKAGES=$(pql)
 
     # Simple circular dependency detection
     declare -A VISITED
     declare -A RECURSION_STACK
     CIRCULAR_FOUND=false
+    CYCLES=()
 
     check_circular() {
         local pkg="$1"
         local path="$2"
 
         if [[ -n "${RECURSION_STACK[$pkg]:-}" ]]; then
-            echo -e "${RED}Circular dependency found:${RESET}"
-            echo "  $path -> $pkg"
+            CYCLES+=("$path -> $pkg")
+            (( json )) || {
+                echo -e "${RED}Circular dependency found:${RESET}"
+                echo "  $path -> $pkg"
+            }
             CIRCULAR_FOUND=true
             return
         fi
@@ -203,10 +273,12 @@ cmd_circular() {
 
         deps=$(get_deps "$pkg" 2>/dev/null || echo "")
         if [[ -n "$deps" ]]; then
-            echo "$deps" | while read -r dep; do
+            # process substitution (not a pipeline) so VISITED /
+            # RECURSION_STACK / CIRCULAR_FOUND persist in this shell
+            while read -r dep; do
                 dep_name=$(echo "$dep" | cut -d' ' -f1)
                 check_circular "$dep_name" "$path -> $dep_name"
-            done
+            done < <(echo "$deps")
         fi
 
         unset RECURSION_STACK[$pkg]
@@ -216,6 +288,21 @@ cmd_circular() {
         check_circular "$pkg" "$pkg"
     done
 
+    if (( json )); then
+        if [[ "$CIRCULAR_FOUND" == true ]]; then
+            printf '{"circular":true,"cycles":['
+            local first=1 cycle
+            for cycle in "${CYCLES[@]}"; do
+                (( first )) && first=0 || printf ','
+                printf '\n    "%s"' "$(json_escape "$cycle")"
+            done
+            printf '\n  ]}\n'
+        else
+            printf '{"circular":false,"cycles":[]}\n'
+        fi
+        return 0
+    fi
+
     if [[ "$CIRCULAR_FOUND" == false ]]; then
         success "No circular dependencies found"
     fi
@@ -223,20 +310,44 @@ cmd_circular() {
 
 # Orphans command
 cmd_orphans() {
-    info "Finding orphaned packages..."
-    echo ""
+    local json=0 arg
+    for arg in "$@"; do
+        case "$arg" in
+            --json) json=1 ;;
+            *) echo "Unknown option: $arg" >&2; exit 2 ;;
+        esac
+    done
+    (( json )) || { info "Finding orphaned packages..."; echo ""; }
 
     # Get all installed packages
-    ALL_PACKAGES=$(pacman -Qq 2>/dev/null)
+    ALL_PACKAGES=$(pql)
 
     # Find packages with no reverse dependencies
     ORPHANS=()
     for pkg in $ALL_PACKAGES; do
-        # Skip essential packages
-        if pacman -Qi "$pkg" 2>/dev/null | grep -q "Required By.*None"; then
-            ORPHANS+=("$pkg")
+        # Skip essential packages — they are never orphaned
+        if qi "$pkg" 2>/dev/null | grep -q "^Essential.*yes"; then
+            continue
         fi
+        # No reverse dependencies means nothing requires this package
+        if ! qi "$pkg" 2>/dev/null | grep -q "Required By.*None"; then
+            continue
+        fi
+        ORPHANS+=("$pkg")
     done
+
+    if (( json )); then
+        printf '{"orphans":['
+        local first=1 orphan size
+        for orphan in "${ORPHANS[@]}"; do
+            size=$(qi "$orphan" 2>/dev/null | grep "Installed Size" | cut -d: -f2 | tr -d ' ' || echo "unknown")
+            (( first )) && first=0 || printf ','
+            printf '\n    {"name":"%s","installed_size":"%s"}' \
+                "$(json_escape "$orphan")" "$(json_escape "$size")"
+        done
+        printf '\n  ],"count":%s}\n' "${#ORPHANS[@]}"
+        return 0
+    fi
 
     if [[ ${#ORPHANS[@]} -eq 0 ]]; then
         success "No orphaned packages found"
@@ -244,7 +355,7 @@ cmd_orphans() {
         warn "Found ${#ORPHANS[@]} orphaned package(s):"
         echo ""
         for orphan in "${ORPHANS[@]}"; do
-            size=$(pacman -Qi "$orphan" 2>/dev/null | grep "Installed Size" | cut -d: -f2 | tr -d ' ' || echo "unknown")
+            size=$(qi "$orphan" 2>/dev/null | grep "Installed Size" | cut -d: -f2 | tr -d ' ' || echo "unknown")
             echo "  $orphan ($size)"
         done
         echo ""
@@ -262,7 +373,7 @@ cmd_why() {
         exit 2
     fi
 
-    if ! pacman -Q "$pkg" >/dev/null 2>&1; then
+    if ! pq "$pkg"; then
         err "Package not installed: $pkg"
         exit 1
     fi
@@ -287,7 +398,7 @@ cmd_why() {
         # Recursively show why the reverse dependency is installed
         if [[ "$rdep" != "None" ]]; then
             rdep_name=$(echo "$rdep" | cut -d' ' -f1)
-            if pacman -Q "$rdep_name" >/dev/null 2>&1; then
+            if pq "$rdep_name"; then
                 rdep_reverse=$(get_reverse_deps "$rdep_name")
                 if [[ -n "$rdep_reverse" && "$rdep_reverse" != "None" ]]; then
                     echo "    └─ Required by: $rdep_reverse"
@@ -308,7 +419,7 @@ cmd_whatif() {
         exit 2
     fi
 
-    if ! pacman -Q "$pkg" >/dev/null 2>&1; then
+    if ! pq "$pkg"; then
         err "Package not installed: $pkg"
         exit 1
     fi
@@ -333,15 +444,15 @@ cmd_whatif() {
     echo ""
 
     err "Removing $pkg will break these packages!"
-    info "Use 'pacman -Rs $pkg' to remove dependencies too"
+    info "Use 'sigmaos-pacman removedeps $pkg' to remove dependencies too"
 }
 
 # Main
 case "${1:-help}" in
     analyze)   shift; cmd_analyze "$@" ;;
     tree)      shift; cmd_tree "$@" ;;
-    circular)  cmd_circular ;;
-    orphans)   cmd_orphans ;;
+    circular)  shift; cmd_circular "$@" ;;
+    orphans)   shift; cmd_orphans "$@" ;;
     why)       shift; cmd_why "$@" ;;
     whatif)    shift; cmd_whatif "$@" ;;
     help|--help|-h) usage ;;
