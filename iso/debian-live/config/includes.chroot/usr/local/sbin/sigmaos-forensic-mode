@@ -1,0 +1,7 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Enable forensic no-automount flag when booted with sigmaos.forensic=1.
+set -eu
+if grep -qw 'sigmaos.forensic=1' /proc/cmdline 2>/dev/null; then
+    : > /run/sigmaos-forensic-noautomount
+fi

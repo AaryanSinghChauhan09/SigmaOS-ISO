@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SigmaOS forensic live mode: disable automatic block-device mounting when
+# /run/sigmaos-forensic-noautomount is present (activated via sigmaos.forensic=1).
+ACTION=="add|change", SUBSYSTEM=="block", TEST=="/run/sigmaos-forensic-noautomount", ENV{UDISKS_IGNORE}="1", ENV{UDISKS_AUTO}="0"
