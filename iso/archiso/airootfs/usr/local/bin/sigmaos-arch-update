@@ -135,7 +135,8 @@ check_updates() {
         return 0
     fi
 
-    local count=$(echo "$UPDATES" | wc -l)
+    local count
+    count=$(echo "$UPDATES" | wc -l)
     warn "Found $count package(s) with updates"
 
     if [[ "$VERBOSE" == true ]]; then
@@ -154,13 +155,15 @@ install_updates() {
     info "Installing system updates..."
 
     # Check for updates first
-    local updates=$(check_updates)
+    local updates
+    updates=$(check_updates)
     if [[ -z "$updates" ]]; then
         info "No updates to install"
         return 0
     fi
 
-    local count=$(echo "$updates" | wc -l)
+    local count
+    count=$(echo "$updates" | wc -l)
     warn "About to install $count package(s)"
 
     if [[ "$FORCE" != true ]]; then

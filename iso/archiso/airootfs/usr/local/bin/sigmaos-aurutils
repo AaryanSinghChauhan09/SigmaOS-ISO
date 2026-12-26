@@ -248,7 +248,8 @@ cmd_update() {
     local failed=0
 
     for pkg_dir in "$AUR_SRC"/*/; do
-        local pkg=$(basename "$pkg_dir")
+        local pkg
+        pkg=$(basename "$pkg_dir")
         info "Updating: $pkg"
 
         cd "$pkg_dir" || continue

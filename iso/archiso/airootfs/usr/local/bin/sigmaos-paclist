@@ -132,7 +132,8 @@ get_repo() {
 # Check if package is foreign (AUR)
 is_foreign() {
     local pkg="$1"
-    local repo=$(get_repo "$pkg")
+    local repo
+    repo=$(get_repo "$pkg")
     [[ "$repo" == "aur" || "$repo" == "local" ]]
 }
 
@@ -198,7 +199,7 @@ $pkg"
 
     # Display results
     for repo in "${!REPO_PACKAGES[@]}"; do
-        packages=(${REPO_PACKAGES[$repo]})
+        read -ra packages <<< "${REPO_PACKAGES[$repo]}"
         count=${#packages[@]}
 
         echo -e "${BOLD}${BLUE}$repo${RESET} ($count packages)"

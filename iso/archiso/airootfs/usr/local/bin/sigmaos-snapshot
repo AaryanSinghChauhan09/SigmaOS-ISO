@@ -217,7 +217,8 @@ cmd_rollback() {
     fi
 
     # Step 1: pre-rollback safety snapshot of the current state.
-    local backup_name="sigmaos_prerollback_$(date +%Y%m%d_%H%M%S)"
+    local backup_name
+    backup_name="sigmaos_prerollback_$(date +%Y%m%d_%H%M%S)"
     info "Creating pre-rollback safety snapshot: $backup_name"
     if [[ $EUID -eq 0 ]]; then
       btrfs subvolume snapshot -r / "$SNAPSHOT_DIR/$backup_name"

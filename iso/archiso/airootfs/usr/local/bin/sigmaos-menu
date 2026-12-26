@@ -63,7 +63,8 @@ get_apps() {
             [[ -z "$name" || -z "$exec" ]] && continue
 
             # Format: Name|Exec|Icon
-            local icon=$(grep -m1 "^Icon=" "$desktop_file" | cut -d= -f2-)
+            local icon
+            icon=$(grep -m1 "^Icon=" "$desktop_file" | cut -d= -f2-)
             apps+=("$name|$exec|$icon")
         done
     fi

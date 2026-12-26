@@ -162,7 +162,8 @@ process_pac_file() {
             ;;
         b|B)
             # Backup and overwrite
-            local backup_file="${orig_file}.backup.$(date +%Y%m%d_%H%M%S)"
+            local backup_file
+            backup_file="${orig_file}.backup.$(date +%Y%m%d_%H%M%S)"
             sudo cp "$orig_file" "$backup_file"
             sudo cp "$pac_file" "$orig_file"
             sudo rm "$pac_file"

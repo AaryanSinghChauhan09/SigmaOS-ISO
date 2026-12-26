@@ -94,7 +94,8 @@ parse_spec() {
 # Download sources
 download_sources() {
     local spec_file="$1"
-    local srcdir="$SRCDEST/$(basename "$spec_file" .PKGBUILD)"
+    local srcdir
+    srcdir="$SRCDEST/$(basename "$spec_file" .PKGBUILD)"
     mkdir -p "$srcdir"
 
     # Extract source URLs from spec
@@ -134,7 +135,8 @@ download_sources() {
 # Build package
 build_package() {
     local spec_file="$1"
-    local builddir="$BUILDDIR/$(basename "$spec_file" .PKGBUILD)"
+    local builddir
+    builddir="$BUILDDIR/$(basename "$spec_file" .PKGBUILD)"
 
     rm -rf "$builddir"
     mkdir -p "$builddir"
@@ -144,7 +146,8 @@ build_package() {
     # Extract sources
     for src in "$SRCDEST/$(basename "$spec_file" .PKGBUILD)"/*; do
         [[ -f "$src" ]] || continue
-        local filename=$(basename "$src")
+        local filename
+        filename=$(basename "$src")
         case "$filename" in
             *.tar.gz|*.tgz|*.tar.bz2|*.tbz2|*.zip|*.tar.xz|*.txz)
                 tar -xf "$src" -C "$builddir" 2>/dev/null || unzip -q "$src" -d "$builddir"

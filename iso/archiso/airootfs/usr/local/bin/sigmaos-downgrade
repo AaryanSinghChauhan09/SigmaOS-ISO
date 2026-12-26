@@ -57,7 +57,8 @@ list_cached_versions() {
         # Find cached packages matching name
         for f in "$PKG_CACHE/${pkg}-"*.pkg.tar.*; do
             [[ -f "$f" ]] || continue
-            local filename=$(basename "$f")
+            local filename
+            filename=$(basename "$f")
             # Extract version from filename: name-version-release-arch.pkg.tar.ext
             local ver_rel="${filename#${pkg}-}"
             ver_rel="${ver_rel%.pkg.tar.*}"
@@ -69,7 +70,8 @@ list_cached_versions() {
     if [[ -d "$SNAPSHOT_DIR" ]]; then
         for snap in "$SNAPSHOT_DIR"/*/; do
             [[ -d "$snap" ]] || continue
-            local snapname=$(basename "$snap")
+            local snapname
+            snapname=$(basename "$snap")
             # Check if package version is recorded in snapshot
             if [[ -f "$snap/versions.txt" ]]; then
                 local ver
@@ -115,7 +117,8 @@ find_cached_pkgfile() {
 download_version() {
     local pkg="$1"
     local version="$2"
-    local arch="$(uname -m)"
+    local arch
+    arch="$(uname -m)"
 
     # Try different package managers
     if command -v pacman &>/dev/null; then
@@ -200,7 +203,8 @@ restore_from_snapshot() {
     if [[ -f "$pkg_backup" ]]; then
         log_info "Restoring $pkg from snapshot $snapshot"
         # Extract and reinstall
-        local tmpdir=$(mktemp -d)
+        local tmpdir
+        tmpdir=$(mktemp -d)
         tar -xf "$pkg_backup" -C "$tmpdir"
         # The backup tar should contain a pacman package archive
         local pkgfile

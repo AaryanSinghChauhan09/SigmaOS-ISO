@@ -107,7 +107,8 @@ cmd_list() {
 
     sudo pacman-key --list-keys 2>/dev/null | head -50
 
-    local count=$(sudo pacman-key --list-keys 2>/dev/null | grep -c "^pub" || echo 0)
+    local count
+    count=$(sudo pacman-key --list-keys 2>/dev/null | grep -c "^pub" || echo 0)
     echo "---"
     info "Total: $count keys"
 }

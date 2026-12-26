@@ -144,9 +144,12 @@ get_system_info() {
 
 # Get package statistics
 get_package_stats() {
-    local total=$(pacman -Qq 2>/dev/null | wc -l)
-    local installed_size=$(du -sh /var/lib/pacman/local 2>/dev/null | cut -f1 || echo "unknown")
-    local cache_size=$(du -sh /var/cache/pacman/pkg 2>/dev/null | cut -f1 || echo "unknown")
+    local total
+    total=$(pacman -Qq 2>/dev/null | wc -l)
+    local installed_size
+    installed_size=$(du -sh /var/lib/pacman/local 2>/dev/null | cut -f1 || echo "unknown")
+    local cache_size
+    cache_size=$(du -sh /var/cache/pacman/pkg 2>/dev/null | cut -f1 || echo "unknown")
 
     echo "Package Statistics:"
     echo "  Total packages: $total"
@@ -168,7 +171,8 @@ get_repo_stats() {
 get_top_packages() {
     local limit="${1:-20}"
     echo "Top $limit Largest Packages:"
-    pacman -Qi $(pacman -Qq 2>/dev/null) 2>/dev/null | \
+    mapfile -t all_pkgs < <(pacman -Qq 2>/dev/null)
+    pacman -Qi "${all_pkgs[@]}" 2>/dev/null | \
         grep -E "^(Name|Installed Size)" | \
         paste - - | \
         sed 's/Name *: //;s/Installed Size *: //' | \
@@ -195,13 +199,15 @@ get_orphans() {
 # Get available updates
 get_updates() {
     echo "Available Updates:"
-    local updates=$(checkupdates 2>/dev/null || pacman -Qu 2>/dev/null || echo "")
+    local updates
+    updates=$(checkupdates 2>/dev/null || pacman -Qu 2>/dev/null || echo "")
     if [[ -z "$updates" ]]; then
         echo "  System is up to date"
     else
         echo "$updates" | wc -l | xargs echo "  Total updates:"
         echo "$updates" | head -20
-        local count=$(echo "$updates" | wc -l)
+        local count
+        count=$(echo "$updates" | wc -l)
         if [[ $count -gt 20 ]]; then
             echo "  ... and $((count - 20)) more"
         fi

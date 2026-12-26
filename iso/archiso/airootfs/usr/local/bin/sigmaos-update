@@ -101,7 +101,8 @@ update_dotfiles() {
 
   local deployed=0
   for home in /home/*/; do
-    local user="$(basename "$home")"
+    local user
+    user="$(basename "$home")"
     [ "$user" = "liveuser" ] && continue
     [ -d "$home" ] || continue
     while IFS= read -r -d '' src; do

@@ -176,7 +176,7 @@ $pkg_file"
     
     # Process each package group
     for pkg_name in "${!PKG_VERSIONS[@]}"; do
-        versions=(${PKG_VERSIONS[$pkg_name]})
+        read -ra versions <<< "${PKG_VERSIONS[$pkg_name]}"
         total_versions=${#versions[@]}
         
         if [[ -n "$KEEP" && $total_versions -gt $KEEP ]]; then
