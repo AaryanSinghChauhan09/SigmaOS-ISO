@@ -127,7 +127,7 @@ configure_live_build() (
     --firmware-chroot false
     --firmware-binary false
     --debian-installer "$DEBIAN_INSTALLER"
-    --bootappend-live "boot=live components username=sigmaos hostname=sigmaos locales=en_US.UTF-8 console=ttyS0,115200n8"
+    --bootappend-live "boot=live components username=sigmaos hostname=sigmaos locales=en_US.UTF-8 console=tty0 console=ttyS0,115200n8"
   )
   if [[ -n "$SIGMAOS_DEBIAN_SNAPSHOT_BASE" ]]; then
     lb_args+=(
