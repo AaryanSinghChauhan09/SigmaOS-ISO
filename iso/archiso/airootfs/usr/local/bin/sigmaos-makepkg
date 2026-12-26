@@ -292,7 +292,7 @@ main() {
 
     # Clean up
     if $clean; then
-        rm -rf "$BUILDDIR/$(basename "$spec_file" .PKGBUILD)"
+        rm -rf "${BUILDDIR:?}/$(basename "$spec_file" .PKGBUILD)"
     fi
 
     log_info "Build complete: $pkgfile"

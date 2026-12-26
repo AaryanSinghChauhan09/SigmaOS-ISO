@@ -271,7 +271,7 @@ cmd_update() {
 # Clean AUR cache
 cmd_clean() {
     info "Cleaning AUR cache..."
-    rm -rf "$AUR_CACHE"/* "$AUR_SRC"/* 2>/dev/null || true
+    rm -rf "${AUR_CACHE:?}/"* "${AUR_SRC:?}/"* 2>/dev/null || true
     success "AUR cache cleaned"
 }
 
