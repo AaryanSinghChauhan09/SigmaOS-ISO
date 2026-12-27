@@ -149,9 +149,9 @@ security release gates):
 ## What's next
 
 - **Declared maturity:** `Beta`
-- **Next milestone:** Verify the BIOS GRUB install path in QEMU; implement and verify a Debian-native installer path
-- **Test evidence:** Arch live image and UEFI installer have QEMU CI coverage; installer cleanup changes and the BIOS GRUB path are not yet verified by full-install QEMU. Debian trixie live profile validate-only passes with pinned snapshot 20261220T000000Z; prior Debian image build, credential-content check, and per-boot credential QEMU check passed at commit d3221ebe
-- Declared next milestone: Verify the BIOS GRUB install path in QEMU; implement and verify a Debian-native installer path
+- **Next milestone:** First signed trixie-sigmaos publish with archive keyring embedded in the ISO; then upgrade-path and physical-hardware matrix verification
+- **Test evidence:** Arch live image and installer full-install QEMU e2e green on both firmware paths (BIOS run 50845221369, UEFI runs 51259805934 and 51264858658 matrix); Debian trixie live image reaches SIGMAOS_LIVE_CREDENTIAL_READY in QEMU; reproducible builds byte-identical (run 51010218156); Debian unattended install -> filesystem verify -> installed-system boot phases green; Debian profile pinned to snapshot 20261220T000000Z
+- Declared next milestone: First signed trixie-sigmaos publish with archive keyring embedded in the ISO; then upgrade-path and physical-hardware matrix verification
 - Harden edge cases, extend differential tests against the reference behavior, and wire the component into the ISO image / dependent suites.
 - Agent entry points: `AGENTS.md` (rules), `STATUS.md` (current state + fleet connections), `COMPONENT.toml` (contract), `wiki/` (full docs).
 
