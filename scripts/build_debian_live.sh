@@ -91,7 +91,7 @@ welcome_data="$PROFILE_DIR/includes.chroot/usr/share/sigmaos/welcome.txt"
   echo "Debian live SigmaOS tools (sigmaos-doctor, sigmaos-welcome, welcome.txt) are missing." >&2
   exit 1
 }
-sh -n "$doctor_tool" "$welcome_tool"
+bash -n "$doctor_tool" "$welcome_tool"
 forensic_tool="$PROFILE_DIR/includes.chroot/usr/local/sbin/sigmaos-forensic-mode"
 forensic_rule="$PROFILE_DIR/includes.chroot/etc/udev/rules.d/85-sigmaos-forensic-noautomount.rules"
 [[ -x "$forensic_tool" && -s "$forensic_rule" ]] || {
