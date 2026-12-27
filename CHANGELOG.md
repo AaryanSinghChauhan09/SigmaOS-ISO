@@ -32,6 +32,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Valid-Until check whenever the image sources point at
   snapshot.debian.org — covering every apt invocation including the
   installer chroot copy and future pin expiries.
+- **Hook placement fix (2026-12-27):** the snapshot hook lived at
+  `iso/debian-live/hooks.chroot/`, which live-build never scans — it
+  only executes `config/hooks/{normal,live}/*.chroot`. The pin's
+  `Valid-Until` lapsed again and the d-i installer chroot failed with
+  "Release file … is expired". Moved the hook to
+  `config/hooks/normal/8000-sigmaos-apt-snapshot.hook.chroot` where it
+  actually runs.
 
 ## [2026-12-20] — Installer e2e cdrom-detect fix
 

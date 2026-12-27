@@ -49,7 +49,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 - Pinned snapshot bumped to `20261220T000000Z`; new
-  `hooks.chroot/8000-sigmaos-apt-snapshot.hook.chroot` writes
+  `config/hooks/normal/8000-sigmaos-apt-snapshot.hook.chroot` (moved
+  2026-12-27 from the unscanned `hooks.chroot/` dir — live-build only
+  runs `config/hooks/{normal,live}/*.chroot`) writes
   `/etc/apt/apt.conf.d/99sigmaos-snapshot` (`Acquire::Check-Valid-Until
   "false"`) whenever image sources point at snapshot.debian.org, covering
   apt invocations `--apt-options` cannot reach (debian-installer chroot).
