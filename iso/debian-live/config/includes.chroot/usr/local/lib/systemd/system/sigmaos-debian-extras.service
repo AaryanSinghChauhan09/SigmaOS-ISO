@@ -8,6 +8,7 @@ Documentation=https://github.com/AaryanSinghChauhan09/SigmaOS-ISO
 # metapackage so installed systems carry the same SigmaOS tooling as the
 # live image. Failure is non-fatal: the overlay may not be published yet.
 After=network-online.target apt-daily.service
+Before=multi-user.target
 Wants=network-online.target
 ConditionPathExists=/etc/apt/sources.list.d/sigmaos-overlay.sources
 ConditionPathExists=!/var/lib/sigmaos-debian-extras.done

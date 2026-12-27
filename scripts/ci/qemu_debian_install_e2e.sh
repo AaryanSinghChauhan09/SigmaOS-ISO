@@ -645,16 +645,28 @@ while (( elapsed < BOOT_TIMEOUT )); do
     if ! kill -0 "$QEMU_PID" 2>/dev/null; then break; fi
     sleep 10; elapsed=$((elapsed + 10))
 done
+# The login prompt can appear while first-boot oneshot units are still
+# running (e.g. sigmaos-debian-extras.service installing sigmaos-base).
+# Give them a bounded grace window and stop early once systemd reports the
+# unit's terminal state on the console.
+extras_wait=0
+while (( extras_wait < "${EXTRAS_TIMEOUT:-600}" )); do
+    if grep -Eq 'Finished SigmaOS Debian Edition component packages|Failed to start SigmaOS Debian Edition component packages|debian-extras\.service: (Failed|Main process exited)|Dependency failed for SigmaOS Debian Edition' "$BOOT_LOG"; then
+        break
+    fi
+    kill -0 "$QEMU_PID" 2>/dev/null || break
+    sleep 10; extras_wait=$((extras_wait + 10))
+done
 kill "$QEMU_PID" 2>/dev/null || true; wait "$QEMU_PID" 2>/dev/null || true
 QEMU_PID=""
 (( boot_ok )) || { echo "installed system did not reach login within ${BOOT_TIMEOUT}s" >&2; tail -60 "$BOOT_LOG" >&2; exit 1; }
 echo "installed system booted to login on serial."
 
 # --- Phase D: verify first-boot sigmaos-base install -------------------------
-# sigmaos-debian-extras.service is a multi-user.target oneshot, so the
-# login prompt in Phase C implies it already ran to completion (or failed).
-# Re-inspect the disk: the service must have left its .done marker and
-# dpkg must record sigmaos-base plus its SigmaOS payload installed.
+# Phase C waited for the extras unit's terminal console state (or the
+# EXTRAS_TIMEOUT grace). Re-inspect the disk: the service must have left
+# its .done marker and dpkg must record sigmaos-base plus its SigmaOS
+# payload installed.
 echo "Phase D: verifying first-boot sigmaos-base install"
 LOOP="$(sudo losetup -fP --show "$DISK")"
 cleanup_loop_d() { sudo losetup -d "$LOOP" 2>/dev/null || true; }
@@ -706,6 +718,7 @@ fi
 
 sudo test -f "$MNT/var/lib/sigmaos-debian-extras.done" \
     || { echo "Phase D: /var/lib/sigmaos-debian-extras.done missing — first-boot extras install did not complete" >&2
+         grep -aE 'sigmaos-debian-extras|SigmaOS Debian Edition|apt-get|Err:|Failed' "$BOOT_LOG" | tail -30 >&2 || true
          sudo journalctl --root="$MNT" -u sigmaos-debian-extras.service --no-pager 2>/dev/null | tail -30 >&2 || true
          exit 1; }
 sudo grep -A8 '^Package: sigmaos-base$' "$MNT/var/lib/dpkg/status" \
