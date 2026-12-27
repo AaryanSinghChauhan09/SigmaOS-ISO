@@ -32,7 +32,16 @@ cat "${FILES[@]}" > "$ISO"
 SHA_FILE="$DIR/${BASE}.sha256"
 if [ -f "$SHA_FILE" ]; then
   echo "Verifying SHA-256..."
-  (cd "$DIR" && sha256sum -c "${BASE}.sha256") || { echo "Checksum mismatch!"; exit 1; }
+  # The .sha256 manifest records the builder's absolute path (e.g.
+  # /workspace/out/debian/...), so `sha256sum -c` cannot resolve it here.
+  # Compare the recorded digest against the reassembled file directly.
+  expected="$(awk 'NF {print $1; exit}' "$SHA_FILE")"
+  actual="$(sha256sum "$ISO" | awk '{print $1}')"
+  if [ -n "$expected" ] && [ "$expected" = "$actual" ]; then
+    echo "SHA-256 verified."
+  else
+    echo "Checksum mismatch! (expected $expected, got $actual)"; exit 1
+  fi
 else
   echo "No ${BASE}.sha256 found - skipping verification."
 fi
