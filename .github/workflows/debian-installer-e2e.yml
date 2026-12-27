@@ -80,5 +80,6 @@ jobs:
             out/debian-e2e/install-serial.log
             out/debian-e2e/boot-serial.log
             out/debian-e2e/qemu.err
+            out/debian-e2e/diag-target/**
           if-no-files-found: ignore
           retention-days: 14

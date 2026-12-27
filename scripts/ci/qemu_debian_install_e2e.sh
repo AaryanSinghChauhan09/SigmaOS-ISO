@@ -127,6 +127,72 @@ trap cleanup EXIT
 sleep 1
 kill -0 "$HTTP_PID" 2>/dev/null || { echo "preseed http server failed to start" >&2; exit 1; }
 
+# Best-effort post-mortem: when Phase A fails, mount the partially
+# installed disk and copy the target's installer/apt logs into
+# $WORK/diag-target so CI artifacts carry the real error instead of only
+# the curses screen on serial. Never fails the run itself.
+dump_target_logs() {
+    local loop vg root_part="" root_fstype="" root_sz=0 dev fstype sz mnt
+    mnt="$WORK/diag-mnt"
+    loop="$(sudo losetup -fP --show "$DISK" 2>/dev/null)" || return 0
+    sudo vgchange -ay >/dev/null 2>&1 || true
+    vg="$(sudo pvs --noheadings -o vg_name,pv_name 2>/dev/null \
+        | awk -v l="$loop" '$2 ~ ("^" l) {print $1; exit}')"
+    while read -r dev; do
+        [[ -n "$dev" ]] || continue
+        fstype="$(sudo blkid -s TYPE -o value "$dev" 2>/dev/null || true)"
+        case "$fstype" in ext4|btrfs|xfs) ;; *) continue ;; esac
+        sz=$(sudo blockdev --getsz64 "$dev" 2>/dev/null || echo 0)
+        if [[ "$dev" == *root* && "$root_part" != *root* ]]; then
+            root_part="$dev"; root_fstype="$fstype"; root_sz=$sz; continue
+        fi
+        if [[ "$dev" == *root* || "$root_part" == *root* ]]; then continue; fi
+        if [[ -z "$root_part" || "$sz" -gt "$root_sz" ]]; then
+            root_part="$dev"; root_fstype="$fstype"; root_sz=$sz
+        fi
+    done < <(if [[ -n "$vg" ]]; then sudo lvs -o lv_path --noheadings "$vg" 2>/dev/null || true; fi)
+    for dev in /dev/mapper/*; do
+        [[ -b "$dev" ]] || continue
+        fstype="$(sudo blkid -s TYPE -o value "$dev" 2>/dev/null || true)"
+        case "$fstype" in ext4|btrfs|xfs) ;; *) continue ;; esac
+        sz=$(sudo blockdev --getsz64 "$dev" 2>/dev/null || echo 0)
+        if [[ -z "$root_part" || "$sz" -gt "$root_sz" ]]; then
+            root_part="$dev"; root_fstype="$fstype"; root_sz=$sz
+        fi
+    done
+    if [[ -z "$root_part" ]]; then
+        while read -r dev fstype; do
+            [[ "$fstype" == ext4 || "$fstype" == btrfs || "$fstype" == xfs ]] || continue
+            sz=$(sudo blockdev --getsz64 "$dev" 2>/dev/null || echo 0)
+            if [[ "$sz" -gt "$root_sz" ]]; then root_part="$dev"; root_fstype="$fstype"; root_sz=$sz; fi
+        done < <(sudo blkid -o device,type ${loop}* 2>/dev/null || true)
+    fi
+    [[ -n "$root_part" ]] || { sudo losetup -d "$loop"; return 0; }
+    sudo mkdir -p "$mnt"
+    local mounted=""
+    if [[ "$root_fstype" == "btrfs" ]]; then
+        for opt in "" "-o subvol=@" "-o subvol=@root" "-o subvol=root"; do
+            sudo umount "$mnt" 2>/dev/null || true
+            if sudo mount $opt "$root_part" "$mnt" 2>/dev/null \
+                && sudo test -f "$mnt/etc/os-release"; then mounted=1; break; fi
+        done
+    else
+        sudo mount "$root_part" "$mnt" 2>/dev/null && mounted=1
+    fi
+    if [[ -n "$mounted" ]]; then
+        mkdir -p "$WORK/diag-target"
+        for p in var/log/syslog var/log/installer var/log/apt var/log/partman \
+                 var/log/alternatives.log var/log/dpkg.log var/log/bootstrap.log; do
+            [[ -e "$mnt/$p" ]] && sudo cp -a "$mnt/$p" "$WORK/diag-target/" 2>/dev/null || true
+        done
+        sudo umount "$mnt" 2>/dev/null || true
+        echo "target diagnostics copied to $WORK/diag-target"
+    fi
+    [[ -n "$vg" ]] && sudo vgchange -an "$vg" >/dev/null 2>&1 || true
+    sudo losetup -d "$loop" 2>/dev/null || true
+    return 0
+}
+
 # --- optional UEFI path: patch the ISO's GRUB config --------------------------
 # Direct -kernel boot cannot present EFI firmware to d-i, so a UEFI install
 # must go through the ISO's own El Torito EFI image under OVMF. The efi.img
@@ -352,6 +418,7 @@ while (( elapsed < INSTALL_TIMEOUT )); do
     if grep -Eq 'Installation step failed|Unable to install|Go to shell|installation media couldn.t be mounted|Retry mounting installation media|make the newly installed system bootable|Boot disk:' "$INSTALL_LOG"; then
         echo "installer reported a failure:" >&2
         tail -40 "$INSTALL_LOG" >&2
+        dump_target_logs
         exit 1
     fi
     if ! kill -0 "$QEMU_PID" 2>/dev/null; then
@@ -361,11 +428,11 @@ while (( elapsed < INSTALL_TIMEOUT )); do
         if grep -Eq 'Installation complete|reboot: system|reboot: Restarting system|reboot: Power down|Power down|Please remove the installation medium|The system is going down' "$INSTALL_LOG"; then
             install_done=1; break
         fi
-        echo "qemu exited during install" >&2; tail -40 "$INSTALL_LOG" >&2; exit 1
+        echo "qemu exited during install" >&2; tail -40 "$INSTALL_LOG" >&2; dump_target_logs; exit 1
     fi
     sleep 10; elapsed=$((elapsed + 10))
 done
-(( install_done )) || { echo "install timed out after ${INSTALL_TIMEOUT}s" >&2; tail -60 "$INSTALL_LOG" >&2; exit 1; }
+(( install_done )) || { echo "install timed out after ${INSTALL_TIMEOUT}s" >&2; tail -60 "$INSTALL_LOG" >&2; dump_target_logs; exit 1; }
 echo "install finished after ~${elapsed}s; letting installed system boot"
 
 # Grace period for the installed system to come up, then power down.
