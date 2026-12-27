@@ -499,7 +499,30 @@ for f in "$MNT"/etc/apt/sources.list "$MNT"/etc/apt/sources.list.d/*.list "$MNT"
 done
 sudo grep -qs 'trixie' "${srcfiles[@]}" \
     || { echo "no trixie apt sources in installed system (${#srcfiles[@]} files)" >&2; exit 1; }
-echo "installed system verified: Debian userland, sigmaos account, kernel, dpkg DB, trixie sources"
+
+# SigmaOS overlay contract: the release image must ship the deb822 source
+# for both trixie-sigmaos suites, the archive keyring it references, the
+# sigmaos-release marker, and the first-boot extras unit enabled for
+# multi-user.target. Without these, installed systems cannot pull
+# sigmaos-* packages or run the first-boot sigmaos-base install.
+ovsrc="$MNT/etc/apt/sources.list.d/sigmaos-overlay.sources"
+[[ -f "$ovsrc" ]] || {
+    echo "sigmaos-overlay.sources missing — image built without SIGMAOS_DEB_REPO_URL" >&2
+    exit 1
+}
+sudo grep -q 'trixie-sigmaos trixie-sigmaos-security' "$ovsrc" \
+    || { echo "overlay sources lack trixie-sigmaos(-security) suites:" >&2; sudo cat "$ovsrc" >&2; exit 1; }
+sudo grep -q 'Signed-By: /usr/share/keyrings/sigmaos-archive-keyring.gpg' "$ovsrc" \
+    || { echo "overlay sources Signed-By does not reference sigmaos-archive-keyring" >&2; exit 1; }
+sudo test -s "$MNT/usr/share/keyrings/sigmaos-archive-keyring.gpg" \
+    || { echo "sigmaos-archive-keyring.gpg missing or empty" >&2; exit 1; }
+sudo grep -q 'SIGMAOS_DEB_REPO_URL=' "$MNT/etc/sigmaos-release" \
+    || { echo "sigmaos-release lacks SIGMAOS_DEB_REPO_URL marker" >&2; exit 1; }
+sudo test -f "$MNT/usr/local/lib/systemd/system/sigmaos-debian-extras.service" \
+    || { echo "sigmaos-debian-extras.service missing from installed system" >&2; exit 1; }
+sudo test -L "$MNT/etc/systemd/system/multi-user.target.wants/sigmaos-debian-extras.service" \
+    || { echo "sigmaos-debian-extras.service not enabled for multi-user.target" >&2; exit 1; }
+echo "installed system verified: Debian userland, sigmaos account, kernel, dpkg DB, trixie + SigmaOS overlay sources, keyring, first-boot extras unit"
 
 # Ensure the serial console is enabled in the installed GRUB for Phase C.
 if sudo grep -q 'console=ttyS0' "$MNT"/boot/grub/grub.cfg 2>/dev/null; then
