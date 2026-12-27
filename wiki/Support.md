@@ -87,6 +87,37 @@ flagship desktop, the guided `sigmaos-install` flow, and the full
 component fleet. x86_64 only; ARM is a separate explicit decision not
 yet made.
 
+## Edition component matrix
+
+What each edition actually ships today, derived from the package
+manifests (`iso/debian-live/config/package-lists/sigmaos.list.chroot`,
+`iso/archiso/packages.x86_64`) and the signed overlay suite. "Shipped"
+means present in the image/package set — not a claim of hardware-verified
+function; see the tested-hardware matrix for evidence level.
+
+| Area | Debian trixie edition | Arch flagship edition |
+|------|----------------------|----------------------|
+| Desktop shell | XFCE (`task-xfce-desktop`, Thunar, Mousepad, Ristretto, Engrampa, xfce4-terminal) | Hyprland (Wayland) + waybar, rofi-wayland, foot, dunst, swaybg |
+| Session/login | live-config autologin; display manager per preseed task | uwsm session launcher; tty1 autologin live, SDDM opt-in on install |
+| Networking | NetworkManager + applet, wpasupplicant, `nmtui`-class applet | NetworkManager + applet, iwd, nm-connection-editor, OpenVPN plugin |
+| Audio | PipeWire + WirePlumber, pipewire-pulse/alsa, pavucontrol, xfce4-pulseaudio-plugin | PipeWire + WirePlumber, pipewire-pulse/jack/alsa, pavucontrol, playerctl |
+| Printing | CUPS + system-config-printer | CUPS + system-config-printer |
+| Bluetooth | bluez + blueman | bluez + blueman + bluez-utils |
+| Accessibility | Orca + at-spi2-core | Not shipped — no Orca/AT-SPI2 packages in manifest |
+| Hardware extras | firmware-linux*/nonfree set, TLP | fwupd, bolt, fprintd, sbctl, tpm2-tools, smartmontools, nvme-cli, sof-firmware, amd/intel ucode |
+| Security | apparmor + profiles, ufw, auditd-class tooling via Debian, needrestart | apparmor, audit, nftables, earlyoom, GPG tooling via base-devel |
+| Updates | unattended-upgrades (security), apt + trixie-security, Timeshift pre-upgrade hook | sigmaos-update (full -Syu), pacman hooks, btrfs pre/post snapshots, paccache |
+| Installer | Debian Installer (d-i) + preseed.cfg — automated, not the guided SigmaOS installer | sigmaos-install guided flow, dry-run default, firmware-aware |
+| SigmaOS overlay | `sigmaos-base` metapackage → changelog, doctor, welcome, live-credentials, archive-keyring (+sigmaos-desktop-xfce) via signed trixie-sigmaos suite | sigmaos scripts in airootfs (sigmaos-install/update/snapshot/secureboot/provision-owner); no SigmaOS-* component .packages shipped |
+| CLI/dev tools | Debian base set (git, curl, htop, man-db) — minimal | Large set: eza, bat, fd, ripgrep, jq, fzf, zoxide, starship, btop, procs, dua-cli, duf, dust, bandwhich, doggo, gping, hyperfine, inxi, sd, tldr, tree, xh, ouch, lazygit, yazi, cliphist, wl-clipboard, rust, base-devel, flatpak |
+| Verification level | QEMU: live boot + unattended install + first-boot extras (in progress); physical HW untested | QEMU: live boot + full install + first boot + snapshot rollback; BIOS install path not yet e2e-verified; physical HW untested |
+
+**Honest scope:** neither edition ships the ~4,000-entry component
+registry. The Debian overlay is a curated ~7-package suite; the Arch
+image ships stock Arch packages plus SigmaOS shell tooling. Per-component
+verification status lives in each repo's `STATUS.md` — components not
+listed above are catalog entries, not shipped features.
+
 ## Tested-hardware matrix
 
 | Environment | Status | Evidence |
