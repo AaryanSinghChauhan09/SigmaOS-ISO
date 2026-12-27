@@ -29,6 +29,7 @@ verify against the published `.sha256` files.
 - [Installer](Installer.md) — Installation flags, env overrides, examples
 - [Swappable Components](Swappable-Components.md) — Subsystems you can swap at install time
 - [Security](Security.md) — Firewall, LUKS2 encryption, Secure Boot, live session password
+- [Support](Support.md) — Release model, update/upgrade/recovery policy, installer scope, hardware matrix
 - [Development](Development.md) — Building, testing, and contributing
 - [Changelog](Changelog.md) — History of notable changes
 

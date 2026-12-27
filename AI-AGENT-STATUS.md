@@ -11,13 +11,13 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 - **Implementation:** Rust — 13 source file(s), ~4962 LOC + 28 shell script(s), ~4875 LOC
 - **Language:** rust · **Maturity:** Beta
 - **Tests:** no `tests/` dir · **CI workflows:** 10
-- **Last commit:** docs(status): refresh maturity fields — BIOS+UEFI e2e verified, next milestone is signed publish (2026-12-27)
-- **Working tree:** clean
+- **Last commit:** fix(debian-live): syntax-check bash tools with bash -n not sh -n (2026-12-27)
+- **Working tree:** 4 uncommitted change(s)
 
 ## Connection status
 
 - **Origin:** https://github.com/AaryanSinghChauhan09/SigmaOS-ISO.git
-- **Unpushed commits:** 1
+- **Unpushed commits:** 0
 - **Registry:** declared in COMPONENTS.toml
 - **Interconnect:** `tools-sigmaos.sh` present
 - **Provides:** sigmaos-iso
@@ -26,9 +26,9 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 ## What's next
 
 - **Declared maturity:** `Beta`
-- **Next milestone:** First signed trixie-sigmaos publish with archive keyring embedded in the ISO; then upgrade-path and physical-hardware matrix verification
+- **Next milestone:** Verify keyring-enabled ISO rebuild (run 52116014319) installs sigmaos-base on first boot; then upgrade-path test and physical-hardware matrix verification — support/upgrade/hardware policy documented in wiki/Support.md
 - **Test evidence:** Arch live image and installer full-install QEMU e2e green on both firmware paths (BIOS run 50845221369, UEFI runs 51259805934 and 51264858658 matrix); Debian trixie live image reaches SIGMAOS_LIVE_CREDENTIAL_READY in QEMU; reproducible builds byte-identical (run 51010218156); Debian unattended install -> filesystem verify -> installed-system boot phases green; Debian profile pinned to snapshot 20261220T000000Z
-- Declared next milestone: First signed trixie-sigmaos publish with archive keyring embedded in the ISO; then upgrade-path and physical-hardware matrix verification
+- Declared next milestone: Verify keyring-enabled ISO rebuild (run 52116014319) installs sigmaos-base on first boot; then upgrade-path test and physical-hardware matrix verification — support/upgrade/hardware policy documented in wiki/Support.md
 - Harden edge cases, extend differential tests against the reference behavior, and wire the component into the ISO image / dependent suites.
 - Agent entry points: `AGENTS.md` (rules), `STATUS.md` (current state + fleet connections), `COMPONENT.toml` (contract), `wiki/` (full docs).
 

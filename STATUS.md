@@ -100,20 +100,24 @@ security release gates):
    green too: run `51259805934` passed all phases under OVMF
    (`firmwares='["uefi"]'` matrix leg), so both BIOS and UEFI installer
    coverage exist and run every dispatch/schedule.
-2. **Overlay repo live:** `SigmaOS-pkgs-deb` published its first
-   (unsigned dev) `trixie-sigmaos` repo to GitHub Pages —
+2. **Overlay repo live — SIGNED:** `SigmaOS-pkgs-deb` published its
+   first `trixie-sigmaos` repo to GitHub Pages —
    `https://aaryansinghchauhan09.github.io/SigmaOS-pkgs-deb/` serves
    `sigmaos-base`, `sigmaos-desktop-xfce`, `sigmaos-changelog`,
-   `sigmaos-doctor`, `sigmaos-welcome`, `sigmaos-live-credentials`;
-   verified consumable by apt in a clean trixie container (run
-   `51041204229`). `SIGMAOS_DEB_REPO_URL` repo variable is set and
-   `debian-live-build.yml` forwards it plus `SIGMAOS_ARCHIVE_KEYRING_B64`
-   (secret, pending key custody) into the image build. Rebuild with the
-   keyring secret so `sigmaos-debian-extras.service` can
-   `apt install sigmaos-base` on first boot; signed publish still needs
-   `SIGMAOS_DEB_SIGN_KEY` + `SIGMAOS_ARCHIVE_PUBKEY` secrets.
-3. **GPG signing custody:** configure `SIGMAOS_GPG_KEY_FILE` (offline
-   master + CI signing subkey) so release ISOs carry `.sig`.
+   `sigmaos-doctor`, `sigmaos-welcome`, `sigmaos-live-credentials`,
+   `sigmaos-archive-keyring`; verified consumable by apt in a clean
+   trixie container (run `51041204229`). **Signed publish landed
+   2026-12-27** (pkgs-deb run `52115057146`): `InRelease` verifies
+   against the archive keyring, `sigmaos-archive-keyring 0.1.0-1`
+   ships in the pool, and apt `signed-by` resolution was verified
+   end-to-end in clean trixie. `SIGMAOS_DEB_REPO_URL` repo variable is
+   set; `SIGMAOS_ARCHIVE_KEYRING_B64` + `SIGMAOS_GPG_KEY_FILE`
+   secrets are configured on this repo, and the keyring-enabled ISO
+   rebuild is dispatched so `sigmaos-debian-extras.service` can
+   `apt install sigmaos-base` on first boot.
+3. **GPG signing custody — DONE:** `SIGMAOS_GPG_KEY_FILE` is configured
+   (offline master key `5D84C58B…F8871302` imported in CI); release
+   ISOs now carry detached `.sig` signatures.
 4. **Reproducibility — VERIFIED:** run 51010218156 built the ISO twice
    from the pinned snapshot and produced byte-identical SHA-256
    (`da2239a327022bd9cc0925024b9b43fef13ddb4b86f447d2f6731d2f7cdf8c1d`).
@@ -139,8 +143,11 @@ security release gates):
    input (default `["bios","uefi"]`), so the weekly schedule covers both
    firmware paths — matrix validated end-to-end by run `51264858658`
    (both `bios` and `uefi` legs green in one dispatch).
-6. **Upgrade path:** document and test previous-point-release → current
-   `apt dist-upgrade` once the overlay suite exists.
+6. **Upgrade path:** ~~document and test~~ — policy documented in
+   `wiki/Support.md` (snapshot pin, update mechanisms, recovery,
+   installer scope, hardware matrix). Remaining: exercise
+   previous-point-release → current `apt dist-upgrade` with the
+   overlay enabled on an installed system.
 7. Keep Wiki pages synchronized after the hosted Wiki is initialized.
 8. Expand hardware claims only with reproducible test evidence.
 
@@ -149,9 +156,9 @@ security release gates):
 ## What's next
 
 - **Declared maturity:** `Beta`
-- **Next milestone:** First signed trixie-sigmaos publish with archive keyring embedded in the ISO; then upgrade-path and physical-hardware matrix verification
+- **Next milestone:** Verify keyring-enabled ISO rebuild (run 52116014319) installs sigmaos-base on first boot; then upgrade-path test and physical-hardware matrix verification — support/upgrade/hardware policy documented in wiki/Support.md
 - **Test evidence:** Arch live image and installer full-install QEMU e2e green on both firmware paths (BIOS run 50845221369, UEFI runs 51259805934 and 51264858658 matrix); Debian trixie live image reaches SIGMAOS_LIVE_CREDENTIAL_READY in QEMU; reproducible builds byte-identical (run 51010218156); Debian unattended install -> filesystem verify -> installed-system boot phases green; Debian profile pinned to snapshot 20261220T000000Z
-- Declared next milestone: First signed trixie-sigmaos publish with archive keyring embedded in the ISO; then upgrade-path and physical-hardware matrix verification
+- Declared next milestone: Verify keyring-enabled ISO rebuild (run 52116014319) installs sigmaos-base on first boot; then upgrade-path test and physical-hardware matrix verification — support/upgrade/hardware policy documented in wiki/Support.md
 - Harden edge cases, extend differential tests against the reference behavior, and wire the component into the ISO image / dependent suites.
 - Agent entry points: `AGENTS.md` (rules), `STATUS.md` (current state + fleet connections), `COMPONENT.toml` (contract), `wiki/` (full docs).
 

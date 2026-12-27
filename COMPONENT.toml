@@ -26,6 +26,6 @@ depends_on = []
 [maturity]
 status = "Beta"
 test_evidence = "Arch live image and installer full-install QEMU e2e green on both firmware paths (BIOS run 50845221369, UEFI runs 51259805934 and 51264858658 matrix); Debian trixie live image reaches SIGMAOS_LIVE_CREDENTIAL_READY in QEMU; reproducible builds byte-identical (run 51010218156); Debian unattended install -> filesystem verify -> installed-system boot phases green; Debian profile pinned to snapshot 20261220T000000Z"
-next_milestone = "First signed trixie-sigmaos publish with archive keyring embedded in the ISO; then upgrade-path and physical-hardware matrix verification"
+next_milestone = "Verify keyring-enabled ISO rebuild (run 52116014319) installs sigmaos-base on first boot; then upgrade-path test and physical-hardware matrix verification — support/upgrade/hardware policy documented in wiki/Support.md"
 
 # ---
