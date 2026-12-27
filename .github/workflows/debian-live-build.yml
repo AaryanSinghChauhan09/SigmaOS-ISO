@@ -37,10 +37,16 @@ jobs:
         run: |
           # Materialize the sigmaos-archive-keyring .gpg for the ISO build
           # when the secret is configured; otherwise the overlay stays off.
+          # It must live under the workspace: the build container only
+          # mounts $GITHUB_WORKSPACE at /workspace, and `sudo docker run`
+          # strips unexported env vars, so the path is passed explicitly.
           if [[ -n "${SIGMAOS_ARCHIVE_KEYRING_B64:-}" ]]; then
+            keyring_out="$GITHUB_WORKSPACE/out/sigmaos-archive-keyring.gpg"
+            mkdir -p "$(dirname "$keyring_out")"
             printf '%s' "$SIGMAOS_ARCHIVE_KEYRING_B64" | base64 -d \
-              > "$RUNNER_TEMP/sigmaos-archive-keyring.gpg"
-            echo "SIGMAOS_ARCHIVE_KEYRING=$RUNNER_TEMP/sigmaos-archive-keyring.gpg" >> "$GITHUB_ENV"
+              > "$keyring_out"
+            # The build container sees the workspace as /workspace.
+            echo "SIGMAOS_ARCHIVE_KEYRING=/workspace/out/sigmaos-archive-keyring.gpg" >> "$GITHUB_ENV"
           fi
       - name: Validate and build inside Debian trixie
         env:
@@ -51,7 +57,10 @@ jobs:
           export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
           overlay_env=()
           if [[ -n "${SIGMAOS_DEB_REPO_URL:-}" && -n "${SIGMAOS_ARCHIVE_KEYRING:-}" ]]; then
-            overlay_env+=(--env SIGMAOS_DEB_REPO_URL --env SIGMAOS_ARCHIVE_KEYRING)
+            # Pass values explicitly: `sudo docker run` resets the
+            # environment, so bare `--env VAR` would arrive empty.
+            overlay_env+=(--env "SIGMAOS_DEB_REPO_URL=${SIGMAOS_DEB_REPO_URL}"
+                            --env "SIGMAOS_ARCHIVE_KEYRING=${SIGMAOS_ARCHIVE_KEYRING}")
           elif [[ -n "${SIGMAOS_DEB_REPO_URL:-}" ]]; then
             echo "::warning::SIGMAOS_DEB_REPO_URL set but SIGMAOS_ARCHIVE_KEYRING_B64 secret missing — overlay disabled"
           fi
@@ -100,15 +109,34 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Prepare Debian overlay keyring
+        env:
+          SIGMAOS_ARCHIVE_KEYRING_B64: ${{ secrets.SIGMAOS_ARCHIVE_KEYRING_B64 }}
+        run: |
+          if [[ -n "${SIGMAOS_ARCHIVE_KEYRING_B64:-}" ]]; then
+            keyring_out="$GITHUB_WORKSPACE/out/sigmaos-archive-keyring.gpg"
+            mkdir -p "$(dirname "$keyring_out")"
+            printf '%s' "$SIGMAOS_ARCHIVE_KEYRING_B64" | base64 -d \
+              > "$keyring_out"
+            echo "SIGMAOS_ARCHIVE_KEYRING=/workspace/out/sigmaos-archive-keyring.gpg" >> "$GITHUB_ENV"
+          fi
       - name: Build twice and compare SHA-256
+        env:
+          SIGMAOS_DEB_REPO_URL: ${{ vars.SIGMAOS_DEB_REPO_URL }}
         run: |
           # Pin SOURCE_DATE_EPOCH on the host: the build container has no
           # git, so the script's `git log` fallback would use wall-clock
           # time and the two builds could never match.
           export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
           echo "Pinned SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH"
+          overlay_env=()
+          if [[ -n "${SIGMAOS_DEB_REPO_URL:-}" && -n "${SIGMAOS_ARCHIVE_KEYRING:-}" ]]; then
+            overlay_env+=(--env "SIGMAOS_DEB_REPO_URL=${SIGMAOS_DEB_REPO_URL}"
+                            --env "SIGMAOS_ARCHIVE_KEYRING=${SIGMAOS_ARCHIVE_KEYRING}")
+          fi
           sudo docker run --privileged --rm \
             --env SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \
+            "${overlay_env[@]}" \
             --volume "$GITHUB_WORKSPACE:/workspace" \
             --workdir /workspace \
             debian:trixie-slim \
