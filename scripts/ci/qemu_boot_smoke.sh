@@ -40,4 +40,32 @@ if [[ -z "$ISO" || ! -f "$ISO" ]]; then
 fi
 
 echo "[boot-smoke] testing ISO: $ISO"
+
+# The two live images have different on-disc layouts and boot contracts:
+#   Arch archiso  -> sigmaos/boot/x86_64/{vmlinuz-linux,initramfs-linux.img}
+#                    + archiso kernel cmdline (qemu_iso_boot.sh)
+#   Debian live   -> /live/{vmlinuz,initrd.img} + live-boot cmdline
+#                    (qemu_debian_live_boot.sh)
+# Probe the ISO content first (authoritative), fall back to the filename.
+is_debian_live() {
+    case "$ISO" in
+        *debian*) return 0 ;;
+    esac
+    if command -v xorriso >/dev/null 2>&1; then
+        local probe
+        probe="$(mktemp -d)"
+        if xorriso -osirrox on -indev "$ISO" -extract /live/vmlinuz "$probe/vmlinuz" >/dev/null 2>&1 \
+            && [[ -s "$probe/vmlinuz" ]]; then
+            rm -rf "$probe"; return 0
+        fi
+        rm -rf "$probe"
+    fi
+    return 1
+}
+
+if is_debian_live; then
+    echo "[boot-smoke] Debian live layout detected — using qemu_debian_live_boot.sh"
+    exec bash scripts/ci/qemu_debian_live_boot.sh "$ISO" "$WORK/debian-boot"
+fi
+
 exec bash scripts/ci/qemu_iso_boot.sh "$ISO" "$WORK" "$TIMEOUT"
