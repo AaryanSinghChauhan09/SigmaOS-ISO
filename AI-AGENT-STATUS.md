@@ -11,13 +11,13 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 - **Implementation:** Rust — 13 source file(s), ~4962 LOC + 28 shell script(s), ~4875 LOC
 - **Language:** rust · **Maturity:** Beta
 - **Tests:** no `tests/` dir · **CI workflows:** 10
-- **Last commit:** ci: dispatch boot smoke to Debian live boot script for live-build ISOs (2026-12-27)
-- **Working tree:** 2 uncommitted change(s)
+- **Last commit:** docs(status): refresh maturity fields — BIOS+UEFI e2e verified, next milestone is signed publish (2026-12-27)
+- **Working tree:** clean
 
 ## Connection status
 
 - **Origin:** https://github.com/AaryanSinghChauhan09/SigmaOS-ISO.git
-- **Unpushed commits:** 0
+- **Unpushed commits:** 1
 - **Registry:** declared in COMPONENTS.toml
 - **Interconnect:** `tools-sigmaos.sh` present
 - **Provides:** sigmaos-iso
