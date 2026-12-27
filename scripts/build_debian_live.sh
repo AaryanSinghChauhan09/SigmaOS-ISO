@@ -271,6 +271,20 @@ if [[ -f "$DI_INSTALLER" ]] && ! grep -q 'SOURCE_DATE_EPOCH:-0' "$DI_INSTALLER";
     -e 's#find -print0 | cpio -H newc -o0#find . -exec touch -h -d "@${SOURCE_DATE_EPOCH:-0}" {} + \&\& find -print0 | cpio -H newc -o0 --reproducible#' \
     "$DI_INSTALLER"
 fi
+# The installer chroot is a fresh cache/bootstrap copy — chroot hooks and
+# includes.chroot never reach its /etc/apt, and --apt-options does not
+# reach its bare `apt-get update`. When the Debian mirror is a dated
+# snapshot whose Release Valid-Until has lapsed, that update fails. Patch
+# the vendored script to (a) pass Check-Valid-Until=false on that update
+# and (b) add the same option to the generated udeb apt.conf, which uses
+# a private Dir::Etc and ignores /etc/apt/apt.conf.d. Build-time only;
+# nothing here ships in the image.
+if [[ -n "$SIGMAOS_DEBIAN_SNAPSHOT_BASE" && -f "$DI_INSTALLER" ]]; then
+  sed -i \
+    -e 's|Chroot chroot "apt-get update"|Chroot chroot "apt-get -o Acquire::Check-Valid-Until=false update"|' \
+    -e 's|Acquire::Languages "none";|Acquire::Languages "none";\n\t\tAcquire::Check-Valid-Until "false";|' \
+    "$DI_INSTALLER"
+fi
 # includes.installer files are copied into the repacked initrd with their
 # on-disk mtimes (git checkout time). Clamp them to SOURCE_DATE_EPOCH so
 # the initrd does not depend on when the workspace was checked out.
