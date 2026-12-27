@@ -582,4 +582,74 @@ kill "$QEMU_PID" 2>/dev/null || true; wait "$QEMU_PID" 2>/dev/null || true
 QEMU_PID=""
 (( boot_ok )) || { echo "installed system did not reach login within ${BOOT_TIMEOUT}s" >&2; tail -60 "$BOOT_LOG" >&2; exit 1; }
 echo "installed system booted to login on serial."
-echo "PASS: $ISO unattended install + boot"
+
+# --- Phase D: verify first-boot sigmaos-base install -------------------------
+# sigmaos-debian-extras.service is a multi-user.target oneshot, so the
+# login prompt in Phase C implies it already ran to completion (or failed).
+# Re-inspect the disk: the service must have left its .done marker and
+# dpkg must record sigmaos-base plus its SigmaOS payload installed.
+echo "Phase D: verifying first-boot sigmaos-base install"
+LOOP="$(sudo losetup -fP --show "$DISK")"
+cleanup_loop_d() { sudo losetup -d "$LOOP" 2>/dev/null || true; }
+trap 'cleanup_loop_d; cleanup' EXIT
+sleep 1
+sudo vgchange -ay >/dev/null 2>&1 || true
+VG_NAME="$(sudo pvs --noheadings -o vg_name,pv_name 2>/dev/null \
+    | awk -v loop="$LOOP" '$2 ~ ("^" loop) {print $1; exit}')"
+ROOT_PART=""; ROOT_FSTYPE=""; ROOT_SZ=0
+consider_d() {
+    local dev="$1" fstype sz
+    fstype="$(sudo blkid -s TYPE -o value "$dev" 2>/dev/null || true)"
+    case "$fstype" in ext4|btrfs|xfs) ;; *) return ;; esac
+    sz=$(sudo blockdev --getsz64 "$dev" 2>/dev/null || echo 0)
+    if [[ "$dev" == *root* && "$ROOT_PART" != *root* ]]; then
+        ROOT_PART="$dev"; ROOT_FSTYPE="$fstype"; ROOT_SZ=$sz; return
+    fi
+    if [[ "$dev" != *root* && "$ROOT_PART" == *root* ]]; then return; fi
+    if [[ -z "$ROOT_PART" || "$sz" -gt "$ROOT_SZ" ]]; then
+        ROOT_PART="$dev"; ROOT_FSTYPE="$fstype"; ROOT_SZ=$sz
+    fi
+}
+while read -r dev; do [[ -n "$dev" ]] && consider_d "$dev"; done \
+    < <(if [[ -n "$VG_NAME" ]]; then sudo lvs -o lv_path --noheadings "$VG_NAME" 2>/dev/null || true; fi)
+for dev in /dev/mapper/*; do [[ -b "$dev" ]] && consider_d "$dev"; done
+if [[ -z "$ROOT_PART" ]]; then
+    while read -r dev fstype; do
+        [[ "$fstype" == ext4 || "$fstype" == btrfs || "$fstype" == xfs ]] || continue
+        sz=$(sudo blockdev --getsz64 "$dev" 2>/dev/null || echo 0)
+        if [[ "$sz" -gt "$ROOT_SZ" ]]; then ROOT_PART="$dev"; ROOT_FSTYPE="$fstype"; ROOT_SZ=$sz; fi
+    done < <(sudo blkid -o device,type ${LOOP}* 2>/dev/null || true)
+fi
+[[ -n "$ROOT_PART" ]] || { echo "Phase D: no root filesystem found" >&2; exit 1; }
+MNT="$WORK/mnt-d"
+sudo mkdir -p "$MNT"
+mounted=""
+if [[ "$ROOT_FSTYPE" == "btrfs" ]]; then
+    for opt in "" "-o subvol=@" "-o subvol=@root" "-o subvol=root"; do
+        sudo umount "$MNT" 2>/dev/null || true
+        if sudo mount $opt "$ROOT_PART" "$MNT" 2>/dev/null \
+            && sudo test -f "$MNT/etc/os-release"; then
+            mounted="$opt"; break
+        fi
+    done
+else
+    sudo mount "$ROOT_PART" "$MNT" && mounted="plain"
+fi
+[[ -n "$mounted" ]] || { echo "Phase D: could not mount $ROOT_PART ($ROOT_FSTYPE)" >&2; exit 1; }
+
+sudo test -f "$MNT/var/lib/sigmaos-debian-extras.done" \
+    || { echo "Phase D: /var/lib/sigmaos-debian-extras.done missing — first-boot extras install did not complete" >&2
+         sudo journalctl --root="$MNT" -u sigmaos-debian-extras.service --no-pager 2>/dev/null | tail -30 >&2 || true
+         exit 1; }
+sudo grep -A8 '^Package: sigmaos-base$' "$MNT/var/lib/dpkg/status" \
+    | grep -q 'Status: install ok installed' \
+    || { echo "Phase D: sigmaos-base not recorded as installed in dpkg status" >&2; exit 1; }
+for bin in sigmaos-changelog sigmaos-doctor sigmaos-welcome; do
+    sudo test -x "$MNT/usr/bin/$bin" \
+        || { echo "Phase D: /usr/bin/$bin missing after sigmaos-base install" >&2; exit 1; }
+done
+sudo umount "$MNT"
+[[ -n "$VG_NAME" ]] && sudo vgchange -an "$VG_NAME" >/dev/null 2>&1 || true
+sudo losetup -d "$LOOP"; LOOP=""
+echo "Phase D complete: first-boot sigmaos-base install verified on disk."
+echo "PASS: $ISO unattended install + first-boot extras + boot"
