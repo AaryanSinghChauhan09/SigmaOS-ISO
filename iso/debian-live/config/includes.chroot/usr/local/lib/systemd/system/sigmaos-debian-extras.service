@@ -20,8 +20,9 @@ Type=oneshot
 # does not exist after install, so `apt-get update` fails hard
 # ("does not have a Release file", exit 100) before sigmaos-base can be
 # fetched. The installer preseed strips it via late_command; repeat the
-# strip here so installs done without the preseed still work.
-ExecStartPre=/bin/sh -c "sed -i -e '/run\\/live\\/medium/d' -e '/^deb .*cdrom:/d' /etc/apt/sources.list 2>/dev/null || true"
+# strip here so installs done without the preseed still work. The strip
+# is skipped while booted from the live medium, where the source is valid.
+ExecStartPre=/bin/sh -c "[ -d /run/live/medium ] || sed -i -e '/run\\/live\\/medium/d' -e '/^deb .*cdrom:/d' /etc/apt/sources.list 2>/dev/null || true"
 ExecStart=/usr/bin/apt-get update
 ExecStart=/usr/bin/apt-get install -y sigmaos-base
 ExecStartPost=/usr/bin/touch /var/lib/sigmaos-debian-extras.done
