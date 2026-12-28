@@ -1,8 +1,12 @@
 # SigmaOS-ISO Status and Development Rules
 
-> Updated 2026-12-22 after the Debian installer-e2e green run,
-> live-credentials .deb lintian pass, `sigmaos-debian-rolling` release
-> publication, and verified byte-identical reproducible builds.
+> Updated 2026-12-28: installer-e2e regression root-caused and fixed —
+> (1) `shim-signed`/`grub-efi-amd64-signed` removed from the live package
+> list (they belong only in the El Torito image; in the rootfs they make
+> d-i's BIOS-path grub purge fail on protected packages), and
+> (2) dead `file:/run/live/medium` apt source stripped from installed
+> systems via installer `late_command` + extras-unit `ExecStartPre`
+> (it made every `apt-get update` exit 100 on first boot).
 
 ## Current status
 

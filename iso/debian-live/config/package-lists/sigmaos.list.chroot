@@ -69,7 +69,14 @@ cups
 system-config-printer
 bluez
 blueman
-# ── Security hardening & Secure Boot (AppArmor + UFW + signed UEFI chain) ────
+# ── Security hardening (AppArmor + UFW + unattended upgrades) ────────────────
+# NOTE: shim-signed/grub-efi-amd64-signed are deliberately NOT listed here.
+# live-build's binary_grub-efi stage already installs the signed chain for
+# the El Torito image; listing them would bake Essential/protected packages
+# into the live rootfs, which then land in the d-i install target and make
+# grub-installer's BIOS-path purge of EFI bootloaders fail (dpkg refuses:
+# grub-efi-amd64-signed is protected, shim-signed blocks grub-efi-amd64-bin).
+# UEFI installs fetch grub-efi-amd64-signed via apt like stock Debian.
 apparmor
 apparmor-profiles
 ufw
@@ -77,8 +84,6 @@ unattended-upgrades
 apt-listchanges
 needrestart
 timeshift
-shim-signed
-grub-efi-amd64-signed
 # ── Archive / file management ────────────────────────────────────────────────
 zip
 unzip

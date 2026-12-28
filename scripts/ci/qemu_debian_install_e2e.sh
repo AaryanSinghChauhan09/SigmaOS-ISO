@@ -114,6 +114,11 @@ d-i grub-installer/only_debian boolean true
 # os-prober finds nothing; harmless on a blank disk.
 d-i grub-installer/with_other_os boolean true
 d-i grub-installer/bootdev string /dev/vda
+# The installed system inherits the live rootfs's /etc/apt/sources.list,
+# whose first entry points at the (now absent) live medium. apt-get update
+# fails fatally on it ("does not have a Release file"), which also breaks
+# first-boot sigmaos-debian-extras.service. Strip dead live/cdrom entries.
+d-i preseed/late_command string in-target sed -i -e '/run\/live\/medium/d' -e '/^deb .*cdrom:/d' /etc/apt/sources.list
 EOF
 
 # --- serve preseed over user-mode networking ---------------------------------
