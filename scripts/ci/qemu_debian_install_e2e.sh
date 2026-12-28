@@ -728,6 +728,14 @@ for bin in sigmaos-changelog sigmaos-doctor sigmaos-welcome; do
     sudo test -x "$MNT/usr/bin/$bin" \
         || { echo "Phase D: /usr/bin/$bin missing after sigmaos-base install" >&2; exit 1; }
 done
+
+# Installed-component smoke check (static half): while the rootfs is still
+# mounted, audit every installed package's payload, .desktop Exec targets,
+# and enabled systemd units. Catches "menu item/launcher → missing binary"
+# and broken payloads without booting the system again.
+echo "Phase D: installed-component smoke check"
+bash "$(dirname "$0")/installed_component_smoke.sh" "$MNT" \
+    --expect "sigmaos-base,sigmaos-changelog,sigmaos-doctor,sigmaos-welcome,sigmaos-live-credentials"
 sudo umount "$MNT"
 [[ -n "$VG_NAME" ]] && sudo vgchange -an "$VG_NAME" >/dev/null 2>&1 || true
 sudo losetup -d "$LOOP"; LOOP=""
