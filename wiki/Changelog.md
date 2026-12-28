@@ -6,6 +6,24 @@ All notable changes to SigmaOS-ISO are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2026-12-28] — Debian installer e2e regression fixes
+
+### Fixed
+- **BIOS install (Phase A):** removed `shim-signed` and
+  `grub-efi-amd64-signed` from `sigmaos.list.chroot`. They were redundant
+  in the live rootfs (live-build's `binary_grub-efi` already builds the
+  signed chain into the El Torito image) and, once copied into the d-i
+  install target, made grub-installer's BIOS-path purge of EFI
+  bootloaders fail — `grub-efi-amd64-signed` is Essential/protected and
+  `shim-signed` blocks `grub-efi-amd64-bin` removal.
+- **First-boot extras (Phase D):** the installed system inherited the
+  live rootfs's `file:/run/live/medium` apt source, which is dead after
+  install and made `apt-get update` exit 100 — so
+  `sigmaos-debian-extras.service` never installed `sigmaos-base`. The
+  installer `preseed/late_command` (shipped + CI preseed) now strips
+  live-medium/cdrom entries, and the extras unit repeats the strip in
+  `ExecStartPre` for installs done without the preseed.
+
 ## [2026-12-20] — Debian rolling release published
 
 ### Added
