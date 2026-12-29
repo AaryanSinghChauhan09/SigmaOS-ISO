@@ -185,8 +185,8 @@ tested (firmware mode, GPU, kernel, session, result).
 |---|---|---|---|---|
 | QEMU (TCG) | BIOS + UEFI | virtual | ISO boot → live Hyprland render | Pass (CI) |
 | QEMU (TCG) | UEFI | virtual | `sigmaos-install --dry-run` disk safety | Pass (CI) |
-| QEMU (TCG) | UEFI | virtual | Full install + first boot + snapshot rollback | Pass (installer-e2e, 2026-12-06) |
-| QEMU (TCG) | BIOS | virtual | Full GRUB install + first boot | Not yet verified |
+| QEMU (TCG) | UEFI | virtual | Full install + first boot + snapshot rollback + pacman -Syu | Pass (installer-e2e run 52516130424, 2026-12-29) |
+| QEMU (TCG) | BIOS | virtual | Full GRUB (i386-pc) install + SeaBIOS boot + snapshot rollback + pacman -Syu | Pass (installer-e2e run 52516130424, 2026-12-29) |
 | Physical hardware | — | — | — | Untested — experimental until verified |
 
 Untested: Secure Boot enforcement on enrolled hardware, NVIDIA/hybrid
@@ -225,11 +225,13 @@ graphics, LUKS+TPM unlock, suspend/resume, HiDPI/multi-monitor.
 
 - Releases before `sigmaos-desktop-2026.11.24-uefi` have a broken UEFI
   boot path — use BIOS mode or upgrade to the 2026.11.24 release.
-- Full OS installation is CI-verified end-to-end in QEMU (UEFI, blank
-  disk, serial-driven prompts, first boot, snapshot rollback); physical
-  hardware installs remain experimental until listed in the matrix above.
-- The installer has a BIOS GRUB path, but only its UEFI full-install path has
-  QEMU evidence. It follows the live medium's mode by default; set
+- Full OS installation is CI-verified end-to-end in QEMU (UEFI and BIOS,
+  blank disk, serial-driven prompts, first boot, snapshot rollback,
+  `pacman -Syu`); physical hardware installs remain experimental until
+  listed in the matrix above.
+- The installer has a BIOS GRUB path; both its UEFI and BIOS full-install
+  paths have QEMU evidence (`installer-e2e.yml` run `52516130424`, matrixed
+  `uefi`+`bios` legs). It follows the live medium's mode by default; set
   `SIGMAOS_FIRMWARE=bios|uefi` to target another firmware mode.
   systemd-boot requires UEFI.
 - Snapshot/rollback is verified end-to-end in QEMU via

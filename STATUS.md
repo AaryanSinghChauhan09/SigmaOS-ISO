@@ -1,5 +1,13 @@
 # SigmaOS-ISO Status and Development Rules
 
+> Updated 2026-12-29: **Arch installer-e2e BIOS leg added and green —
+> run 52516130424 matrixed `uefi`+`bios` in one dispatch** (Phase A
+> `SIGMAOS_FIRMWARE=$leg` install, Phase B ESP grub.cfg serial patch +
+> installed-system boot under OVMF/SeaBIOS, login, snapshot/rollback,
+> pacman -Syu) on ISO build 52447141352. BIOS leg uses i386-pc GRUB on
+> the EF02 partition + ESP grub.cfg; workflow gained a `firmwares`
+> JSON dispatch input driving a strategy matrix.
+>
 > Updated 2026-12-29: **debian-installer-e2e fully green — run
 > 52480215515 passed both BIOS and UEFI legs end-to-end** (Phase A
 > unattended install, Phase B installed filesystem, Phase C installed
@@ -65,8 +73,10 @@
 - **Installer firmware paths:** GPT now reserves a BIOS boot partition, and
   GRUB installs in BIOS or UEFI mode according to how the live medium was
   booted, with `SIGMAOS_FIRMWARE` available for an explicit target. systemd-boot
-  is rejected for BIOS targets. BIOS installation and first boot have not been
-  QEMU-verified; existing full-install evidence covers UEFI.
+  is rejected for BIOS targets. Both firmware paths are now QEMU-verified
+  end-to-end: `installer-e2e.yml` run `52516130424` matrixed `uefi`+`bios`
+  legs green (install → ESP grub.cfg serial patch → installed-system boot →
+  login → snapshot/rollback → pacman -Syu) on ISO build `52447141352`.
 - **Installer cleanup:** the canonical installer now refuses a mounted or
   non-empty target mount directory and has an exit trap that unmounts target
   filesystems and closes an encrypted root mapper it opened. This cleanup
@@ -190,7 +200,7 @@ security release gates):
 
 - **Declared maturity:** `Beta`
 - **Next milestone:** physical-hardware install/update/recovery validation matrix (installer e2e green 2026-12-29 run 52480215515; installed-system snapshot→current dist-upgrade verified; support/upgrade/hardware policy in wiki/Support.md)
-- **Test evidence:** Arch live image and installer full-install QEMU e2e green on both firmware paths (BIOS run 50845221369, UEFI runs 51259805934 and 51264858658 matrix); Debian trixie live image reaches SIGMAOS_LIVE_CREDENTIAL_READY in QEMU; reproducible builds byte-identical (run 51010218156); **Debian unattended install → filesystem verify → installed boot → first-boot sigmaos-base install → smoke check green on BOTH BIOS and UEFI (run 52480215515, ISO build 52447141311)**; Debian profile pinned to snapshot 20261220T000000Z; release ISO detached GPG signature verified
+- **Test evidence:** Arch live image and installer full-install QEMU e2e green on both firmware paths in a single matrixed run (`installer-e2e.yml` run `52516130424`: `uefi` leg under OVMF, `bios` leg under SeaBIOS with i386-pc GRUB; earlier BIOS run `50845221369`, UEFI runs `51259805934`/`51264858658`); Debian trixie live image reaches SIGMAOS_LIVE_CREDENTIAL_READY in QEMU; reproducible builds byte-identical (run 51010218156); **Debian unattended install → filesystem verify → installed boot → first-boot sigmaos-base install → smoke check green on BOTH BIOS and UEFI (run 52480215515, ISO build 52447141311)**; Debian profile pinned to snapshot 20261220T000000Z; release ISO detached GPG signature verified
 - Declared next milestone: physical-hardware install/update/recovery validation matrix (installer e2e green 2026-12-29 run 52480215515; installed-system snapshot→current dist-upgrade verified; support/upgrade/hardware policy in wiki/Support.md)
 - Harden edge cases, extend differential tests against the reference behavior, and wire the component into the ISO image / dependent suites.
 - Agent entry points: `AGENTS.md` (rules), `STATUS.md` (current state + fleet connections), `COMPONENT.toml` (contract), `wiki/` (full docs).

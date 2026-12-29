@@ -119,7 +119,7 @@ function; see the tested-hardware matrix for evidence level.
 | Installer | Debian Installer (d-i) + preseed.cfg — automated, not the guided SigmaOS installer | sigmaos-install guided flow, dry-run default, firmware-aware |
 | SigmaOS overlay | `sigmaos-base` metapackage → changelog, doctor, welcome, live-credentials, archive-keyring (+sigmaos-desktop-xfce) via signed trixie-sigmaos suite | sigmaos scripts in airootfs (sigmaos-install/update/snapshot/secureboot/provision-owner); no SigmaOS-* component .packages shipped |
 | CLI/dev tools | Debian base set (git, curl, htop, man-db) — minimal | Large set: eza, bat, fd, ripgrep, jq, fzf, zoxide, starship, btop, procs, dua-cli, duf, dust, bandwhich, doggo, gping, hyperfine, inxi, sd, tldr, tree, xh, ouch, lazygit, yazi, cliphist, wl-clipboard, rust, base-devel, flatpak |
-| Verification level | QEMU: live boot + unattended install + first-boot extras + installed-component smoke check green on BIOS+UEFI (run `52480215515`); physical HW untested | QEMU: live boot BIOS+UEFI + full install + first boot + snapshot rollback; install e2e covers the UEFI path (`SIGMAOS_FIRMWARE=uefi`), BIOS install path not yet e2e-verified; physical HW untested |
+| Verification level | QEMU: live boot + unattended install + first-boot extras + installed-component smoke check green on BIOS+UEFI (run `52480215515`); physical HW untested | QEMU: live boot BIOS+UEFI + full install + first boot + snapshot rollback + pacman -Syu green on BOTH firmware paths — `installer-e2e.yml` run `52516130424` matrixed `uefi` (OVMF) and `bios` (SeaBIOS, i386-pc GRUB) legs; physical HW untested |
 
 **Honest scope:** neither edition ships the ~4,000-entry component
 registry. The Debian overlay is a curated ~7-package suite; the Arch
@@ -131,8 +131,8 @@ listed above are catalog entries, not shipped features.
 
 | Environment | Status | Evidence |
 |-------------|--------|----------|
-| QEMU BIOS boot (live + install) | Verified | installer e2e run `50845221369`; Debian d-i BIOS leg run `52480215515` |
-| QEMU UEFI/OVMF boot (live + install) | Verified | run `51259805934`, matrix run `51264858658`; Debian d-i UEFI leg run `52480215515` |
+| QEMU BIOS boot (live + install) | Verified | installer e2e run `50845221369`; matrixed BIOS leg run `52516130424`; Debian d-i BIOS leg run `52480215515` |
+| QEMU UEFI/OVMF boot (live + install) | Verified | run `51259805934`, matrix run `51264858658`; matrixed UEFI leg run `52516130424`; Debian d-i UEFI leg run `52480215515` |
 | Debian unattended install → first-boot extras → smoke check | Verified | `debian-installer-e2e.yml` run `52480215515` (both legs, 0 failures) on ISO build `52447141311` |
 | Installed-system `apt dist-upgrade` (snapshot→current) | Verified | debootstrap `20261220T000000Z` → live trixie mirrors, 2026-12-29 |
 | Reproducible ISO builds | Verified | run `51010218156` byte-identical SHA-256 |
