@@ -8,9 +8,10 @@
 #
 # Phase B: powers off, patches console=ttyS0 into the installed GRUB config
 # on the EFI System Partition (via mtools, no root needed), then boots the
-# disk under OVMF/UEFI and requires systemd/userspace markers on serial —
-# proving the installed system actually boots, not just that the installer
-# exited 0.
+# disk under the firmware named by SIGMAOS_E2E_FIRMWARE (uefi=OVMF,
+# bios=SeaBIOS; default uefi) and requires systemd/userspace markers on
+# serial — proving the installed system actually boots, not just that the
+# installer exited 0.
 #
 # Requires: qemu-system-x86_64, qemu-img, python3, mtools, OVMF firmware,
 #           xorriso/bsdtar/7z. Uses KVM when /dev/kvm is writable.
@@ -22,6 +23,11 @@ ISO="${1:?usage: qemu_installer_e2e.sh <iso> [workdir] [install-timeout] [boot-t
 WORK="${2:-$(mktemp -d /tmp/sigmaos-e2e-XXXXXX)}"
 INSTALL_TIMEOUT="${3:-1800}"
 BOOT_TIMEOUT="${4:-600}"
+# Firmware under test for the INSTALLED system: uefi boots Phase B under
+# OVMF; bios boots the same ESP grub.cfg under SeaBIOS (i386-pc GRUB).
+# Phase A direct -kernel boot is firmware-agnostic either way.
+FIRMWARE="${SIGMAOS_E2E_FIRMWARE:-uefi}"
+case "$FIRMWARE" in bios|uefi) ;; *) echo "SIGMAOS_E2E_FIRMWARE must be bios or uefi" >&2; exit 2 ;; esac
 SOCK="$WORK/serial.sock"
 CHARDNV_LOG="$WORK/serial-chardev.log"
 QEMU_ERR="$WORK/qemu.err"
@@ -84,11 +90,12 @@ qemu-system-x86_64 "${QEMU_ACCEL[@]}" \
     -no-reboot 2>"$QEMU_ERR" &
 QPID=$!
 
-python3 - "$SOCK" "$WORK/install-serial.log" "$INSTALL_TIMEOUT" "$QPID" <<'PYEOF'
+python3 - "$SOCK" "$WORK/install-serial.log" "$INSTALL_TIMEOUT" "$QPID" "$FIRMWARE" <<'PYEOF'
 import socket, sys, time, re, os
 
 sock_path, log_path, timeout = sys.argv[1], sys.argv[2], int(sys.argv[3])
 qpid = int(sys.argv[4])
+firmware = sys.argv[5]
 deadline = time.time() + timeout
 buf = b""
 
@@ -166,7 +173,7 @@ while time.time() < deadline:
             # DEVICE is positional AND must match --confirm-disk; without the
             # positional arg the installer drops into an interactive prompt.
             # sudo -v above cached credentials, so this sudo won't reprompt.
-            once("install", b"sudo env SIGMAOS_FIRMWARE=uefi SIGMAOS_NONINTERACTIVE=1 sigmaos-install --destructive --confirm-disk /dev/vda /dev/vda\n")
+            once("install", f"sudo env SIGMAOS_FIRMWARE={firmware} SIGMAOS_NONINTERACTIVE=1 sigmaos-install --destructive --confirm-disk /dev/vda /dev/vda\n".encode())
             state = "inst-rootpw"
             pass_since = time.time()
     elif state == "inst-rootpw":
@@ -227,7 +234,7 @@ else
     exit 1
 fi
 
-echo "[e2e] === Phase B: patch ESP grub.cfg for serial, boot under OVMF ==="
+echo "[e2e] === Phase B: patch ESP grub.cfg for serial, boot installed disk ($FIRMWARE) ==="
 # ESP is partition 1 starting at 1 MiB (sgdisk default). Locate it properly.
 ESP_START_SECTORS=$(sfdisk -J "$DISK" 2>/dev/null | python3 -c "
 import json,sys
@@ -264,6 +271,7 @@ grep -q "console=ttyS0" "$WORK/grub.cfg" || {
 mcopy -o -i "$DISK@@$ESP_OFF" "$WORK/grub.cfg" ::grub/grub.cfg
 sync
 
+if [[ "$FIRMWARE" == "uefi" ]]; then
 # The installer cannot always register an NVRAM boot entry (no efivarfs
 # in the live env), so OVMF finds no Boot#### for the disk. Ensure the
 # removable-media fallback loader \EFI\BOOT\BOOTX64.EFI exists. The GRUB
@@ -288,16 +296,18 @@ mmd -i "$DISK@@$ESP_OFF" ::EFI/BOOT 2>/dev/null || true
 mcopy -o -i "$DISK@@$ESP_OFF" "$SRC_EFI" "::EFI/BOOT/BOOTX64.EFI"
 sync
 echo "[e2e] deployed \\EFI\\BOOT\\BOOTX64.EFI fallback loader"
+fi # uefi-only ESP fallback
 
-if [[ -z "$OVMF_CODE" || -z "$OVMF_VARS_T" ]]; then
-    echo "[e2e] FAIL — OVMF firmware not found" >&2; exit 1
-fi
-cp "$OVMF_VARS_T" "$WORK/OVMF_VARS.fd"
 BOOT_LOG="$WORK/installed-boot.log"
 BOOT_SOCK="$WORK/installed-serial.sock"
 CHARDNV2_LOG="$WORK/installed-chardev.log"
 : > "$BOOT_LOG"; : > "$CHARDNV2_LOG"; rm -f "$BOOT_SOCK"
 
+if [[ "$FIRMWARE" == "uefi" ]]; then
+if [[ -z "$OVMF_CODE" || -z "$OVMF_VARS_T" ]]; then
+    echo "[e2e] FAIL — OVMF firmware not found" >&2; exit 1
+fi
+cp "$OVMF_VARS_T" "$WORK/OVMF_VARS.fd"
 qemu-system-x86_64 "${QEMU_ACCEL[@]}" \
     -m 4096 -smp 4 \
     -display none \
@@ -309,6 +319,20 @@ qemu-system-x86_64 "${QEMU_ACCEL[@]}" \
     -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
     -drive "file=$DISK,if=virtio,format=raw" \
     -no-reboot 2>"$QEMU_ERR" &
+else
+# BIOS leg: SeaBIOS (default pc machine, no pflash) boots the disk's
+# i386-pc GRUB from the MBR via the EF02 BIOS-boot partition; grub.cfg
+# on the ESP was patched above with console=ttyS0 exactly like UEFI.
+qemu-system-x86_64 "${QEMU_ACCEL[@]}" \
+    -m 4096 -smp 4 \
+    -display none \
+    -chardev "socket,id=ser1,path=$BOOT_SOCK,server=on,wait=off,logfile=$CHARDNV2_LOG" \
+    -serial chardev:ser1 \
+    -monitor none \
+    -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
+    -drive "file=$DISK,if=virtio,format=raw" \
+    -no-reboot 2>"$QEMU_ERR" &
+fi
 QPID=$!
 
 # Interactive Phase B: boot the installed disk, log in on the serial
@@ -541,5 +565,5 @@ MIRROR_BAD="$(printf '%s' "$MIRRORS_OUT" | grep -oE 'BAD=[0-9]+' | tail -1 | cut
 [[ "${MIRROR_HTTPS:-0}" -ge 1 ]] || { echo "[e2e] FAIL — installed mirrorlist has no http(s) mirrors" >&2; exit 1; }
 [[ "${MIRROR_BAD:-0}" == "0" ]] || { echo "[e2e] FAIL — installed mirrorlist has ${MIRROR_BAD} non-http(s) mirrors" >&2; exit 1; }
 
-echo "[e2e] PASS — installed system booted under OVMF, logged in, verified, snapshot/rollback cycle succeeded, and pacman -Syu completed (btrfs root, ${PKGCOUNT} packages, SigmaOS tools present)"
+echo "[e2e] PASS — installed system booted under $FIRMWARE, logged in, verified, snapshot/rollback cycle succeeded, and pacman -Syu completed (btrfs root, ${PKGCOUNT} packages, SigmaOS tools present)"
 exit 0

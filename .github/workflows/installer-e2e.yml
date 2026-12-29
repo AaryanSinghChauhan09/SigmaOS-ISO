@@ -15,6 +15,11 @@ on:
         description: 'Build SigmaOS ISO run ID to test (blank = latest rolling release)'
         required: false
         type: string
+      firmwares:
+        description: 'JSON list of firmware paths to test (uefi = OVMF install+boot; bios = i386-pc GRUB install+SeaBIOS boot)'
+        required: false
+        type: string
+        default: '["uefi","bios"]'
   schedule:
     - cron: '0 6 * * 1'   # Mondays 06:00 UTC
 
@@ -27,6 +32,10 @@ jobs:
     # Phase A install (<=80min) + Phase B boot checks incl. pacman -Syu
     # (<=60min) + setup/headroom — keep above the sum of both deadlines.
     timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        firmware: ${{ fromJSON(inputs.firmwares || '["uefi","bios"]') }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
@@ -77,17 +86,19 @@ jobs:
       - name: Run end-to-end install test
         # Phase B now also runs a full `pacman -Syu` on the installed system;
         # allow up to 60 min for downloads + transaction under TCG emulation.
-        run: bash scripts/ci/qemu_installer_e2e.sh "${{ steps.iso.outputs.iso }}" out/e2e 4800 3600
+        env:
+          SIGMAOS_E2E_FIRMWARE: ${{ matrix.firmware }}
+        run: bash scripts/ci/qemu_installer_e2e.sh "${{ steps.iso.outputs.iso }}" "out/e2e-${{ matrix.firmware }}" 4800 3600
 
       - name: Upload serial log on failure
         if: failure()
         uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
         with:
-          name: installer-e2e-serial
+          name: installer-e2e-serial-${{ matrix.firmware }}
           # Logs only — out/e2e also holds the 24 GiB install disk image and
           # the extracted kernel/initramfs, which pushed this artifact past
           # 1.5 GB and made it impractical to download for debugging.
           path: |
-            out/e2e/*.log
-            out/e2e/qemu.err
+            out/e2e-${{ matrix.firmware }}/*.log
+            out/e2e-${{ matrix.firmware }}/qemu.err
           if-no-files-found: ignore
