@@ -742,7 +742,7 @@ done
 # recipe). Mount it for the smoke check so /boot payload entries
 # (kernel images) resolve; Phase B already proved the layout via fstab.
 BOOT_D=""
-boot_spec="$(sudo awk '$2 == "/boot" {print $1; exit}' "$MNT/etc/fstab" 2>/dev/null)"
+boot_spec="$(sudo awk '!/^#/ && $2 == "/boot" {print $1; exit}' "$MNT/etc/fstab" 2>/dev/null)"
 echo "Phase D: /boot fstab spec: '${boot_spec:-<none>}'"
 if [[ -n "$boot_spec" ]]; then
     boot_dev=""
