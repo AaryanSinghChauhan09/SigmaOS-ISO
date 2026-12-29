@@ -6,6 +6,22 @@ All notable changes to SigmaOS-ISO are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2026-12-29] — Installed-component smoke check + launcher cleanup
+
+### Fixed
+- **Installed smoke check false positives:** Phase D now mounts the
+  separate `/boot` partition (partman LVM recipe) before auditing, so
+  kernel `.list` payload entries resolve; missing dpkg conffiles (and
+  directories holding only conffiles) are WARN not FAIL; template unit
+  instances (`getty@tty1.service`) resolve to their `getty@.service`
+  template across the `systemd.unit(5)` search path.
+- **Dangling installer launcher:** `sigmaos-debian-installer.desktop`
+  (shipped via `includes.chroot`) pointed at
+  `/usr/sbin/debian-installer-launcher`, which is not carried into
+  installed systems. The first-boot extras unit now removes it,
+  guarded by `[ -d /run/live/medium ]` so the live image keeps the
+  "Install SigmaOS" menu entry.
+
 ## [2026-12-28] — Debian installer e2e regression fixes
 
 ### Fixed
