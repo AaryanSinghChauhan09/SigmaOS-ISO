@@ -6,6 +6,25 @@ All notable changes to SigmaOS-ISO are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2026-12-29] — Debian installer e2e fully green (BIOS + UEFI)
+
+### Added
+- **End-to-end verification:** `debian-installer-e2e.yml` run
+  `52480215515` passed both firmware legs on the keyring-enabled ISO
+  (build run `52447141311`, `sigmaos-debian-rolling`, detached GPG
+  signature verified): unattended install → installed filesystem
+  verify → installed-system serial boot → first-boot
+  `sigmaos-debian-extras.service` installing `sigmaos-base` from the
+  signed `trixie-sigmaos` overlay → installed-component smoke check
+  (0 failures; BIOS 1482 packages, UEFI 1490).
+
+### Fixed
+- **Phase D `/boot` resolution:** the fstab awk lookup did not skip
+  comment lines, so a `# /boot ...` comment yielded mount spec `#` and
+  the separate `/boot` partition was never mounted for the smoke
+  check — every `linux-image` `/boot/*` payload false-failed. Now
+  guarded with `!/^#/`, matching Phase B.
+
 ## [2026-12-29] — Installed-component smoke check + launcher cleanup
 
 ### Fixed

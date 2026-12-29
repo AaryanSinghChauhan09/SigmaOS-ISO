@@ -1,5 +1,16 @@
 # SigmaOS-ISO Status and Development Rules
 
+> Updated 2026-12-29: **debian-installer-e2e fully green — run
+> 52480215515 passed both BIOS and UEFI legs end-to-end** (Phase A
+> unattended install, Phase B installed filesystem, Phase C installed
+> boot to login, Phase D first-boot `sigmaos-base` install +
+> installed-component smoke check) on the keyring-enabled ISO built by
+> run 52447141311 (commit `bcb688b`, snapshot 20261220T000000Z, detached
+> GPG signature verified). Earlier same-day run 52474048235 proved the
+> grub fix (install/boot green on both legs) and exposed a Phase D
+> harness bug — fstab comment lines matched the `/boot` awk lookup —
+> fixed in `8293e70`.
+>
 > Updated 2026-12-28: installer-e2e regression root-caused and fixed —
 > (1) `shim-signed`/`grub-efi-amd64-signed` removed from the live package
 > list (they belong only in the El Torito image; in the rootfs they make
@@ -94,16 +105,23 @@ Debian-edition readiness checklist (verify each with CI evidence before
 claiming "ready to use"; process modeled on Debian's install/upgrade/
 security release gates):
 
-1. **Installer e2e green:** `debian-installer-e2e.yml` must pass Phase A
-   (unattended install), Phase B (installed filesystem), and Phase C
-   (installed system reaches serial login). Phase A completes unattended
-   end-to-end and the full workflow is green: run 50845221369 succeeded
-   (6h34m) after fixes for `-cdrom` media attach (PR #6), preseed owner
-   syntax `d-i passwd/root-login` (PR #10), GRUB boot-device preseeding,
-   and reboot-signal completion detection (PR #13). The UEFI path is
-   green too: run `51259805934` passed all phases under OVMF
-   (`firmwares='["uefi"]'` matrix leg), so both BIOS and UEFI installer
-   coverage exist and run every dispatch/schedule.
+1. **Installer e2e green — DONE 2026-12-29:** `debian-installer-e2e.yml`
+   run `52480215515` passed **both firmware legs end-to-end** — Phase A
+   (unattended install), Phase B (installed filesystem), Phase C
+   (installed system reaches serial login), and Phase D (first-boot
+   `sigmaos-debian-extras.service` installs `sigmaos-base` from the
+   signed `trixie-sigmaos` overlay + installed-component smoke check:
+   0 failures on both legs — BIOS 1482 packages / 144151 payload files,
+   UEFI 1490 packages / 144239 payload files (UEFI additionally pulls
+   `grub-efi-amd64-signed`+`shim-signed` via apt). BIOS leg
+   08:17→09:03Z, UEFI leg
+   08:17→09:05Z. Historical context: run `50845221369` (6h34m) fixed
+   `-cdrom` media attach (PR #6), preseed owner syntax (PR #10), GRUB
+   boot-device preseeding, reboot-signal detection (PR #13); UEFI
+   coverage proven by `51259805934`/`51264858658`; the 2026-12-28
+   grub-protected-package regression was fixed by `6ee5db1` (signed
+   grub chain kept out of the live rootfs) and the Phase D `/boot`
+   fstab-comment awk bug by `8293e70`.
 2. **Overlay repo live — SIGNED:** `SigmaOS-pkgs-deb` published its
    first `trixie-sigmaos` repo to GitHub Pages —
    `https://aaryansinghchauhan09.github.io/SigmaOS-pkgs-deb/` serves
@@ -116,9 +134,11 @@ security release gates):
    ships in the pool, and apt `signed-by` resolution was verified
    end-to-end in clean trixie. `SIGMAOS_DEB_REPO_URL` repo variable is
    set; `SIGMAOS_ARCHIVE_KEYRING_B64` + `SIGMAOS_GPG_KEY_FILE`
-   secrets are configured on this repo, and the keyring-enabled ISO
-   rebuild is dispatched so `sigmaos-debian-extras.service` can
-   `apt install sigmaos-base` on first boot.
+   secrets are configured on this repo. **Verified end-to-end
+   2026-12-29:** keyring-enabled ISO (build run `52447141311`, published
+   to `sigmaos-debian-rolling` with `.sig`) installs `sigmaos-base` on
+   first boot via `sigmaos-debian-extras.service` — Phase D of e2e run
+   `52480215515` green on both firmware legs.
 3. **GPG signing custody — DONE:** `SIGMAOS_GPG_KEY_FILE` is configured
    (offline master key `5D84C58B…F8871302` imported in CI); release
    ISOs now carry detached `.sig` signatures.
@@ -149,9 +169,10 @@ security release gates):
    (both `bios` and `uefi` legs green in one dispatch).
 6. **Upgrade path:** ~~document and test~~ — policy documented in
    `wiki/Support.md` (snapshot pin, update mechanisms, recovery,
-   installer scope, hardware matrix). Remaining: exercise
-   previous-point-release → current `apt dist-upgrade` with the
-   overlay enabled on an installed system.
+   installer scope, hardware matrix); `SigmaOS-pkgs-deb` repo-install
+   upgrade `0.1.0-1→0.1.0-2` verified via `repo-install.sh`. Remaining:
+   exercise previous-point-release → current `apt dist-upgrade` with
+   the overlay enabled on an installed system.
 7. Keep Wiki pages synchronized after the hosted Wiki is initialized.
 8. Expand hardware claims only with reproducible test evidence.
 
@@ -160,9 +181,9 @@ security release gates):
 ## What's next
 
 - **Declared maturity:** `Beta`
-- **Next milestone:** Verify keyring-enabled ISO rebuild (run 52116014319) installs sigmaos-base on first boot; then upgrade-path test and physical-hardware matrix verification — support/upgrade/hardware policy documented in wiki/Support.md
-- **Test evidence:** Arch live image and installer full-install QEMU e2e green on both firmware paths (BIOS run 50845221369, UEFI runs 51259805934 and 51264858658 matrix); Debian trixie live image reaches SIGMAOS_LIVE_CREDENTIAL_READY in QEMU; reproducible builds byte-identical (run 51010218156); Debian unattended install -> filesystem verify -> installed-system boot phases green; Debian profile pinned to snapshot 20261220T000000Z
-- Declared next milestone: Verify keyring-enabled ISO rebuild (run 52116014319) installs sigmaos-base on first boot; then upgrade-path test and physical-hardware matrix verification — support/upgrade/hardware policy documented in wiki/Support.md
+- **Next milestone:** physical-hardware install/update/recovery validation matrix + installed-system `apt dist-upgrade` exercise (installer e2e green 2026-12-29, run 52480215515; support/upgrade/hardware policy in wiki/Support.md)
+- **Test evidence:** Arch live image and installer full-install QEMU e2e green on both firmware paths (BIOS run 50845221369, UEFI runs 51259805934 and 51264858658 matrix); Debian trixie live image reaches SIGMAOS_LIVE_CREDENTIAL_READY in QEMU; reproducible builds byte-identical (run 51010218156); **Debian unattended install → filesystem verify → installed boot → first-boot sigmaos-base install → smoke check green on BOTH BIOS and UEFI (run 52480215515, ISO build 52447141311)**; Debian profile pinned to snapshot 20261220T000000Z; release ISO detached GPG signature verified
+- Declared next milestone: physical-hardware install/update/recovery validation matrix + installed-system `apt dist-upgrade` exercise (installer e2e green 2026-12-29, run 52480215515; support/upgrade/hardware policy in wiki/Support.md)
 - Harden edge cases, extend differential tests against the reference behavior, and wire the component into the ISO image / dependent suites.
 - Agent entry points: `AGENTS.md` (rules), `STATUS.md` (current state + fleet connections), `COMPONENT.toml` (contract), `wiki/` (full docs).
 
