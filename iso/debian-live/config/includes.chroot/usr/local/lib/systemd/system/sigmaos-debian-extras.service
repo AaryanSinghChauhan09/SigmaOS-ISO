@@ -15,6 +15,11 @@ ConditionPathExists=!/var/lib/sigmaos-debian-extras.done
 
 [Service]
 Type=oneshot
+# Unattended install: the live image ships files that overlap the debs'
+# conffiles (e.g. /etc/xdg/autostart/sigmaos-live-credential.desktop), so
+# dpkg would otherwise stop on a conffile prompt with no tty. Keep the
+# existing file and never block on debconf questions.
+Environment=DEBIAN_FRONTEND=noninteractive
 # Installed systems inherit the live image's /etc/apt/sources.list, whose
 # first entry points at the live medium (file:/run/live/medium). That path
 # does not exist after install, so `apt-get update` fails hard
@@ -24,7 +29,7 @@ Type=oneshot
 # is skipped while booted from the live medium, where the source is valid.
 ExecStartPre=/bin/sh -c "[ -d /run/live/medium ] || sed -i -e '/run\\/live\\/medium/d' -e '/^deb .*cdrom:/d' /etc/apt/sources.list 2>/dev/null || true"
 ExecStart=/usr/bin/apt-get update
-ExecStart=/usr/bin/apt-get install -y sigmaos-base
+ExecStart=/usr/bin/apt-get install -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold sigmaos-base
 ExecStartPost=/usr/bin/touch /var/lib/sigmaos-debian-extras.done
 
 [Install]
