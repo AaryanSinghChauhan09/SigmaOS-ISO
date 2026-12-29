@@ -743,6 +743,7 @@ done
 # (kernel images) resolve; Phase B already proved the layout via fstab.
 BOOT_D=""
 boot_spec="$(sudo awk '$2 == "/boot" {print $1; exit}' "$MNT/etc/fstab" 2>/dev/null)"
+echo "Phase D: /boot fstab spec: '${boot_spec:-<none>}'"
 if [[ -n "$boot_spec" ]]; then
     boot_dev=""
     case "$boot_spec" in
@@ -751,12 +752,28 @@ if [[ -n "$boot_spec" ]]; then
         *) boot_dev="$(sudo findfs "UUID=$boot_spec" 2>/dev/null \
                 || sudo findfs "LABEL=$boot_spec" 2>/dev/null || true)" ;;
     esac
+    # losetup -P partition nodes can lag udev briefly; retry resolution.
+    for _ in 1 2 3 4 5; do
+        [[ -n "$boot_dev" && -b "$boot_dev" ]] && break
+        sleep 2
+        case "$boot_spec" in
+            /dev/*) : ;;
+            UUID=*|LABEL=*) boot_dev="$(sudo findfs "$boot_spec" 2>/dev/null || true)" ;;
+            *) boot_dev="$(sudo findfs "UUID=$boot_spec" 2>/dev/null \
+                    || sudo findfs "LABEL=$boot_spec" 2>/dev/null || true)" ;;
+        esac
+    done
+    echo "Phase D: /boot device: '${boot_dev:-<unresolved>}'"
     if [[ -n "$boot_dev" && -b "$boot_dev" ]]; then
         sudo mkdir -p "$MNT/boot"
-        if sudo mount "$boot_dev" "$MNT/boot" 2>/dev/null; then
+        if sudo mount "$boot_dev" "$MNT/boot"; then
             BOOT_D="$boot_dev"
             echo "mounted /boot partition $boot_dev at $MNT/boot for smoke check"
+        else
+            echo "warning: could not mount /boot partition $boot_dev" >&2
         fi
+    else
+        echo "warning: could not resolve /boot device '$boot_spec'" >&2
     fi
 fi
 
