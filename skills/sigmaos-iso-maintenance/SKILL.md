@@ -76,7 +76,38 @@ Compare this component against open-source operating system equivalents. Never s
 | Debian (live-build, mmdebstrap) | Debian live image build | Partial | Cross-arch QEMU staging, reproducible builds | Complete ISO-build integration |
 | NixOS (nixos-rebuild, flakes) | Atomic generation rollback | SigmaOS-generations partial | Complete bootloader hook | Add bootloader rollback integration |
 
-## 5. Verification Gate (before any commit)
+## 5. Installer/Boot E2E Debugging Playbook (learned 2026-12-28/29)
+
+When `debian-installer-e2e` (or any QEMU install/boot gate) fails, work this
+order before burning another ~45 min CI cycle:
+
+1. **Serial logs first.** `gh run view <id> --log` + download the
+   `*-serial-*` artifacts. d-i runs under ncurses — package names/errors
+   rarely appear; grep for phase markers (`Phase A/B/C/D`), `Err:`,
+   `dpkg:`, `grub`, and the smoke-check `FAIL`/`WARN` lines.
+2. **RAM forensics when logs are inconclusive.** Boot the ISO locally under
+   QEMU+KVM with `-serial file:...` and a QEMU monitor socket; at the failure
+   point run `pmemsave <addr> <size> <file>` and `strings`/`grep -a` the dump
+   for dpkg errors — this is how the grub purge dep conflict
+   (`shim-signed depends on grub-efi-amd64-bin`, `grub-efi-amd64-signed:
+   protected package`) was proven.
+3. **Read the live-build/live-installer source before guessing.** Package
+   placement is stage-dependent: `binary_grub-efi` installs the signed boot
+   chain *transiently* after `binary_rootfs` seals squashfs — listing those
+   packages in `*.list.chroot` pollutes the d-i target. Check
+   `/usr/share/live/build/` (or the live-build source) for what each stage
+   does to the rootfs vs the El Torito image.
+4. **Static-audit the mounted target.** Loop-mount the installed disk's root
+   LV (+ separate `/boot` partition — partman LVM recipe), then audit
+   `/var/lib/dpkg/{status,info/*.list,*.conffiles}`, `/etc/systemd/system/*.wants`,
+   and `.desktop` `Exec=` targets. This is what `installed_component_smoke.sh`
+   automates — its false-positive classes are documented above.
+5. **Reproduce locally before pushing.** KVM is available on the dev host;
+   `scripts/ci/qemu_debian_install_e2e.sh` runs standalone with sudo. A local
+   run gives you the actual disk image for `debugfs`/`mount` inspection that
+   CI artifacts never include.
+
+## 6. Verification Gate (before any commit)
 
 ```sh
 bash -n <script.sh>
@@ -88,7 +119,7 @@ For `[contract]` (`provides` / `depends_on`) changes, also run:
 make verify   # in sigmaos-work/SigmaOS/
 ```
 
-## 6. Fleet Sync Requirements
+## 7. Fleet Sync Requirements
 
 - Keep `COMPONENT.toml` truthful: `description` must not be a placeholder, `provides` and `depends_on` must be accurate.
 - Keep `AGENTS.md` current — must reference this skill and build/test commands.
@@ -97,7 +128,7 @@ make verify   # in sigmaos-work/SigmaOS/
 - Keep `STATUS.md` dated and accurate.
 - Run `make verify` in `sigmaos-work/SigmaOS/` when `[contract]` fields change.
 
-## 7. How to Apply This Skill
+## 8. How to Apply This Skill
 
 AI agents must load this skill before modifying `SigmaOS-ISO`:
 
