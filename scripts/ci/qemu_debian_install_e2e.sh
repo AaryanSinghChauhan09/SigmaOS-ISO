@@ -738,9 +738,32 @@ done
 # mounted, audit every installed package's payload, .desktop Exec targets,
 # and enabled systemd units. Catches "menu item/launcher → missing binary"
 # and broken payloads without booting the system again.
+# /boot lives on its own partition outside the root LV (partman LVM
+# recipe). Mount it for the smoke check so /boot payload entries
+# (kernel images) resolve; Phase B already proved the layout via fstab.
+BOOT_D=""
+boot_spec="$(sudo awk '$2 == "/boot" {print $1; exit}' "$MNT/etc/fstab" 2>/dev/null)"
+if [[ -n "$boot_spec" ]]; then
+    boot_dev=""
+    case "$boot_spec" in
+        /dev/*) boot_dev="$boot_spec" ;;
+        UUID=*|LABEL=*) boot_dev="$(sudo findfs "$boot_spec" 2>/dev/null || true)" ;;
+        *) boot_dev="$(sudo findfs "UUID=$boot_spec" 2>/dev/null \
+                || sudo findfs "LABEL=$boot_spec" 2>/dev/null || true)" ;;
+    esac
+    if [[ -n "$boot_dev" && -b "$boot_dev" ]]; then
+        sudo mkdir -p "$MNT/boot"
+        if sudo mount "$boot_dev" "$MNT/boot" 2>/dev/null; then
+            BOOT_D="$boot_dev"
+            echo "mounted /boot partition $boot_dev at $MNT/boot for smoke check"
+        fi
+    fi
+fi
+
 echo "Phase D: installed-component smoke check"
 bash "$(dirname "$0")/installed_component_smoke.sh" "$MNT" \
     --expect "sigmaos-base,sigmaos-changelog,sigmaos-doctor,sigmaos-welcome,sigmaos-live-credentials"
+if [[ -n "$BOOT_D" ]]; then sudo umount "$MNT/boot" || true; fi
 sudo umount "$MNT"
 [[ -n "$VG_NAME" ]] && sudo vgchange -an "$VG_NAME" >/dev/null 2>&1 || true
 sudo losetup -d "$LOOP"; LOOP=""

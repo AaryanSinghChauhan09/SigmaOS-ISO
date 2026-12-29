@@ -84,6 +84,11 @@ while IFS= read -r line; do
                 cur_pkg=""
                 continue
             fi
+            # Conffiles are admin-mutable by definition (dpkg may leave them
+            # absent after admin removal or never write them), so a missing
+            # conffile is drift, not payload corruption — warn, don't fail.
+            conf_files="$(find "$INFO" -maxdepth 1 \( -name "$cur_pkg.conffiles" -o -name "${cur_pkg}:*.conffiles" \) 2>/dev/null)"
+            conf="$(printf '%s\n' "$conf_files" | while IFS= read -r cf; do [ -n "$cf" ] && cat "$cf"; done)"
             while IFS= read -r f; do
                 [ -n "$f" ] || continue
                 case "$f" in /*) ;; *) continue ;; esac
@@ -94,7 +99,15 @@ while IFS= read -r line; do
                     # hard integrity failure.
                     case "$f" in
                         /var/*) warn=$((warn+1)); report WARN "missing runtime path: $cur_pkg -> $f" ;;
-                        *)      fail=$((fail+1)); report FAIL "missing payload: $cur_pkg -> $f" ;;
+                        *)
+                            # Conffile itself, or a directory that only
+                            # holds conffiles (dpkg drops emptied dirs).
+                            if printf '%s\n' "$conf" | grep -qxF "$f" \
+                                || printf '%s\n' "$conf" | awk -v p="$f/" 'index($0,p)==1{f=1} END{exit !f}'; then
+                                warn=$((warn+1)); report WARN "missing conffile: $cur_pkg -> $f"
+                            else
+                                fail=$((fail+1)); report FAIL "missing payload: $cur_pkg -> $f"
+                            fi ;;
                     esac
                 }
             done < <(printf '%s\n' "$lists" | while IFS= read -r lf; do [ -n "$lf" ] && cat "$lf"; done)
@@ -144,9 +157,16 @@ if [ -d "$MNT/etc/systemd/system" ]; then
         # SigmaOS-shipped units), so search rather than trusting one root.
         unit="$(basename "$link")"
         checked_units=$((checked_units+1))
+        # Template instances (getty@tty1.service) are backed by the template
+        # unit file (getty@.service) — check the instance name first, then
+        # the template name across the systemd.unit(5) search path.
+        cands=("$unit")
+        case "$unit" in *@*.service) cands+=("${unit%%@*}@.service") ;; esac
         unit_path=""
-        for d in "${UNIT_DIRS[@]}"; do
-            [ -f "$d/$unit" ] && { unit_path="$d/$unit"; break; }
+        for cand in "${cands[@]}"; do
+            for d in "${UNIT_DIRS[@]}"; do
+                [ -f "$d/$cand" ] && { unit_path="$d/$cand"; break 2; }
+            done
         done
         if [ ! -f "$unit_path" ]; then
             fail=$((fail+1))

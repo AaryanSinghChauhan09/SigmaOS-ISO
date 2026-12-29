@@ -28,6 +28,11 @@ Environment=DEBIAN_FRONTEND=noninteractive
 # strip here so installs done without the preseed still work. The strip
 # is skipped while booted from the live medium, where the source is valid.
 ExecStartPre=/bin/sh -c "[ -d /run/live/medium ] || sed -i -e '/run\\/live\\/medium/d' -e '/^deb .*cdrom:/d' /etc/apt/sources.list 2>/dev/null || true"
+# The "Install SigmaOS" launcher only makes sense on the live medium: the
+# debian-installer-launcher package is not carried into installed systems,
+# so the .desktop shipped via includes.chroot would point at a missing
+# binary after install. Drop it on first boot (kept on the live image).
+ExecStartPre=/bin/sh -c "[ -d /run/live/medium ] || rm -f /usr/share/applications/sigmaos-debian-installer.desktop"
 ExecStart=/usr/bin/apt-get update
 ExecStart=/usr/bin/apt-get install -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold sigmaos-base
 ExecStartPost=/usr/bin/touch /var/lib/sigmaos-debian-extras.done
