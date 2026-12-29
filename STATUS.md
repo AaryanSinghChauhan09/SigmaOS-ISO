@@ -170,9 +170,17 @@ security release gates):
 6. **Upgrade path:** ~~document and test~~ — policy documented in
    `wiki/Support.md` (snapshot pin, update mechanisms, recovery,
    installer scope, hardware matrix); `SigmaOS-pkgs-deb` repo-install
-   upgrade `0.1.0-1→0.1.0-2` verified via `repo-install.sh`. Remaining:
-   exercise previous-point-release → current `apt dist-upgrade` with
-   the overlay enabled on an installed system.
+   upgrade `0.1.0-1→0.1.0-2` verified via `repo-install.sh`. **Installed-
+   system upgrade verified 2026-12-29:** debootstrap of the pinned
+   snapshot `20261220T000000Z` repointed to current trixie +
+   `trixie-sigmaos`/`trixie-sigmaos-security` overlay — `apt-get update`
+   verified `InRelease` for both overlay suites, `apt-get dist-upgrade`
+   applied pending security updates (openssl 3.5.9→3.5.10, passwd,
+   login.defs, libssl3t64), and post-upgrade `apt-get install
+   sigmaos-base sigmaos-doctor` succeeded from the signed overlay.
+   Remaining: exercise the next Debian point-release → current
+   `apt dist-upgrade` once a newer point release exists (trixie is
+   current today, so no older→newer point-release pair is available).
 7. Keep Wiki pages synchronized after the hosted Wiki is initialized.
 8. Expand hardware claims only with reproducible test evidence.
 
@@ -181,9 +189,9 @@ security release gates):
 ## What's next
 
 - **Declared maturity:** `Beta`
-- **Next milestone:** physical-hardware install/update/recovery validation matrix + installed-system `apt dist-upgrade` exercise (installer e2e green 2026-12-29, run 52480215515; support/upgrade/hardware policy in wiki/Support.md)
+- **Next milestone:** physical-hardware install/update/recovery validation matrix (installer e2e green 2026-12-29 run 52480215515; installed-system snapshot→current dist-upgrade verified; support/upgrade/hardware policy in wiki/Support.md)
 - **Test evidence:** Arch live image and installer full-install QEMU e2e green on both firmware paths (BIOS run 50845221369, UEFI runs 51259805934 and 51264858658 matrix); Debian trixie live image reaches SIGMAOS_LIVE_CREDENTIAL_READY in QEMU; reproducible builds byte-identical (run 51010218156); **Debian unattended install → filesystem verify → installed boot → first-boot sigmaos-base install → smoke check green on BOTH BIOS and UEFI (run 52480215515, ISO build 52447141311)**; Debian profile pinned to snapshot 20261220T000000Z; release ISO detached GPG signature verified
-- Declared next milestone: physical-hardware install/update/recovery validation matrix + installed-system `apt dist-upgrade` exercise (installer e2e green 2026-12-29, run 52480215515; support/upgrade/hardware policy in wiki/Support.md)
+- Declared next milestone: physical-hardware install/update/recovery validation matrix (installer e2e green 2026-12-29 run 52480215515; installed-system snapshot→current dist-upgrade verified; support/upgrade/hardware policy in wiki/Support.md)
 - Harden edge cases, extend differential tests against the reference behavior, and wire the component into the ISO image / dependent suites.
 - Agent entry points: `AGENTS.md` (rules), `STATUS.md` (current state + fleet connections), `COMPONENT.toml` (contract), `wiki/` (full docs).
 
