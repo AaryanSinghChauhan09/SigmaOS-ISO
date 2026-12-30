@@ -6,6 +6,23 @@ All notable changes to SigmaOS-ISO are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2026-12-30] — Installed-system overlay source via preseed late_command
+
+### Fixed
+- `build_debian_live.sh`: the overlay apt source is now ALSO injected
+  into the installed system via the d-i `preseed/late_command`
+  (merged with the existing live-medium/cdrom cleanup in the per-build
+  WORK_ROOT copy of `preseed.cfg`). The installer e2e caught
+  `sigmaos.list` missing on the installed disk: live-build's copy of
+  `includes.chroot/etc/apt/sources.list.d/*.list` does not reliably
+  propagate through the d-i install path (deb822 `.sources` entries
+  did propagate on the Dec-29 run; one-line `.list` did not). The
+  late_command writes `sigmaos.list` deterministically in-target at
+  end of install, so the installed system always gets both
+  `trixie-sigmaos` suites with the `signed-by=` keyring reference.
+  The checked-in `preseed.cfg` is unchanged; non-overlay builds are
+  unaffected.
+
 ## [2026-12-30] — Debian overlay apt-source fix for live-build chroot
 
 ### Fixed

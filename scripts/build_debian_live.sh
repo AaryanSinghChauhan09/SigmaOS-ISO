@@ -227,6 +227,37 @@ EOF
     echo "SIGMAOS_ARCHIVE_KEYRING=$(basename "$keyring_src")"
   } >> "$WORK_ROOT/config/includes.chroot/etc/sigmaos-release"
 
+  # The live image's sources.list.d does not reliably reach the installed
+  # system (d-i's copy semantics differ between deb822 .sources and one-line
+  # .list entries — the installer e2e caught sigmaos.list missing on the
+  # installed disk). Inject the overlay source deterministically via the
+  # preseed late_command instead: it runs in-target at the end of install.
+  # Merge with the existing late_command (live-medium/cdrom cleanup) by
+  # rewriting that single line in the per-build WORK_ROOT copy only — the
+  # checked-in preseed.cfg stays untouched for non-overlay builds.
+  preseed_dst="$WORK_ROOT/config/includes.installer/preseed.cfg"
+  [[ -f "$preseed_dst" ]] || { echo "preseed.cfg missing under WORK_ROOT config" >&2; exit 1; }
+  late_cmd="d-i preseed/late_command string in-target sh -c 'sed -i -e \"/run\\/live\\/medium/d\" -e \"/^deb .*cdrom:/d\" /etc/apt/sources.list; printf \"%s\\n\" \"deb [signed-by=/usr/share/keyrings/sigmaos-archive-keyring.gpg] $SIGMAOS_DEB_REPO_URL trixie-sigmaos main\" \"deb [signed-by=/usr/share/keyrings/sigmaos-archive-keyring.gpg] $SIGMAOS_DEB_REPO_URL trixie-sigmaos-security main\" > /etc/apt/sources.list.d/sigmaos.list'"
+  grep -q '^d-i preseed/late_command ' "$preseed_dst" || {
+    echo "preseed.cfg has no late_command line to extend" >&2; exit 1; }
+  # Replace every late_command line (there must be exactly one) with the
+  # merged command; fail loudly if the file shape is unexpected.
+  late_count="$(grep -c '^d-i preseed/late_command ' "$preseed_dst")"
+  [[ "$late_count" == "1" ]] || { echo "expected exactly 1 preseed late_command, found $late_count" >&2; exit 1; }
+  # Pure-bash rewrite (the trixie-slim build container has no python3/awk
+  # guarantee); ENVIRON-free so backslash escapes in late_cmd survive.
+  preseed_tmp="$preseed_dst.tmp.$$"
+  while IFS= read -r _line; do
+    case "$_line" in
+      "d-i preseed/late_command "*) printf '%s\n' "$late_cmd" ;;
+      *) printf '%s\n' "$_line" ;;
+    esac
+  done < "$preseed_dst" > "$preseed_tmp"
+  mv "$preseed_tmp" "$preseed_dst"
+  grep -q 'trixie-sigmaos-security main' "$preseed_dst" || {
+    echo "failed to inject overlay source into preseed late_command" >&2; exit 1; }
+  echo "preseed late_command extended: installed system gets sigmaos.list overlay source"
+
   # The trixie-sigmaos overlay is signed (InRelease + sigmaos-archive-keyring).
   # live-build fetches apt lists at chroot_archives — before includes.chroot
   # is copied — so the build needs its own source entry via config/archives.
