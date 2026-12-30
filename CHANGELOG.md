@@ -6,6 +6,19 @@ All notable changes to SigmaOS-ISO are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2026-12-30] — Installer e2e preseed late_command carries overlay source
+
+### Fixed
+- `scripts/ci/qemu_debian_install_e2e.sh` + `debian-installer-e2e.yml`:
+  the e2e boots d-i with `preseed/url=` pointing at a generated
+  `preseed-ci.cfg`, so the media's shipped preseed — including the
+  build-time `sigmaos.list` injection — is never consulted, and debconf
+  keeps only the last `late_command` value. The generated preseed now
+  emits a single merged `late_command` (live-medium/cdrom strip +
+  `sigmaos.list` write when `SIGMAOS_DEB_REPO_URL` is set, passed from
+  repo vars). Fixes the recurring Phase B "sigmaos.list missing"
+  failure; Phase B also lists installed `sources.list.d/` on failure.
+
 ## [2026-12-30] — Installed-system overlay source via preseed late_command
 
 ### Fixed
