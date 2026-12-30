@@ -12,7 +12,13 @@
 set -euo pipefail
 
 binfmt_dir=/proc/sys/fs/binfmt_misc
-[[ -d "$binfmt_dir" ]] || {
+if [[ ! -e "$binfmt_dir/register" ]]; then
+	# binfmt_misc may be unmounted inside a fresh privileged container.
+	if [[ -d "$binfmt_dir" ]] && [[ "$(id -u)" -eq 0 ]]; then
+		mount -t binfmt_misc binfmt_misc "$binfmt_dir" 2>/dev/null || true
+	fi
+fi
+[[ -e "$binfmt_dir/register" ]] || {
 	echo "binfmt_misc is not mounted; run: mount -t binfmt_misc binfmt_misc $binfmt_dir" >&2
 	exit 1
 }
