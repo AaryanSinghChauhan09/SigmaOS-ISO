@@ -91,4 +91,5 @@ p7zip-full
 # ── System tools ─────────────────────────────────────────────────────────────
 htop
 rsync
+jq
 openssh-client
