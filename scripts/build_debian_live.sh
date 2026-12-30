@@ -243,8 +243,12 @@ deb [trusted=yes] ${SIGMAOS_DEB_REPO_URL} trixie-sigmaos main
 deb [trusted=yes] ${SIGMAOS_DEB_REPO_URL} trixie-sigmaos-security main
 EOF
     pkglist="$WORK_ROOT/config/package-lists/sigmaos.list.chroot"
-    grep -Fxq 'sigmaos-base' "$pkglist" || echo 'sigmaos-base' >> "$pkglist"
-    echo "SigmaOS Debian overlay enabled: $SIGMAOS_DEB_REPO_URL (sigmaos-base added to live package list)"
+    # sigmaos-tor pulls the Debian tor daemon via Depends, giving the live
+    # image a running Tor service plus the SigmaOS controller CLI.
+    for pkg in sigmaos-base sigmaos-tor; do
+      grep -Fxq "$pkg" "$pkglist" || echo "$pkg" >> "$pkglist"
+    done
+    echo "SigmaOS Debian overlay enabled: $SIGMAOS_DEB_REPO_URL (sigmaos-base, sigmaos-tor added to live package list)"
   else
     echo "SigmaOS Debian overlay sources shipped for $DEBIAN_ARCH, but component debs are amd64-only — sigmaos-base not added to package list" >&2
   fi
