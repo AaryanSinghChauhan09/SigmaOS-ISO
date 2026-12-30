@@ -142,3 +142,16 @@ Load: skills/sigmaos-iso-maintenance/SKILL.md   (alternate path)
 ```
 
 For domain-specific rules (Debian packaging, kernel development, desktop GUI, network protocols, security/auth, storage/filesystem), also load the matching domain skill from `~/.agents/skills/`.
+
+## Debian-Derived Discipline (ISO Track)
+
+- **live-build contract**: `lb config`/`lb build`/`lb clean` — Debian's official live image builder; `auto/config` + `config/includes.chroot/` + `config/hooks/` + `config/package-lists/`; `--distribution trixie`/`--architectures amd64`/`--archive-areas main contrib non-free non-free-firmware`.
+- **Debian live image variants**: `standard` (GNOME?), `gnome`, `kde`, `xfce`, `lxde`, `lxqt`, `mate`, `cinnamon`, `i3`, `none` — `debian-live-<variant>-<arch>-<date>.iso`; `live-build` `--debian-installer live|none|cdrom` controls installer inclusion.
+- **debian-installer integration**: `d-i` components (`partman`, `pkgsel`, `apt-setup`, `finish-install`) live on the ISO's second partition/volume; `--debian-installer live` boots d-i from RAM; `preseed/file` injects answers.
+- **ISO hybrid boot**: `isohybrid`/`xorriso` produce BIOS+UEFI bootable images; `EFI/` partition for UEFI; `isolinux` for BIOS; `syslinux` configs in `boot/syslinux/`; `grub` for UEFI.
+- **Debian CD image tools**: `debian-cd`/`cdimage`/`simple-cdd`/`fai-cd`/`live-build`/`vmdebootstrap` — `live-build` is the maintained path; `cdimage`/`simple-cdd` are legacy.
+- **Reproducible builds**: `SOURCE_DATE_EPOCH` pinned; `xorriso` `--modification-date`/`--volume-date`; `diffoscope` compares two builds; Debian reproducible-builds project verifies ISO byte-identity.
+- **Signing**: `gpg --detach-sign SHA256SUMS` + `.sig`; `debsums`/`debian-keyring` for verification; `shasum -c SHA256SUMS` on downloaded image.
+- **Debian cloud images**: `genericcloud`/`nocloud`/`openstack`/`ec2`/`azure`/`gce` variants — `cloud-init` preinstalled; `nocloud` uses `cidata` labeled volume for config drive.
+- **SigmaOS Debian ISO**: `SigmaOS-ISO/scripts/build_debian_live.sh` uses live-build; `iso/debian-live/` config; overlay debs from `trixie-sigmaos` suite installed into chroot — verify `sigmaos-base` metapackage resolves.
+- **Size budget**: Debian live images ~1-4GB; `apt-get clean`/`rm -rf /var/cache/apt` in chroot hooks reduces size; `squashfs` compression `-comp xz -Xbcj` for final image.
