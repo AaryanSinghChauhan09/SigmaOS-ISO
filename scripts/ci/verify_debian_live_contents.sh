@@ -40,7 +40,9 @@ unsquashfs -f -d "$root" "$squashfs" \
 	usr/share/applications/sigmaos-doctor.desktop \
 	usr/share/applications/sigmaos-debian-installer.desktop \
 	etc/apt/sources.list.d/sigmaos-debian-trixie.sources \
+	etc/apt/sources.list.d \
 	etc/apt/apt.conf.d/50sigmaos-unattended-upgrades \
+	var/lib/dpkg/status \
 	etc/sigmaos-release >/dev/null
 
 service="$root/usr/local/lib/systemd/system/sigmaos-live-credentials.service"
@@ -91,4 +93,20 @@ grep -q 'origin=SigmaOS,codename=trixie-sigmaos-security' \
 	echo "unattended-upgrades missing SigmaOS security origin" >&2
 	exit 1
 }
+
+# SigmaOS Debian overlay: when SIGMAOS_DEB_REPO_URL was set for the build,
+# the chroot package list gains sigmaos-base + sigmaos-tor, so the squashfs
+# must contain their payloads — and sigmaos-tor's Depends: tor must have
+# pulled the Debian tor daemon along. The shipped sources entry is
+# etc/apt/sources.list.d/sigmaos.list; its absence means a non-overlay
+# build where none of this applies.
+if [[ -f "$root/etc/apt/sources.list.d/sigmaos.list" ]]; then
+	for pkg in sigmaos-base sigmaos-tor tor; do
+		grep -q "^Package: ${pkg}$" "$root/var/lib/dpkg/status" || {
+			echo "overlay build is missing installed package: ${pkg}" >&2
+			exit 1
+		}
+	done
+	echo "Debian overlay verified: sigmaos-base, sigmaos-tor, and tor daemon installed."
+fi
 echo "Debian live ISO contains the credential service, enablement links, overlay security origin, and account tools."
