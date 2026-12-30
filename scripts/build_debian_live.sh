@@ -223,17 +223,11 @@ EOF
     echo "SIGMAOS_ARCHIVE_KEYRING=$(basename "$keyring_src")"
   } >> "$WORK_ROOT/config/includes.chroot/etc/sigmaos-release"
 
-  # Wire the overlay into the live-build chroot too, so sigmaos-* packages
-  # can be installed into the image itself. The published trixie-sigmaos
-  # repo is currently unsigned, so the chroot-side entry uses trusted=yes;
-  # the installed system still verifies via the keyring + Signed-By entry
-  # above. Component debs are amd64/all only — skip non-amd64 arches.
+  # The trixie-sigmaos overlay is signed (InRelease + sigmaos-archive-keyring),
+  # so the chroot reuses the same deb822 sigmaos-overlay.sources shipped via
+  # includes.chroot — no second apt source entry, which would conflict on the
+  # Trusted option. Component debs are amd64/all only — skip non-amd64 arches.
   if [[ "$DEBIAN_ARCH" == "amd64" ]]; then
-    mkdir -p "$WORK_ROOT/config/archives"
-    cat > "$WORK_ROOT/config/archives/sigmaos.list.chroot" <<EOF
-deb [trusted=yes] ${SIGMAOS_DEB_REPO_URL} trixie-sigmaos main
-deb [trusted=yes] ${SIGMAOS_DEB_REPO_URL} trixie-sigmaos-security main
-EOF
     pkglist="$WORK_ROOT/config/package-lists/sigmaos.list.chroot"
     grep -Fxq 'sigmaos-base' "$pkglist" || echo 'sigmaos-base' >> "$pkglist"
     echo "SigmaOS Debian overlay enabled: $SIGMAOS_DEB_REPO_URL (sigmaos-base added to live package list)"
