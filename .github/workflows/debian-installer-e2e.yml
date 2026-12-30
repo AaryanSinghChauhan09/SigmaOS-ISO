@@ -71,6 +71,10 @@ jobs:
       - name: Run unattended install e2e
         env:
           SIGMAOS_E2E_FIRMWARE: ${{ matrix.firmware }}
+          # Same repo URL the live build used — the generated CI preseed
+          # re-injects sigmaos.list via late_command (it overrides the
+          # media's shipped preseed.cfg through preseed/url).
+          SIGMAOS_DEB_REPO_URL: ${{ vars.SIGMAOS_DEB_REPO_URL }}
         run: bash scripts/ci/qemu_debian_install_e2e.sh "${{ steps.iso.outputs.iso }}" out/debian-e2e 5400 900
 
       - name: Upload serial logs on failure

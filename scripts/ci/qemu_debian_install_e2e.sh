@@ -130,8 +130,27 @@ d-i grub-installer/bootdev string /dev/vda
 # whose first entry points at the (now absent) live medium. apt-get update
 # fails fatally on it ("does not have a Release file"), which also breaks
 # first-boot sigmaos-debian-extras.service. Strip dead live/cdrom entries.
-d-i preseed/late_command string in-target sed -i -e '/run\/live\/medium/d' -e '/^deb .*cdrom:/d' /etc/apt/sources.list
+# NOTE: the late_command itself is emitted AFTER this heredoc — debconf
+# keeps only the last value for a key, and the generated command must be
+# the complete merged form (see below).
 EOF
+
+# late_command override: debconf keeps only the LAST value for a key, so
+# this appended line replaces the shipped preseed's late_command entirely.
+# It must therefore carry the full command — the live-medium/cdrom strip
+# plus, when SIGMAOS_DEB_REPO_URL is set, the sigmaos.list overlay-source
+# write. This mirrors build_debian_live.sh's WORK_ROOT preseed rewrite:
+# the e2e boots d-i with preseed/url= pointing at THIS generated file, so
+# the media's shipped preseed.cfg (with the build-time injection) is never
+# consulted and the overlay source must be re-injected here.
+late_cmd="in-target sh -c 'sed -i -e \"/run\\/live\\/medium/d\" -e \"/^deb .*cdrom:/d\" /etc/apt/sources.list"
+if [[ -n "${SIGMAOS_DEB_REPO_URL:-}" ]]; then
+    late_cmd+="; printf \"%s\\n\" \"deb [signed-by=/usr/share/keyrings/sigmaos-archive-keyring.gpg] $SIGMAOS_DEB_REPO_URL trixie-sigmaos main\" \"deb [signed-by=/usr/share/keyrings/sigmaos-archive-keyring.gpg] $SIGMAOS_DEB_REPO_URL trixie-sigmaos-security main\" > /etc/apt/sources.list.d/sigmaos.list'"
+else
+    late_cmd+="'"
+    echo "warning: SIGMAOS_DEB_REPO_URL unset — preseed will not write sigmaos.list; Phase B will fail on overlay-source check" >&2
+fi
+printf 'd-i preseed/late_command string %s\n' "$late_cmd" >> "$WORK/preseed-ci.cfg"
 
 # --- serve preseed over user-mode networking ---------------------------------
 (cd "$WORK" && python3 -m http.server "$HTTP_PORT" --bind 0.0.0.0 >/dev/null 2>&1) &
@@ -590,10 +609,12 @@ sudo grep -qs 'trixie' "${srcfiles[@]}" \
 # multi-user.target. Without these, installed systems cannot pull
 # sigmaos-* packages or run the first-boot sigmaos-base install.
 ovsrc="$MNT/etc/apt/sources.list.d/sigmaos.list"
-[[ -f "$ovsrc" ]] || {
+if [[ ! -f "$ovsrc" ]]; then
     echo "sigmaos.list missing — image built without SIGMAOS_DEB_REPO_URL" >&2
+    echo "installed /etc/apt/sources.list.d contents:" >&2
+    sudo ls -la "$MNT/etc/apt/sources.list.d/" >&2 || true
     exit 1
-}
+fi
 sudo grep -q 'trixie-sigmaos ' "$ovsrc" \
     || { echo "overlay sources lack trixie-sigmaos suite:" >&2; sudo cat "$ovsrc" >&2; exit 1; }
 sudo grep -q 'trixie-sigmaos-security' "$ovsrc" \
