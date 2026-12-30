@@ -80,6 +80,30 @@ fi
         "$(date -u '+%a, %d %b %Y %H:%M:%S %z')"
 } | gzip -9n > "$ROOTDIR/usr/share/doc/sigmaos-live-credentials/changelog.Debian.gz"
 
+# Minimal manpages — clears lintian no-manual-page (bin→man1, sbin→man8).
+PKG_DESC="$(sed -n 's/^Description: //p' "$DEBIAN/control" | head -1)"
+for _bindir in usr/bin usr/sbin; do
+    [ -d "$ROOTDIR/$_bindir" ] || continue
+    case "$_bindir" in *sbin*) _mansec=8 ;; *) _mansec=1 ;; esac
+    mkdir -p "$ROOTDIR/usr/share/man/man${_mansec}"
+    for _bin in "$ROOTDIR/$_bindir"/*; do
+        [ -f "$_bin" ] || continue
+        _bname="$(basename "$_bin")"
+        {
+            printf '.TH %s %s\n' "$(echo "$_bname" | tr 'a-z' 'A-Z')" "$_mansec"
+            printf '.SH NAME\n%s \\- %s\n' "$_bname" "$PKG_DESC"
+            printf '.SH SYNOPSIS\n.B %s\n.RI [ options ]\n' "$_bname"
+            printf '.SH DESCRIPTION\n%s\n' "$PKG_DESC"
+        } | gzip -9n > "$ROOTDIR/usr/share/man/man${_mansec}/${_bname}.${_mansec}.gz"
+    done
+done
+
+# Normalize permissions — source-tree umask and generated files can leak
+# group/other-writable modes into the .deb (lintian non-standard-*-perm).
+find "$ROOTDIR" -type d -exec chmod 755 {} +
+find "$ROOTDIR" -type f -exec chmod 644 {} +
+find "$ROOTDIR" \( -path '*/bin/*' -o -path '*/sbin/*' \) -type f -exec chmod 755 {} +
+
 dpkg-deb --build -Zxz --root-owner-group "$ROOTDIR" "$OUTPUT/sigmaos-live-credentials_${VERSION}_${ARCH}.deb" >/dev/null
 
 echo "built: $OUTPUT/sigmaos-live-credentials_${VERSION}_${ARCH}.deb"
