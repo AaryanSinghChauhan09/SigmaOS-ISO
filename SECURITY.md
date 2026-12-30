@@ -19,5 +19,5 @@ page for the full policy.
 - Installer scripts and preseed (`installer/`, `airootfs/`,
   `iso/debian-live/config/includes.installer/`)
 - Debian overlay repo tooling (`scripts/build_debian_live.sh` overlay
-  wiring, `sigmaos-overlay.sources`)
+  wiring, `sigmaos.list`)
 - Shipped system tools and their pacman/systemd integration

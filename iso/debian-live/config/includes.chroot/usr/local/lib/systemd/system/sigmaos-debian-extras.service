@@ -3,14 +3,14 @@
 Description=SigmaOS Debian Edition component packages
 Documentation=https://github.com/AaryanSinghChauhan09/SigmaOS-ISO
 # Runs once per installed system when the SigmaOS trixie-sigmaos apt
-# overlay is configured (sigmaos-overlay.sources shipped by the ISO when
+# overlay is configured (sigmaos.list shipped by the ISO when
 # SIGMAOS_DEB_REPO_URL was set at build time). Installs the sigmaos-base
 # metapackage so installed systems carry the same SigmaOS tooling as the
 # live image. Failure is non-fatal: the overlay may not be published yet.
 After=network-online.target apt-daily.service
 Before=multi-user.target
 Wants=network-online.target
-ConditionPathExists=/etc/apt/sources.list.d/sigmaos-overlay.sources
+ConditionPathExists=/etc/apt/sources.list.d/sigmaos.list
 ConditionPathExists=!/var/lib/sigmaos-debian-extras.done
 
 [Service]

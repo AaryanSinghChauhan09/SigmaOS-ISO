@@ -572,20 +572,22 @@ done
 sudo grep -qs 'trixie' "${srcfiles[@]}" \
     || { echo "no trixie apt sources in installed system (${#srcfiles[@]} files)" >&2; exit 1; }
 
-# SigmaOS overlay contract: the release image must ship the deb822 source
+# SigmaOS overlay contract: the release image must ship the apt source
 # for both trixie-sigmaos suites, the archive keyring it references, the
 # sigmaos-release marker, and the first-boot extras unit enabled for
 # multi-user.target. Without these, installed systems cannot pull
 # sigmaos-* packages or run the first-boot sigmaos-base install.
-ovsrc="$MNT/etc/apt/sources.list.d/sigmaos-overlay.sources"
+ovsrc="$MNT/etc/apt/sources.list.d/sigmaos.list"
 [[ -f "$ovsrc" ]] || {
-    echo "sigmaos-overlay.sources missing — image built without SIGMAOS_DEB_REPO_URL" >&2
+    echo "sigmaos.list missing — image built without SIGMAOS_DEB_REPO_URL" >&2
     exit 1
 }
-sudo grep -q 'trixie-sigmaos trixie-sigmaos-security' "$ovsrc" \
-    || { echo "overlay sources lack trixie-sigmaos(-security) suites:" >&2; sudo cat "$ovsrc" >&2; exit 1; }
-sudo grep -q 'Signed-By: /usr/share/keyrings/sigmaos-archive-keyring.gpg' "$ovsrc" \
-    || { echo "overlay sources Signed-By does not reference sigmaos-archive-keyring" >&2; exit 1; }
+sudo grep -q 'trixie-sigmaos ' "$ovsrc" \
+    || { echo "overlay sources lack trixie-sigmaos suite:" >&2; sudo cat "$ovsrc" >&2; exit 1; }
+sudo grep -q 'trixie-sigmaos-security' "$ovsrc" \
+    || { echo "overlay sources lack trixie-sigmaos-security suite:" >&2; sudo cat "$ovsrc" >&2; exit 1; }
+sudo grep -q 'signed-by=/usr/share/keyrings/sigmaos-archive-keyring.gpg' "$ovsrc" \
+    || { echo "overlay sources signed-by does not reference sigmaos-archive-keyring" >&2; exit 1; }
 sudo test -s "$MNT/usr/share/keyrings/sigmaos-archive-keyring.gpg" \
     || { echo "sigmaos-archive-keyring.gpg missing or empty" >&2; exit 1; }
 sudo grep -q 'SIGMAOS_DEB_REPO_URL=' "$MNT/etc/sigmaos-release" \

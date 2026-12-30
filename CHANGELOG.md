@@ -6,6 +6,24 @@ All notable changes to SigmaOS-ISO are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2026-12-30] — Debian overlay apt-source fix for live-build chroot
+
+### Fixed
+- `build_debian_live.sh`: the overlay source is now shipped as a
+  one-line `sigmaos.list` (`signed-by=` keyring) instead of a deb822
+  `sigmaos-overlay.sources`. live-build fetches apt lists at
+  `chroot_archives` — before `includes.chroot` is copied — so the
+  build declares the overlay via `config/archives/sigmaos.list.chroot`
+  (`trusted=yes`, build-time only) under the SAME filename; the
+  includes copy later overwrites it with the signed-by version that
+  ships in the image. Previously the deb822 file never reached the
+  chroot before `apt-get update` (`Unable to locate package
+  sigmaos-base`), and pairing it with a differently-named
+  `trusted=yes` archives entry made apt fail with "Conflicting
+  values set for option Trusted".
+- `sigmaos-debian-extras.service` + `qemu_debian_install_e2e.sh`
+  updated for the `sigmaos.list` filename and one-line format.
+
 ## [2026-12-20] — Debian installer e2e: GRUB bootdev preseed fix
 
 ### Fixed

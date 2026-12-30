@@ -197,7 +197,7 @@ cp -a "$PROFILE_DIR" "$WORK_ROOT/config"
 } >> "$WORK_ROOT/config/includes.chroot/etc/sigmaos-release"
 
 # SigmaOS Debian overlay: when SIGMAOS_DEB_REPO_URL is set, ship the archive
-# public keyring and a deb822 sources entry so installed systems can
+# public keyring and an apt sources entry so installed systems can
 # `apt install sigmaos-*` from trixie-sigmaos. SIGMAOS_ARCHIVE_KEYRING must
 # point at the sigmaos-archive-keyring .gpg built by SigmaOS-pkgs-deb.
 if [[ -n "${SIGMAOS_DEB_REPO_URL:-}" ]]; then
@@ -211,23 +211,37 @@ if [[ -n "${SIGMAOS_DEB_REPO_URL:-}" ]]; then
   apt_sources_dir="$WORK_ROOT/config/includes.chroot/etc/apt/sources.list.d"
   mkdir -p "$keyrings_dir" "$apt_sources_dir"
   install -m 0644 "$keyring_src" "$keyrings_dir/sigmaos-archive-keyring.gpg"
-  cat > "$apt_sources_dir/sigmaos-overlay.sources" <<EOF
-Types: deb
-URIs: ${SIGMAOS_DEB_REPO_URL}
-Suites: trixie-sigmaos trixie-sigmaos-security
-Components: main
-Signed-By: /usr/share/keyrings/sigmaos-archive-keyring.gpg
+  # One-line .list format (not deb822): live-build's config/archives only
+  # installs *.list.chroot before the chroot apt update, and includes.chroot
+  # is copied later — using the same filename lets the includes copy
+  # overwrite the build-time entry below with the signed-by version that
+  # ships in the image. Two different files declaring the same suites with
+  # different Trusted options make apt fail ("Conflicting values set for
+  # option Trusted").
+  cat > "$apt_sources_dir/sigmaos.list" <<EOF
+deb [signed-by=/usr/share/keyrings/sigmaos-archive-keyring.gpg] ${SIGMAOS_DEB_REPO_URL} trixie-sigmaos main
+deb [signed-by=/usr/share/keyrings/sigmaos-archive-keyring.gpg] ${SIGMAOS_DEB_REPO_URL} trixie-sigmaos-security main
 EOF
   {
     echo "SIGMAOS_DEB_REPO_URL=$SIGMAOS_DEB_REPO_URL"
     echo "SIGMAOS_ARCHIVE_KEYRING=$(basename "$keyring_src")"
   } >> "$WORK_ROOT/config/includes.chroot/etc/sigmaos-release"
 
-  # The trixie-sigmaos overlay is signed (InRelease + sigmaos-archive-keyring),
-  # so the chroot reuses the same deb822 sigmaos-overlay.sources shipped via
-  # includes.chroot — no second apt source entry, which would conflict on the
-  # Trusted option. Component debs are amd64/all only — skip non-amd64 arches.
+  # The trixie-sigmaos overlay is signed (InRelease + sigmaos-archive-keyring).
+  # live-build fetches apt lists at chroot_archives — before includes.chroot
+  # is copied — so the build needs its own source entry via config/archives.
+  # It must use the same filename (sigmaos.list) as the includes.chroot entry
+  # so the later includes copy overwrites it with the signed-by version that
+  # ships in the image; a second differently-named file would conflict on
+  # the Trusted option. trusted=yes is build-time only: the keyring is not
+  # in the chroot yet when this update runs. Component debs are amd64/all
+  # only — skip non-amd64 arches.
   if [[ "$DEBIAN_ARCH" == "amd64" ]]; then
+    mkdir -p "$WORK_ROOT/config/archives"
+    cat > "$WORK_ROOT/config/archives/sigmaos.list.chroot" <<EOF
+deb [trusted=yes] ${SIGMAOS_DEB_REPO_URL} trixie-sigmaos main
+deb [trusted=yes] ${SIGMAOS_DEB_REPO_URL} trixie-sigmaos-security main
+EOF
     pkglist="$WORK_ROOT/config/package-lists/sigmaos.list.chroot"
     grep -Fxq 'sigmaos-base' "$pkglist" || echo 'sigmaos-base' >> "$pkglist"
     echo "SigmaOS Debian overlay enabled: $SIGMAOS_DEB_REPO_URL (sigmaos-base added to live package list)"
