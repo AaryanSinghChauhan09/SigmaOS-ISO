@@ -28,7 +28,7 @@ Use this skill whenever modifying `SigmaOS-ISO` code, tests, manifests, or docum
 - **Working State:** Implemented — Arch x86_64 live ISO (BIOS+UEFI) plus Debian trixie XFCE live image with d-i preseed installer; release pipeline and QEMU e2e gates
 - **Maturity:** Production-track; Debian installer e2e fully green on BIOS+UEFI (run 52480215515: install → fs verify → boot → first-boot sigmaos-base → smoke check, 0 failures); Secure Boot signing still pending release key
 - **Test Evidence:** 42 lib + 3 bin cargo tests; boot-smoke, installer-e2e, debian-live-build, debian-installer-e2e, secureboot-e2e workflows; lintian-clean sigmaos-live-credentials deb
-- **Next Milestone:** physical-hardware install/update/recovery validation matrix + installed-system `apt dist-upgrade` exercise (installer e2e green 2026-12-29, run 52480215515)
+- **Next Milestone:** physical-hardware install/update/recovery validation matrix + installed-system `apt dist-upgrade` now exercised by e2e Phase E (injected oneshot unit + second installed-disk boot, `E2E_UPGRADE_RC=` console marker; `SIGMAOS_E2E_SKIP_UPGRADE=1` opts out)
 - **CI Workflows:** build-iso.yml, boot-smoke.yml, installer-e2e.yml, debian-live-build.yml, debian-installer-e2e.yml, secureboot-e2e.yml, ci.yml, repository-hygiene.yml, sigmaos-ci.yml, sync-wiki.yml
 - **Git State:** `main` @ 377d405; clean, pushed
 
@@ -85,7 +85,7 @@ order before burning another ~45 min CI cycle:
 
 1. **Serial logs first.** `gh run view <id> --log` + download the
    `*-serial-*` artifacts. d-i runs under ncurses — package names/errors
-   rarely appear; grep for phase markers (`Phase A/B/C/D`), `Err:`,
+   rarely appear; grep for phase markers (`Phase A/B/C/D/E`), `Err:`,
    `dpkg:`, `grub`, and the smoke-check `FAIL`/`WARN` lines.
 2. **RAM forensics when logs are inconclusive.** Boot the ISO locally under
    QEMU+KVM with `-serial file:...` and a QEMU monitor socket; at the failure

@@ -4,8 +4,10 @@ name: Debian Installer E2E (QEMU)
 # boots the d-i kernel/initrd with auto=true priority=critical and a CI-only
 # preseed (throwaway user password — the shipped preseed stays
 # credential-free), installs to a blank virtio disk, verifies the installed
-# filesystem, patches console=ttyS0 into grub.cfg, and requires a serial
-# login prompt on the installed system.
+# filesystem, patches console=ttyS0 into grub.cfg, requires a serial
+# login prompt on the installed system, verifies the first-boot
+# sigmaos-base install, and boots a second time to run a real
+# `apt-get dist-upgrade` (SIGMAOS_E2E_SKIP_UPGRADE=1 skips that phase).
 #
 # Not run on every push — a full trixie install under TCG takes tens of
 # minutes. Runs on manual dispatch and weekly.

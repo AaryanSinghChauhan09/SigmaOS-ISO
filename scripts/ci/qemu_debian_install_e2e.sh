@@ -17,6 +17,18 @@
 # Phase C: boots the installed disk under the same firmware and requires
 # a login prompt on serial — proving GRUB + LVM root actually boot.
 #
+# Phase D: re-inspects the installed disk and requires the first-boot
+# sigmaos-debian-extras unit to have installed sigmaos-base, then runs
+# the static installed-component smoke check. Before unmounting it also
+# installs a oneshot e2e-apt-upgrade.service.
+#
+# Phase E: boots the installed disk a second time; the injected unit runs
+# `apt-get update && apt-get -y dist-upgrade` and writes
+# E2E_UPGRADE_RC=<rc> to the serial console. Requires rc=0 — proving the
+# installed system's apt sources (trixie + trixie-sigmaos overlay),
+# keyring, and needrestart/timeshift hooks survive a real upgrade.
+# Skip with SIGMAOS_E2E_SKIP_UPGRADE=1.
+#
 # Firmware: SIGMAOS_E2E_FIRMWARE=uefi boots the ISO's own EFI path
 # (OVMF + cdrom) instead of direct -kernel boot. The ISO is patched
 # first: serial console lines and the CI preseed parameters are injected
@@ -782,9 +794,87 @@ fi
 echo "Phase D: installed-component smoke check"
 bash "$(dirname "$0")/installed_component_smoke.sh" "$MNT" \
     --expect "sigmaos-base,sigmaos-changelog,sigmaos-doctor,sigmaos-welcome,sigmaos-live-credentials"
+
+# Inject the Phase-E upgrade probe while the rootfs is still mounted:
+# a oneshot unit that runs a real `apt-get dist-upgrade` on the next
+# boot and reports its rc on the serial console. network-online ordering
+# keeps apt off the wire before user-mode networking is usable; the
+# sigmaos apt.conf.d hooks (timeshift snapshot, needrestart) run for
+# real here, which is the point of the check.
+sudo tee "$MNT/etc/systemd/system/e2e-apt-upgrade.service" >/dev/null <<'UNIT'
+[Unit]
+Description=CI apt dist-upgrade verification
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'rc=1; for i in 1 2 3 4 5 6; do apt-get update > /dev/console 2>&1 && { rc=0; break; }; sleep 10; done; if [ "$rc" = 0 ]; then DEBIAN_FRONTEND=noninteractive apt-get -y dist-upgrade >> /dev/console 2>&1; rc=$?; fi; echo "E2E_UPGRADE_RC=$rc" > /dev/console'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+sudo mkdir -p "$MNT/etc/systemd/system/multi-user.target.wants"
+sudo ln -sf /etc/systemd/system/e2e-apt-upgrade.service \
+    "$MNT/etc/systemd/system/multi-user.target.wants/e2e-apt-upgrade.service"
+echo "Phase D: injected e2e-apt-upgrade.service for Phase E"
+
 if [[ -n "$BOOT_D" ]]; then sudo umount "$MNT/boot" || true; fi
 sudo umount "$MNT"
 [[ -n "$VG_NAME" ]] && sudo vgchange -an "$VG_NAME" >/dev/null 2>&1 || true
 sudo losetup -d "$LOOP"; LOOP=""
 echo "Phase D complete: first-boot sigmaos-base install verified on disk."
-echo "PASS: $ISO unattended install + first-boot extras + boot"
+
+# --- Phase E: second installed-disk boot — apt dist-upgrade ---------------
+# The e2e-apt-upgrade.service injected in Phase D runs a real
+# `apt-get update && apt-get -y dist-upgrade` during boot and prints
+# E2E_UPGRADE_RC=<rc> on the serial console. Output-only serial suffices:
+# the console marker is the assertion, no guest input is needed.
+if [[ "${SIGMAOS_E2E_SKIP_UPGRADE:-0}" == "1" ]]; then
+    echo "Phase E: skipped (SIGMAOS_E2E_SKIP_UPGRADE=1)"
+else
+    echo "Phase E: booting installed disk for apt dist-upgrade (timeout ${UPGRADE_TIMEOUT:-1800}s)"
+    UPG_LOG="$WORK/upgrade-serial.log"
+    : > "$UPG_LOG"
+    if [[ "$FIRMWARE" == "uefi" ]]; then
+        # Same OVMF_VARS_COPY as Phase C — the registered boot entry
+        # persists in the vars image across both installed-disk boots.
+        qemu-system-x86_64 \
+            "${QEMU_ACCEL[@]}" \
+            -m 2048 -smp 2 \
+            -display none -monitor none \
+            -serial "file:$UPG_LOG" \
+            -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" \
+            -drive if=pflash,format=raw,file="$OVMF_VARS_COPY" \
+            -drive "file=$DISK,if=virtio,format=raw" \
+            -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
+            -no-reboot &
+    else
+        qemu-system-x86_64 \
+            "${QEMU_ACCEL[@]}" \
+            -m 2048 -smp 2 \
+            -display none -monitor none \
+            -serial "file:$UPG_LOG" \
+            -drive "file=$DISK,if=virtio,format=raw" \
+            -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
+            -no-reboot &
+    fi
+    QEMU_PID=$!
+
+    UPG_TIMEOUT="${UPGRADE_TIMEOUT:-1800}"
+    elapsed=0; upg_seen=0
+    while (( elapsed < UPG_TIMEOUT )); do
+        if grep -q 'E2E_UPGRADE_RC=' "$UPG_LOG"; then upg_seen=1; break; fi
+        if ! kill -0 "$QEMU_PID" 2>/dev/null; then break; fi
+        sleep 10; elapsed=$((elapsed + 10))
+    done
+    kill "$QEMU_PID" 2>/dev/null || true; wait "$QEMU_PID" 2>/dev/null || true
+    QEMU_PID=""
+    upg_rc="$(grep -o 'E2E_UPGRADE_RC=[0-9]*' "$UPG_LOG" | tail -1 | cut -d= -f2 || true)"
+    (( upg_seen )) || { echo "Phase E: no E2E_UPGRADE_RC marker within ${UPG_TIMEOUT}s" >&2; tail -60 "$UPG_LOG" >&2; exit 1; }
+    [[ "$upg_rc" == "0" ]] || { echo "Phase E: apt dist-upgrade failed rc=${upg_rc:-?}" >&2; tail -80 "$UPG_LOG" >&2; exit 1; }
+    echo "Phase E complete: apt dist-upgrade rc=0 on installed system."
+fi
+
+echo "PASS: $ISO unattended install + first-boot extras + boot + dist-upgrade"
