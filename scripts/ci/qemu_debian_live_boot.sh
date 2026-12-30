@@ -119,8 +119,15 @@ fi
 "$qemu_bin" "${qemu_args[@]}" &
 qemu_pid=$!
 
+# TCG emulation is much slower on non-x86 targets; give them a longer
+# budget to reach the live-credentials marker.
+case "$arch" in
+	amd64) boot_timeout=240 ;;
+	*) boot_timeout=900 ;;
+esac
+
 elapsed=0
-while (( elapsed < 240 )); do
+while (( elapsed < boot_timeout )); do
 	if grep -Fq 'SIGMAOS_LIVE_CREDENTIAL_READY' "$log_file"; then
 		echo "Debian live boot ($arch) initialized per-boot credentials."
 		exit 0
