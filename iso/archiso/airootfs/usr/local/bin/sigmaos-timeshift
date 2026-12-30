@@ -414,5 +414,6 @@ case "${1:-help}" in
     info)     shift; cmd_info "$@" ;;
     config)   cmd_config ;;
     help|--help|-h) usage ;;
+    version|--version|-V) echo "sigmaos-timeshift (SigmaOS) bash snapshot manager"; exit 0 ;;
     *) echo "Unknown command: $1" >&2; usage; exit 1 ;;
 esac
