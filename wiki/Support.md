@@ -135,8 +135,9 @@ listed above are catalog entries, not shipped features.
 | Debian unattended install → first-boot extras → smoke check | Verified | `debian-installer-e2e.yml` run `52775096006` (both legs) |
 | Installed-system `apt dist-upgrade` (snapshot→current) | Verified | `debian-installer-e2e.yml` run `52775096006`, Phase E returned rc=0 on both firmware legs (2026-12-30) |
 | Reproducible ISO builds | Verified | run `51010218156` byte-identical SHA-256 |
-| Debian live image boot to credential-ready | Verified | `qemu_debian_live_boot.sh`, re-verified 2026-12-24 |
-| Apt overlay consumption | Verified | installer e2e run `52775096006` resolved `sigmaos-base` and passed `apt dist-upgrade`; this predates the 55-package expansion and does not verify its current `InRelease` signature |
+| Debian amd64 live image boot to credential-ready | Verified | `qemu_debian_live_boot.sh`, re-verified 2026-12-24 |
+| Debian arm64 live image boot to credential-ready | Partial | QEMU reached the credential-ready marker on 2026-12-31; installer, first-boot package installation, and physical-hardware coverage remain open |
+| Apt overlay consumption and current archive | Partial | Installer e2e run `52775096006` resolved `sigmaos-base` and passed `apt dist-upgrade` on BIOS and UEFI before the expanded publish. Run `53015641196` deployed 101 binary package outputs; the pre-deployment all-package install and served signature verification passed. The current full-set pinned-snapshot install remains open, and compiled arm64 packages are absent. |
 | Release ISO detached signature | Verified | `sigmaos-debian-rolling` `.sig` — good signature, key `5D84C58B…F8871302` |
 | Physical hardware (any) | **Untested** | no physical install/boot evidence yet — required before "ready to use" claims |
 | Secure Boot with release keys on user hardware | **Untested** | QEMU test-key signing and firmware enforcement are covered by `secureboot-e2e.yml`; release-key enrollment and physical hardware are untested |
