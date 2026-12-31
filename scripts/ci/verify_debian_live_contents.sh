@@ -94,13 +94,19 @@ grep -q 'origin=SigmaOS,codename=trixie-sigmaos-security' \
 	exit 1
 }
 
-# SigmaOS Debian overlay: when SIGMAOS_DEB_REPO_URL was set for the build,
-# the chroot package list gains sigmaos-base + sigmaos-tor, so the squashfs
-# must contain their payloads — and sigmaos-tor's Depends: tor must have
-# pulled the Debian tor daemon along. The shipped sources entry is
-# etc/apt/sources.list.d/sigmaos.list; its absence means a non-overlay
-# build where none of this applies.
-if [[ -f "$root/etc/apt/sources.list.d/sigmaos.list" ]]; then
+# SigmaOS Debian overlay: the build records SIGMAOS_DEB_REPO_URL in
+# etc/sigmaos-release when the overlay was enabled, so its presence is the
+# authoritative signal (checking for the sources file alone let a
+# live-build filename collision silently skip this gate — the overlay apt
+# source was being deleted by chroot_prep's archives cleanup, 2026-12-31).
+# When set, the chroot package list gains sigmaos-base + sigmaos-tor, so
+# the squashfs must contain them — and sigmaos-tor's Depends: tor must
+# have pulled the Debian tor daemon along.
+if grep -q '^SIGMAOS_DEB_REPO_URL=' "$root/etc/sigmaos-release"; then
+	[[ -f "$root/etc/apt/sources.list.d/sigmaos.list" ]] || {
+		echo "overlay build is missing shipped apt source: etc/apt/sources.list.d/sigmaos.list" >&2
+		exit 1
+	}
 	for pkg in sigmaos-base sigmaos-tor tor; do
 		grep -q "^Package: ${pkg}$" "$root/var/lib/dpkg/status" || {
 			echo "overlay build is missing installed package: ${pkg}" >&2

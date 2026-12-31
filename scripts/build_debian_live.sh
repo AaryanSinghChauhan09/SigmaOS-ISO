@@ -261,15 +261,17 @@ EOF
   # The trixie-sigmaos overlay is signed (InRelease + sigmaos-archive-keyring).
   # live-build fetches apt lists at chroot_archives — before includes.chroot
   # is copied — so the build needs its own source entry via config/archives.
-  # It must use the same filename (sigmaos.list) as the includes.chroot entry
-  # so the later includes copy overwrites it with the signed-by version that
-  # ships in the image; a second differently-named file would conflict on
-  # the Trusted option. trusted=yes is build-time only: the keyring is not
-  # in the chroot yet when this update runs. Component debs are amd64/all
-  # only — skip non-amd64 arches.
+  # Filename must NOT be sigmaos.list.chroot: chroot_prep's remove stage runs
+  # AFTER chroot_includes_after_packages and deletes sources.list.d/$(basename
+  # FILE .chroot), which would remove the shipped includes.chroot copy (the
+  # two files collide on the same target name — verified 2026-12-31: the
+  # sigmaos.list overlay source never reached the live squashfs). The build
+  # entry therefore uses a distinct name that only it owns.
+  # trusted=yes is build-time only: the keyring is not in the chroot yet when
+  # this update runs. Component debs are amd64/all only — skip non-amd64 arches.
   if [[ "$DEBIAN_ARCH" == "amd64" ]]; then
     mkdir -p "$WORK_ROOT/config/archives"
-    cat > "$WORK_ROOT/config/archives/sigmaos.list.chroot" <<EOF
+    cat > "$WORK_ROOT/config/archives/sigmaos-build.list.chroot" <<EOF
 deb [trusted=yes] ${SIGMAOS_DEB_REPO_URL} trixie-sigmaos main
 deb [trusted=yes] ${SIGMAOS_DEB_REPO_URL} trixie-sigmaos-security main
 EOF
