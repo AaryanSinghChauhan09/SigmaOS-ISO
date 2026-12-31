@@ -259,31 +259,34 @@ EOF
   echo "preseed late_command extended: installed system gets sigmaos.list overlay source"
 
   # The trixie-sigmaos overlay is signed (InRelease + sigmaos-archive-keyring).
-  # live-build fetches apt lists at chroot_archives — before includes.chroot
-  # is copied — so the build needs its own source entry via config/archives.
-  # Filename must NOT be sigmaos.list.chroot: chroot_prep's remove stage runs
-  # AFTER chroot_includes_after_packages and deletes sources.list.d/$(basename
-  # FILE .chroot), which would remove the shipped includes.chroot copy (the
-  # two files collide on the same target name — verified 2026-12-31: the
-  # sigmaos.list overlay source never reached the live squashfs). The build
-  # entry therefore uses a distinct name that only it owns.
-  # trusted=yes is build-time only: the keyring is not in the chroot yet when
-  # this update runs. Component debs are amd64/all only — skip non-amd64 arches.
+  # Do NOT add a config/archives entry for it: live-build's chroot_archives
+  # install pass copies *.list.chroot into sources.list.d on EVERY pass
+  # (chroot, binary, source), so a build-time trusted=yes entry would (a)
+  # collide with the shipped signed-by sigmaos.list on apt's Trusted option
+  # during the hooks and binary stages, and (b) ship trusted=yes in the final
+  # image. Instead a chroot hook installs the overlay set AFTER
+  # chroot_includes_after_packages has placed sigmaos.list + the keyring —
+  # the signed-by entry is then the only view of the overlay all build long.
+  # Component debs are amd64/all only — skip non-amd64 arches.
   if [[ "$DEBIAN_ARCH" == "amd64" ]]; then
-    mkdir -p "$WORK_ROOT/config/archives"
-    cat > "$WORK_ROOT/config/archives/sigmaos-build.list.chroot" <<EOF
-deb [trusted=yes] ${SIGMAOS_DEB_REPO_URL} trixie-sigmaos main
-deb [trusted=yes] ${SIGMAOS_DEB_REPO_URL} trixie-sigmaos-security main
-EOF
-    pkglist="$WORK_ROOT/config/package-lists/sigmaos.list.chroot"
-    # sigmaos-tor pulls the Debian tor daemon via Depends, giving the live
-    # image a running Tor service plus the SigmaOS controller CLI.
-    for pkg in sigmaos-base sigmaos-tor; do
-      grep -Fxq "$pkg" "$pkglist" || echo "$pkg" >> "$pkglist"
-    done
-    echo "SigmaOS Debian overlay enabled: $SIGMAOS_DEB_REPO_URL (sigmaos-base, sigmaos-tor added to live package list)"
+    hooks_dir="$WORK_ROOT/config/hooks/normal"
+    mkdir -p "$hooks_dir"
+    cat > "$hooks_dir/4900-sigmaos-overlay-debs.hook.chroot" <<'HOOK'
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Install the SigmaOS overlay set from trixie-sigmaos. Runs after
+# chroot_includes_after_packages, so the shipped signed-by sigmaos.list and
+# sigmaos-archive-keyring.gpg are already in place. sigmaos-tor pulls the
+# Debian tor daemon via Depends, giving the live image a running Tor
+# service plus the SigmaOS controller CLI.
+set -e
+apt-get update
+apt-get install -y --no-install-recommends sigmaos-base sigmaos-tor
+HOOK
+    chmod 0755 "$hooks_dir/4900-sigmaos-overlay-debs.hook.chroot"
+    echo "SigmaOS Debian overlay enabled: $SIGMAOS_DEB_REPO_URL (sigmaos-base, sigmaos-tor installed via chroot hook)"
   else
-    echo "SigmaOS Debian overlay sources shipped for $DEBIAN_ARCH, but component debs are amd64-only — sigmaos-base not added to package list" >&2
+    echo "SigmaOS Debian overlay sources shipped for $DEBIAN_ARCH, but component debs are amd64-only — overlay debs not installed" >&2
   fi
 fi
 configure_live_build "$WORK_ROOT"
