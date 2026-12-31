@@ -74,7 +74,22 @@ cleanup() {
 trap cleanup EXIT
 xorriso -osirrox on -indev "$iso" \
 	-extract /live/vmlinuz "$work_dir/vmlinuz" \
-	-extract /live/initrd.img "$work_dir/initrd.img" >/dev/null
+	-extract /live/initrd.img "$work_dir/initrd.img" >/dev/null 2>&1 || true
+if [[ ! -s "$work_dir/vmlinuz" || ! -s "$work_dir/initrd.img" ]]; then
+	# Multi-kernel images ship only versioned names under /live
+	# (vmlinuz-<ver+deb13-arch>, initrd.img-<ver+deb13-arch>) with no
+	# generic vmlinuz/initrd.img. Pick the lowest-version pair — that
+	# matches live-build's default menuentry ordering.
+	krel="$(xorriso -indev "$iso" -find /live -name 'vmlinuz-*' 2>/dev/null \
+		| tr -d "'" | sed 's#^/live/##' | sort -V | head -1)"
+	irel="$(xorriso -indev "$iso" -find /live -name 'initrd.img-*' 2>/dev/null \
+		| tr -d "'" | sed 's#^/live/##' | sort -V | head -1)"
+	if [[ -n "$krel" && -n "$irel" ]]; then
+		xorriso -osirrox on -indev "$iso" \
+			-extract "/live/$krel" "$work_dir/vmlinuz" \
+			-extract "/live/$irel" "$work_dir/initrd.img" >/dev/null
+	fi
+fi
 [[ -s "$work_dir/vmlinuz" && -s "$work_dir/initrd.img" ]] || {
 	echo "Could not extract the Debian live kernel and initrd." >&2
 	exit 1
