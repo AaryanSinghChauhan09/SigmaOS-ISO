@@ -63,14 +63,14 @@ The destructive command erases and repartitions the target disk. Before
 running it, check the device with `lsblk`; the installer requires both
 `--destructive` and a `--confirm-disk` value that exactly matches the target.
 
-### Full install with LUKS encryption and ZSH
+### Full install with ZSH
 
 ```bash
-sudo SIGMAOS_ENCRYPT=luks \
-     SIGMAOS_LUKS_PASSPHRASE="$SIGMAOS_LUKS_PASSPHRASE" \
-     SIGMAOS_SHELL=zsh \
-     sigmaos-install --destructive --confirm-disk /dev/sda --noninteractive
+sudo SIGMAOS_SHELL=zsh sigmaos-install --destructive --confirm-disk /dev/sda
 ```
+
+For LUKS options and passphrase handling, see the
+[security guide](Security.md#luks2-full-disk-encryption).
 
 ### Invalid env var (exits 1)
 
