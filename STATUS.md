@@ -142,16 +142,26 @@ security release gates):
    2026-12-27** (pkgs-deb run `52115057146`): `InRelease` verifies
    against the archive keyring, `sigmaos-archive-keyring 0.1.0-1`
    ships in the pool, and apt `signed-by` resolution was verified
-   end-to-end in clean trixie. `SIGMAOS_DEB_REPO_URL` repo variable is
-   set; `SIGMAOS_ARCHIVE_KEYRING_B64` + `SIGMAOS_GPG_KEY_FILE`
+   end-to-end in clean trixie. Expanded publish run `53015641196`
+   (2026-12-31) deployed 101 binary package outputs and verified the served
+   `InRelease` and `Release.gpg`. The archive declares amd64/arm64, but only
+   five `Architecture: all` packages have arm64 entries; compiled package
+   payloads are amd64-only, so `sigmaos-base` cannot install on arm64. A
+   pinned-snapshot co-install for the full published set remains open.
+   `SIGMAOS_DEB_REPO_URL` repo variable is set;
+   `SIGMAOS_ARCHIVE_KEYRING_B64` + `SIGMAOS_GPG_KEY_FILE`
    secrets are configured on this repo. **Verified end-to-end
    2026-12-29:** keyring-enabled ISO (build run `52447141311`, published
    to `sigmaos-debian-rolling` with `.sig`) installs `sigmaos-base` on
    first boot via `sigmaos-debian-extras.service` — Phase D of e2e run
    `52480215515` green on both firmware legs.
-3. **GPG signing custody — DONE:** `SIGMAOS_GPG_KEY_FILE` is configured
-   (offline master key `5D84C58B…F8871302` imported in CI); release
-   ISOs now carry detached `.sig` signatures.
+3. **Release signatures verified; signing-key custody is unverified.**
+   Release ISOs carry detached `.sig` signatures, but this status previously
+   described the offline master key `5D84C58B…F8871302` as imported in CI.
+   The package runbook also previously used `gpg --export-secret-keys` for
+   CI. Audit the configured secret payloads offline before claiming the
+   primary key is absent from CI; rotate to subkeys-only exports if needed.
+   Signature verification does not prove key separation.
 4. **Reproducibility — VERIFIED:** run 51010218156 built the ISO twice
    from the pinned snapshot and produced byte-identical SHA-256
    (`da2239a327022bd9cc0925024b9b43fef13ddb4b86f447d2f6731d2f7cdf8c1d`).

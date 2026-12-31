@@ -26,17 +26,19 @@ publishes a continuously rebuilt rolling image:
 | Debian trixie | `unattended-upgrades` (security suite), `apt` for the rest | Timeshift pre-upgrade snapshot hook (`80sigmaos-timeshift-snapshot`), `needrestart` reporting (`90sigmaos-needrestart`), trixie-security sources |
 | Arch flagship | `sigmaos-update` helper + pacman hooks | Btrfs pre/post-transaction snapshots with retention (`sigmaos-snapshot`), paccache via pacman-contrib |
 
-The latest documented signed Debian overlay publish is
-[`52115057146`](https://github.com/AaryanSinghChauhan09/SigmaOS-pkgs-deb/actions/runs/52115057146)
-(2026-12-27), which verified `InRelease` and `sigmaos-base` resolution via
-`signed-by` for the package set at that time. The expanded 55-package index
-was published by run `52801989403`. A 2026-12-31 status update reports
-`InRelease` and `Release.gpg` served from Pages, but no linked signature check
-for the expanded set. The Debian image embeds the archive keyring and apt
-source; first-boot `sigmaos-base` installation and the installed-system
-`apt dist-upgrade` passed on BIOS and UEFI in installer e2e run
-`52775096006`.
-
+Expanded overlay publish run
+[`53015641196`](https://github.com/AaryanSinghChauhan09/SigmaOS-pkgs-deb/actions/runs/53015641196)
+(2026-12-31) deployed 101 binary package outputs. The workflow's all-package
+install passed before deployment, and the served `InRelease` and `Release.gpg`
+verified with `gpg --verify` against `sigmaos-archive-keyring`. Earlier run
+`52115057146` verified `signed-by` apt consumption for the smaller package
+set; end-to-end apt consumption and pinned-snapshot co-install of the full
+current set remain open. The archive declares amd64/arm64, but only five
+`Architecture: all` packages have arm64 entries; compiled payload packages
+are amd64-only. The Debian image embeds the archive keyring and apt source;
+first-boot `sigmaos-base` installation and installed-system `apt dist-upgrade`
+passed on BIOS and UEFI in run `52775096006`. Offline primary-key custody
+remains a separate audit item.
 ## Upgrade policy — current state
 
 - **Fresh installs are the supported path today.** The overlay suite is
@@ -116,7 +118,7 @@ function; see the tested-hardware matrix for evidence level.
 | Security | apparmor + profiles, ufw, auditd-class tooling via Debian, needrestart | apparmor, audit, nftables, earlyoom, GPG tooling via base-devel |
 | Updates | unattended-upgrades (security), apt + trixie-security, Timeshift pre-upgrade hook | sigmaos-update (full -Syu), pacman hooks, btrfs pre/post snapshots, paccache |
 | Installer | Debian Installer (d-i) + preseed.cfg — automated, not the guided SigmaOS installer | sigmaos-install guided flow, dry-run default, firmware-aware |
-| SigmaOS overlay | `sigmaos-base` metapackage → changelog, doctor, welcome, live-credentials, archive-keyring (+sigmaos-desktop-xfce) via trixie-sigmaos suite; signature verification for the expanded archive is not linked | sigmaos scripts in airootfs (sigmaos-install/update/snapshot/secureboot/provision-owner); no SigmaOS-* component .packages shipped |
+| SigmaOS overlay | `sigmaos-base` metapackage → changelog, doctor, welcome, live-credentials, archive-keyring (+sigmaos-desktop-xfce) via trixie-sigmaos suite; 101-output archive signature verified in run `53015641196`, but full-set pinned-snapshot co-install remains open and compiled arm64 packages are absent | sigmaos scripts in airootfs (sigmaos-install/update/snapshot/secureboot/provision-owner); no SigmaOS-* component packages shipped |
 | CLI/dev tools | Debian base set (git, curl, htop, man-db) — minimal | Large set: eza, bat, fd, ripgrep, jq, fzf, zoxide, starship, btop, procs, dua-cli, duf, dust, bandwhich, doggo, gping, hyperfine, inxi, sd, tldr, tree, xh, ouch, lazygit, yazi, cliphist, wl-clipboard, rust, base-devel, flatpak |
 | Verification level | QEMU: live boot + unattended install + first-boot extras + installed-component smoke check + `apt dist-upgrade` green on BIOS+UEFI (`debian-installer-e2e` run `52775096006`); physical HW untested | QEMU: live boot BIOS+UEFI + full install + first boot + snapshot rollback + pacman -Syu green on BOTH firmware paths — `installer-e2e.yml` run `52516130424` matrixed `uefi` (OVMF) and `bios` (SeaBIOS, i386-pc GRUB) legs; physical HW untested |
 

@@ -55,12 +55,17 @@ This prevents unauthorised access to the live session when the machine is left u
 - **Snapshot pinning:** all Debian mirrors resolve to a pinned
   `snapshot.debian.org` timestamp (`SIGMAOS_DEBIAN_SNAPSHOT`), removing
   moving-target supply-chain drift.
-- **Overlay signing status:** the expanded 55-package `trixie-sigmaos`
-  archive was published in run `52801989403`. A 2026-12-31 status update
-  reports `InRelease` and `Release.gpg` served from Pages; the latest linked
-  signature-verification run (`52115057146`) predates this expansion. Systems
-  use `signed-by` keyrings (never `apt-key`); link a successful signature
-  check for the expanded archive to close this evidence gap.
+- **Overlay signature status:** publish run
+  [`53015641196`](https://github.com/AaryanSinghChauhan09/SigmaOS-pkgs-deb/actions/runs/53015641196)
+  (2026-12-31) deployed 101 binary package outputs. The served `InRelease`
+  and `Release.gpg` verified with `gpg --verify` against
+  `sigmaos-archive-keyring`. The archive declares amd64/arm64, but only five
+  `Architecture: all` packages have arm64 entries; compiled payload packages
+  are amd64-only, so `sigmaos-base` cannot install on arm64.
+- **Signing-key custody:** still needs an offline audit. This repo's status
+  previously described the offline master key as imported in CI, and an older
+  package runbook exported full secret keys. Successful signatures do not
+  establish that CI contains only signing subkeys.
 - **Component debs:** `sigmaos-live-credentials` and first-boot payloads
   are lintian-clean `.deb`s with `debian/changelog`, conffiles, and
   stripped binaries; live credentials are generated per-boot by a

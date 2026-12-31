@@ -33,6 +33,10 @@ cargo fmt --check
   on 2026-12-31. Full installer and physical-hardware coverage remain open for
   that architecture; Arch aarch64 and Debian armhf/riscv64 boot paths also
   remain open.
+- Expanded Debian overlay run `53015641196` deployed 101 binary package
+  outputs and the served archive signatures verified. The archive's compiled
+  package payloads are amd64-only, and signing-key custody still needs a
+  separate offline audit. See [Security](Security.md) and [Support](Support.md).
 - Physical-hardware install, update, and recovery validation remains a future
   milestone. See [Support](Support.md) for platform limits and
   [Regression Matrix](Regression-matrix.md) for the automated gates.
