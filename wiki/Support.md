@@ -30,12 +30,12 @@ The latest documented signed Debian overlay publish is
 [`52115057146`](https://github.com/AaryanSinghChauhan09/SigmaOS-pkgs-deb/actions/runs/52115057146)
 (2026-12-27), which verified `InRelease` and `sigmaos-base` resolution via
 `signed-by` for the package set at that time. The expanded 55-package index
-was published by run `52801989403`, but that current Pages archive is
-unsigned; apt warns while resolving packages. A fresh signed publish of the
-expanded set remains a release gate. The Debian image embeds the archive
-keyring and apt source; first-boot `sigmaos-base` installation and the
-installed-system `apt dist-upgrade` passed on BIOS and UEFI in installer e2e
-run `52775096006`.
+was published by run `52801989403`. A 2026-12-31 status update reports
+`InRelease` and `Release.gpg` served from Pages, but no linked signature check
+for the expanded set. The Debian image embeds the archive keyring and apt
+source; first-boot `sigmaos-base` installation and the installed-system
+`apt dist-upgrade` passed on BIOS and UEFI in installer e2e run
+`52775096006`.
 
 ## Upgrade policy — current state
 
@@ -116,7 +116,7 @@ function; see the tested-hardware matrix for evidence level.
 | Security | apparmor + profiles, ufw, auditd-class tooling via Debian, needrestart | apparmor, audit, nftables, earlyoom, GPG tooling via base-devel |
 | Updates | unattended-upgrades (security), apt + trixie-security, Timeshift pre-upgrade hook | sigmaos-update (full -Syu), pacman hooks, btrfs pre/post snapshots, paccache |
 | Installer | Debian Installer (d-i) + preseed.cfg — automated, not the guided SigmaOS installer | sigmaos-install guided flow, dry-run default, firmware-aware |
-| SigmaOS overlay | `sigmaos-base` metapackage → changelog, doctor, welcome, live-credentials, archive-keyring (+sigmaos-desktop-xfce) via trixie-sigmaos suite (current expanded archive unsigned) | sigmaos scripts in airootfs (sigmaos-install/update/snapshot/secureboot/provision-owner); no SigmaOS-* component .packages shipped |
+| SigmaOS overlay | `sigmaos-base` metapackage → changelog, doctor, welcome, live-credentials, archive-keyring (+sigmaos-desktop-xfce) via trixie-sigmaos suite; signature verification for the expanded archive is not linked | sigmaos scripts in airootfs (sigmaos-install/update/snapshot/secureboot/provision-owner); no SigmaOS-* component .packages shipped |
 | CLI/dev tools | Debian base set (git, curl, htop, man-db) — minimal | Large set: eza, bat, fd, ripgrep, jq, fzf, zoxide, starship, btop, procs, dua-cli, duf, dust, bandwhich, doggo, gping, hyperfine, inxi, sd, tldr, tree, xh, ouch, lazygit, yazi, cliphist, wl-clipboard, rust, base-devel, flatpak |
 | Verification level | QEMU: live boot + unattended install + first-boot extras + installed-component smoke check + `apt dist-upgrade` green on BIOS+UEFI (`debian-installer-e2e` run `52775096006`); physical HW untested | QEMU: live boot BIOS+UEFI + full install + first boot + snapshot rollback + pacman -Syu green on BOTH firmware paths — `installer-e2e.yml` run `52516130424` matrixed `uefi` (OVMF) and `bios` (SeaBIOS, i386-pc GRUB) legs; physical HW untested |
 
@@ -136,7 +136,7 @@ listed above are catalog entries, not shipped features.
 | Installed-system `apt dist-upgrade` (snapshot→current) | Verified | `debian-installer-e2e.yml` run `52775096006`, Phase E returned rc=0 on both firmware legs (2026-12-30) |
 | Reproducible ISO builds | Verified | run `51010218156` byte-identical SHA-256 |
 | Debian live image boot to credential-ready | Verified | `qemu_debian_live_boot.sh`, re-verified 2026-12-24 |
-| Apt overlay consumption | Verified | installer e2e run `52775096006` resolved `sigmaos-base` and passed `apt dist-upgrade`; current expanded Pages archive is unsigned, so this does not verify a signed `InRelease` |
+| Apt overlay consumption | Verified | installer e2e run `52775096006` resolved `sigmaos-base` and passed `apt dist-upgrade`; this predates the 55-package expansion and does not verify its current `InRelease` signature |
 | Release ISO detached signature | Verified | `sigmaos-debian-rolling` `.sig` — good signature, key `5D84C58B…F8871302` |
 | Physical hardware (any) | **Untested** | no physical install/boot evidence yet — required before "ready to use" claims |
 | Secure Boot with release keys on user hardware | **Untested** | QEMU test-key signing and firmware enforcement are covered by `secureboot-e2e.yml`; release-key enrollment and physical hardware are untested |

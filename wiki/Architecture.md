@@ -63,8 +63,10 @@ build chain:
   unattended; `debian-installer-e2e.yml` validates install → filesystem
   verify → installed-system boot under QEMU.
 - `sigmaos-debian-extras.service` activates the apt overlay on first
-  boot once `SigmaOS-pkgs-deb` publishes `trixie-sigmaos` +
-  `trixie-sigmaos-security` (reprepro, GPG-signed `InRelease`).
+  boot from the published `trixie-sigmaos` archive. A 2026-12-31 status
+  update reports signing artifacts served from Pages, but no linked signature
+  check for the expanded package set; record that verification before treating
+  signed consumption as confirmed.
 - ISO assembly: xorriso hybrid (BIOS+UEFI) with `SOURCE_DATE_EPOCH` and a
   build manifest for reproducibility checks (`debian-live-build.yml`
   double-build SHA-256 compare).

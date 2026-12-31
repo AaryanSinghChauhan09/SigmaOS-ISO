@@ -55,9 +55,12 @@ This prevents unauthorised access to the live session when the machine is left u
 - **Snapshot pinning:** all Debian mirrors resolve to a pinned
   `snapshot.debian.org` timestamp (`SIGMAOS_DEBIAN_SNAPSHOT`), removing
   moving-target supply-chain drift.
-- **Signed overlay:** `trixie-sigmaos` apt suites are published by
-  `SigmaOS-pkgs-deb` via reprepro with GPG-signed `InRelease`; systems
-  use `signed-by` keyrings (never `apt-key`).
+- **Overlay signing status:** the expanded 55-package `trixie-sigmaos`
+  archive was published in run `52801989403`. A 2026-12-31 status update
+  reports `InRelease` and `Release.gpg` served from Pages; the latest linked
+  signature-verification run (`52115057146`) predates this expansion. Systems
+  use `signed-by` keyrings (never `apt-key`); link a successful signature
+  check for the expanded archive to close this evidence gap.
 - **Component debs:** `sigmaos-live-credentials` and first-boot payloads
   are lintian-clean `.deb`s with `debian/changelog`, conffiles, and
   stripped binaries; live credentials are generated per-boot by a
