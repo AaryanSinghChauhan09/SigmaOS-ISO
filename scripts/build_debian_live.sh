@@ -284,7 +284,13 @@ set -e
 # that expires while the snapshot is still fetchable; without this override
 # `apt-get update` exits non-zero (CI run 52903281526). Harmless on live mirrors.
 apt-get -o Acquire::Check-Valid-Until=false update
-apt-get install -y --no-install-recommends sigmaos-base sigmaos-tor
+# includes.chroot ships /etc files (e.g. xdg autostart .desktop) that the
+# overlay debs also carry as conffiles; without confold dpkg stops on a
+# conffile prompt with no tty (CI 52904285741: sigmaos-live-credentials).
+apt-get install -y --no-install-recommends \
+    -o Dpkg::Options::="--force-confdef" \
+    -o Dpkg::Options::="--force-confold" \
+    sigmaos-base sigmaos-tor
 HOOK
     chmod 0755 "$hooks_dir/4900-sigmaos-overlay-debs.hook.chroot"
     echo "SigmaOS Debian overlay enabled: $SIGMAOS_DEB_REPO_URL (sigmaos-base, sigmaos-tor installed via chroot hook)"
