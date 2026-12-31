@@ -34,8 +34,9 @@ cargo fmt --check
   that architecture; Arch aarch64 and Debian armhf/riscv64 boot paths also
   remain open.
 - Expanded Debian overlay run `53015641196` deployed 101 binary package
-  outputs and the served archive signatures verified. The archive's compiled
-  package payloads are amd64-only, and signing-key custody still needs a
+  outputs and the served archive signatures verified; follow-up run
+  `53030437441` cross-built the full set for arm64 (`sigmaos-base` install
+  verified on arm64 trixie). Signing-key custody still needs a
   separate offline audit. See [Security](Security.md) and [Support](Support.md).
 - Physical-hardware install, update, and recovery validation remains a future
   milestone. See [Support](Support.md) for platform limits and

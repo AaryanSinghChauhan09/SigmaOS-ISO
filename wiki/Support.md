@@ -33,9 +33,9 @@ install passed before deployment, and the served `InRelease` and `Release.gpg`
 verified with `gpg --verify` against `sigmaos-archive-keyring`. Earlier run
 `52115057146` verified `signed-by` apt consumption for the smaller package
 set; end-to-end apt consumption and pinned-snapshot co-install of the full
-current set remain open. The archive declares amd64/arm64, but only five
-`Architecture: all` packages have arm64 entries; compiled payload packages
-are amd64-only. The Debian image embeds the archive keyring and apt source;
+current set remain open. Follow-up run `53030437441` cross-built the full
+set for arm64; `sigmaos-base` install verified on an arm64 trixie
+container. The Debian image embeds the archive keyring and apt source;
 first-boot `sigmaos-base` installation and installed-system `apt dist-upgrade`
 passed on BIOS and UEFI in run `52775096006`. Offline primary-key custody
 remains a separate audit item.
@@ -118,7 +118,7 @@ function; see the tested-hardware matrix for evidence level.
 | Security | apparmor + profiles, ufw, auditd-class tooling via Debian, needrestart | apparmor, audit, nftables, earlyoom, GPG tooling via base-devel |
 | Updates | unattended-upgrades (security), apt + trixie-security, Timeshift pre-upgrade hook | sigmaos-update (full -Syu), pacman hooks, btrfs pre/post snapshots, paccache |
 | Installer | Debian Installer (d-i) + preseed.cfg — automated, not the guided SigmaOS installer | sigmaos-install guided flow, dry-run default, firmware-aware |
-| SigmaOS overlay | `sigmaos-base` metapackage → changelog, doctor, welcome, live-credentials, archive-keyring (+sigmaos-desktop-xfce) via trixie-sigmaos suite; 101-output archive signature verified in run `53015641196`, but full-set pinned-snapshot co-install remains open and compiled arm64 packages are absent | sigmaos scripts in airootfs (sigmaos-install/update/snapshot/secureboot/provision-owner); no SigmaOS-* component packages shipped |
+| SigmaOS overlay | `sigmaos-base` metapackage → changelog, doctor, welcome, live-credentials, archive-keyring (+sigmaos-desktop-xfce) via trixie-sigmaos suite; 101-output-per-arch archive signature verified (`53015641196` amd64, `53030437441` arm64), but full-set pinned-snapshot co-install remains open | sigmaos scripts in airootfs (sigmaos-install/update/snapshot/secureboot/provision-owner); no SigmaOS-* component packages shipped |
 | CLI/dev tools | Debian base set (git, curl, htop, man-db) — minimal | Large set: eza, bat, fd, ripgrep, jq, fzf, zoxide, starship, btop, procs, dua-cli, duf, dust, bandwhich, doggo, gping, hyperfine, inxi, sd, tldr, tree, xh, ouch, lazygit, yazi, cliphist, wl-clipboard, rust, base-devel, flatpak |
 | Verification level | QEMU: live boot + unattended install + first-boot extras + installed-component smoke check + `apt dist-upgrade` green on BIOS+UEFI (`debian-installer-e2e` run `52775096006`); physical HW untested | QEMU: live boot BIOS+UEFI + full install + first boot + snapshot rollback + pacman -Syu green on BOTH firmware paths — `installer-e2e.yml` run `52516130424` matrixed `uefi` (OVMF) and `bios` (SeaBIOS, i386-pc GRUB) legs; physical HW untested |
 
@@ -139,7 +139,7 @@ listed above are catalog entries, not shipped features.
 | Reproducible ISO builds | Verified | run `51010218156` byte-identical SHA-256 |
 | Debian amd64 live image boot to credential-ready | Verified | `qemu_debian_live_boot.sh`, re-verified 2026-12-24 |
 | Debian arm64 live image boot to credential-ready | Partial | QEMU reached the credential-ready marker on 2026-12-31; installer, first-boot package installation, and physical-hardware coverage remain open |
-| Apt overlay consumption and current archive | Partial | Installer e2e run `52775096006` resolved `sigmaos-base` and passed `apt dist-upgrade` on BIOS and UEFI before the expanded publish. Run `53015641196` deployed 101 binary package outputs; the pre-deployment all-package install and served signature verification passed. The current full-set pinned-snapshot install remains open, and compiled arm64 packages are absent. |
+| Apt overlay consumption and current archive | Partial | Installer e2e run `52775096006` resolved `sigmaos-base` and passed `apt dist-upgrade` on BIOS and UEFI before the expanded publish. Run `53015641196` deployed 101 binary package outputs; the pre-deployment all-package install and served signature verification passed. The current full-set pinned-snapshot install remains open; arm64 packages now build and install (`53030437441`). |
 | Release ISO detached signature | Verified | `sigmaos-debian-rolling` `.sig` — good signature, key `5D84C58B…F8871302` |
 | Physical hardware (any) | **Untested** | no physical install/boot evidence yet — required before "ready to use" claims |
 | Secure Boot with release keys on user hardware | **Untested** | QEMU test-key signing and firmware enforcement are covered by `secureboot-e2e.yml`; release-key enrollment and physical hardware are untested |

@@ -144,9 +144,10 @@ security release gates):
    ships in the pool, and apt `signed-by` resolution was verified
    end-to-end in clean trixie. Expanded publish run `53015641196`
    (2026-12-31) deployed 101 binary package outputs and verified the served
-   `InRelease` and `Release.gpg`. The archive declares amd64/arm64, but only
-   five `Architecture: all` packages have arm64 entries; compiled package
-   payloads are amd64-only, so `sigmaos-base` cannot install on arm64. A
+   `InRelease` and `Release.gpg`. Follow-up publish run `53030437441`
+   (2026-12-31) cross-built every component for arm64 — the archive now
+   serves the full 101-package set on amd64 and arm64, and `sigmaos-base`
+   installed cleanly on an arm64 trixie container. A
    pinned-snapshot co-install for the full published set remains open.
    `SIGMAOS_DEB_REPO_URL` repo variable is set;
    `SIGMAOS_ARCHIVE_KEYRING_B64` + `SIGMAOS_GPG_KEY_FILE`

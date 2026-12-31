@@ -18,13 +18,14 @@ SigmaOS has two install paths, one per base track:
 
 | Flag | Description |
 |------|-------------|
-| `--dry-run` | Perform all checks and validations but do not write to disk. Exits 0 on success. |
-| `--confirm-disk <device>` | Target block device (e.g. `/dev/sda`). Required unless `--dry-run` is used without a disk target. |
-| `--noninteractive` | Suppress all prompts. Requires all mandatory env vars to be set. Same as `SIGMAOS_NONINTERACTIVE=1`. |
+| `--dry-run` | Default mode. Perform checks and planning without writing to disk. |
+| `--destructive` | Authorize disk partitioning and installation. Required for a real install. |
+| `--confirm-disk <device>` | Name the target block device (for example, `/dev/sda`). It must match the target device exactly. |
+| `--noninteractive` | Suppress supported prompts. Same as `SIGMAOS_NONINTERACTIVE=1`; mandatory values must be supplied. |
 
 ## Environment variable overrides
 
-Set these variables before invoking `sigmaos-install` to override defaults. Unrecognised values are rejected with an error before any disk operation.
+Set these variables before invoking `sigmaos-install` to override defaults. Unrecognised values are rejected before any disk operation.
 
 | Variable | Default | Valid Values | Description |
 |----------|---------|--------------|-------------|
@@ -46,24 +47,29 @@ Set these variables before invoking `sigmaos-install` to override defaults. Unre
 ### Dry run
 
 ```bash
-bash sigmaos-install --dry-run --confirm-disk /dev/null
+sudo sigmaos-install --dry-run --confirm-disk /dev/sda
 ```
 
-Expected: exits 0, prints validation summary, writes nothing to disk.
+Expected: prints the plan and writes nothing to disk. Replace `/dev/sda` with
+the intended target device.
 
 ### Full install with defaults
 
 ```bash
-sudo bash sigmaos-install --confirm-disk /dev/sda
+sudo sigmaos-install --destructive --confirm-disk /dev/sda
 ```
+
+The destructive command erases and repartitions the target disk. Before
+running it, check the device with `lsblk`; the installer requires both
+`--destructive` and a `--confirm-disk` value that exactly matches the target.
 
 ### Full install with LUKS encryption and ZSH
 
 ```bash
 sudo SIGMAOS_ENCRYPT=luks \
-     SIGMAOS_LUKS_PASSPHRASE="hunter2" \
+     SIGMAOS_LUKS_PASSPHRASE="$SIGMAOS_LUKS_PASSPHRASE" \
      SIGMAOS_SHELL=zsh \
-     bash sigmaos-install --confirm-disk /dev/sda --noninteractive
+     sigmaos-install --destructive --confirm-disk /dev/sda --noninteractive
 ```
 
 ### Invalid env var (exits 1)

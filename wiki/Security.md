@@ -59,9 +59,9 @@ This prevents unauthorised access to the live session when the machine is left u
   [`53015641196`](https://github.com/AaryanSinghChauhan09/SigmaOS-pkgs-deb/actions/runs/53015641196)
   (2026-12-31) deployed 101 binary package outputs. The served `InRelease`
   and `Release.gpg` verified with `gpg --verify` against
-  `sigmaos-archive-keyring`. The archive declares amd64/arm64, but only five
-  `Architecture: all` packages have arm64 entries; compiled payload packages
-  are amd64-only, so `sigmaos-base` cannot install on arm64.
+  `sigmaos-archive-keyring`. Follow-up run `53030437441` cross-built the full
+  set for arm64 — `sigmaos-base` install verified on an arm64 trixie
+  container.
 - **Signing-key custody:** still needs an offline audit. This repo's status
   previously described the offline master key as imported in CI, and an older
   package runbook exported full secret keys. Successful signatures do not
