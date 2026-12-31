@@ -280,7 +280,10 @@ EOF
 # Debian tor daemon via Depends, giving the live image a running Tor
 # service plus the SigmaOS controller CLI.
 set -e
-apt-get update
+# Pinned snapshot.debian.org Release files carry an immutable Valid-Until
+# that expires while the snapshot is still fetchable; without this override
+# `apt-get update` exits non-zero (CI run 52903281526). Harmless on live mirrors.
+apt-get -o Acquire::Check-Valid-Until=false update
 apt-get install -y --no-install-recommends sigmaos-base sigmaos-tor
 HOOK
     chmod 0755 "$hooks_dir/4900-sigmaos-overlay-debs.hook.chroot"
