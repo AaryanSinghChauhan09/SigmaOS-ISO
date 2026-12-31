@@ -130,13 +130,13 @@ payload tools need their own clamps:
 **Known gaps** (out of scope for automated agents):
 - Secure Boot on hardware with enrolled custom keys
 - NVIDIA proprietary driver installation paths
-- aarch64 / ARM target architecture
+- Arch aarch64 and Debian armhf/riscv64 boot paths; Debian arm64 live boot
+  reached the credential-ready marker under QEMU on 2026-12-31, but full
+  installer and physical-hardware coverage remain open
 - Physical hardware installs (agents run in QEMU only)
 - Debian-native installer parity: the Debian live image installs via d-i
-  preseed (`config/includes.installer/preseed.cfg`) and ships
-  `sigmaos-live-credentials` + the `sigmaos-debian-extras` first-boot
-  overlay, but has no `sigmaos-install`-equivalent guided installer yet.
-  Remaining Debian-edition gaps (see `STATUS.md` readiness checklist):
-  green `debian-installer-e2e` on main, live `SigmaOS-pkgs-deb` overlay
-  repo (`SIGMAOS_DEB_REPO_URL`), GPG key custody, reproducible-build
-  SHA-256 match, BIOS-path coverage, and a documented upgrade path.
+  preseed (`config/includes.installer/preseed.cfg`) and has no
+  `sigmaos-install`-equivalent guided installer yet. QEMU coverage now includes
+  BIOS and UEFI unattended installation, first-boot package smoke checks, and
+  `apt dist-upgrade`; physical-hardware validation remains open. See the
+  [Regression Matrix](Regression-matrix.md) for automated coverage.

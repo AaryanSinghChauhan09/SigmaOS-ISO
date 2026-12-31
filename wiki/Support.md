@@ -33,7 +33,8 @@ The Debian overlay (`trixie-sigmaos` suite on GitHub Pages) is
 Images built after the keyring secret was configured embed the keyring
 and the `trixie-sigmaos` apt source; `sigmaos-debian-extras.service`
 installs `sigmaos-base` on first boot — verified end-to-end by
-installer e2e run `52480215515` (Phase D, both firmware legs).
+installer e2e run `52775096006` (BIOS and UEFI, including the Phase E
+installed-system upgrade check).
 
 ## Upgrade policy — current state
 
@@ -42,13 +43,10 @@ installer e2e run `52480215515` (Phase D, both firmware legs).
   `sigmaos-changelog`, `sigmaos-doctor`, `sigmaos-welcome`,
   `sigmaos-live-credentials`, `sigmaos-archive-keyring`), not the full
   component fleet.
-- **Installed-system upgrades verified 2026-12-29.** A system
-  bootstrapped from the build-time snapshot pin
-  (`20261220T000000Z`) and repointed to live trixie mirrors completed
-  `apt-get dist-upgrade` cleanly (openssl 3.5.9→3.5.10, passwd,
-  login.defs, libssl3t64) with both `trixie-sigmaos` overlay suites
-  verifying `InRelease`, and `sigmaos-base`/`sigmaos-doctor` installed
-  successfully afterwards. Overlay package upgrades are additionally
+- **Installed-system upgrades verified 2026-12-30.** Debian installer e2e
+  run `52775096006` passed Phase E `apt-get dist-upgrade` with rc=0 after
+  the installed system booted on both BIOS and UEFI. Overlay package
+  upgrades are additionally
   covered by `SigmaOS-pkgs-deb` `repo-install.sh` (`0.1.0-1`→`0.1.0-2`).
   Debian point-release → current upgrades follow normal Debian
   semantics; the next point-release jump will be exercised when one
@@ -119,7 +117,7 @@ function; see the tested-hardware matrix for evidence level.
 | Installer | Debian Installer (d-i) + preseed.cfg — automated, not the guided SigmaOS installer | sigmaos-install guided flow, dry-run default, firmware-aware |
 | SigmaOS overlay | `sigmaos-base` metapackage → changelog, doctor, welcome, live-credentials, archive-keyring (+sigmaos-desktop-xfce) via signed trixie-sigmaos suite | sigmaos scripts in airootfs (sigmaos-install/update/snapshot/secureboot/provision-owner); no SigmaOS-* component .packages shipped |
 | CLI/dev tools | Debian base set (git, curl, htop, man-db) — minimal | Large set: eza, bat, fd, ripgrep, jq, fzf, zoxide, starship, btop, procs, dua-cli, duf, dust, bandwhich, doggo, gping, hyperfine, inxi, sd, tldr, tree, xh, ouch, lazygit, yazi, cliphist, wl-clipboard, rust, base-devel, flatpak |
-| Verification level | QEMU: live boot + unattended install + first-boot extras + installed-component smoke check green on BIOS+UEFI (run `52480215515`); physical HW untested | QEMU: live boot BIOS+UEFI + full install + first boot + snapshot rollback + pacman -Syu green on BOTH firmware paths — `installer-e2e.yml` run `52516130424` matrixed `uefi` (OVMF) and `bios` (SeaBIOS, i386-pc GRUB) legs; physical HW untested |
+| Verification level | QEMU: live boot + unattended install + first-boot extras + installed-component smoke check + `apt dist-upgrade` green on BIOS+UEFI (`debian-installer-e2e` run `52775096006`); physical HW untested | QEMU: live boot BIOS+UEFI + full install + first boot + snapshot rollback + pacman -Syu green on BOTH firmware paths — `installer-e2e.yml` run `52516130424` matrixed `uefi` (OVMF) and `bios` (SeaBIOS, i386-pc GRUB) legs; physical HW untested |
 
 **Honest scope:** neither edition ships the ~4,000-entry component
 registry. The Debian overlay is a curated ~7-package suite; the Arch
@@ -131,16 +129,16 @@ listed above are catalog entries, not shipped features.
 
 | Environment | Status | Evidence |
 |-------------|--------|----------|
-| QEMU BIOS boot (live + install) | Verified | installer e2e run `50845221369`; matrixed BIOS leg run `52516130424`; Debian d-i BIOS leg run `52480215515` |
-| QEMU UEFI/OVMF boot (live + install) | Verified | run `51259805934`, matrix run `51264858658`; matrixed UEFI leg run `52516130424`; Debian d-i UEFI leg run `52480215515` |
-| Debian unattended install → first-boot extras → smoke check | Verified | `debian-installer-e2e.yml` run `52480215515` (both legs, 0 failures) on ISO build `52447141311` |
-| Installed-system `apt dist-upgrade` (snapshot→current) | Verified | debootstrap `20261220T000000Z` → live trixie mirrors, 2026-12-29 |
+| QEMU BIOS boot (live + install) | Verified | installer e2e run `50845221369`; matrixed BIOS leg run `52516130424`; Debian d-i BIOS leg run `52775096006` |
+| QEMU UEFI/OVMF boot (live + install) | Verified | run `51259805934`, matrix run `51264858658`; matrixed UEFI leg run `52516130424`; Debian d-i UEFI leg run `52775096006` |
+| Debian unattended install → first-boot extras → smoke check | Verified | `debian-installer-e2e.yml` run `52775096006` (both legs) |
+| Installed-system `apt dist-upgrade` (snapshot→current) | Verified | `debian-installer-e2e.yml` run `52775096006`, Phase E returned rc=0 on both firmware legs (2026-12-30) |
 | Reproducible ISO builds | Verified | run `51010218156` byte-identical SHA-256 |
 | Debian live image boot to credential-ready | Verified | `qemu_debian_live_boot.sh`, re-verified 2026-12-24 |
 | Signed apt overlay consumption | Verified | clean `debian:trixie` container, `apt-get update` + `sigmaos-base` resolution; overlay `InRelease` verified inside upgraded chroot |
 | Release ISO detached signature | Verified | `sigmaos-debian-rolling` `.sig` — good signature, key `5D84C58B…F8871302` |
 | Physical hardware (any) | **Untested** | no physical install/boot evidence yet — required before "ready to use" claims |
-| Secure Boot enrollment + enforcement | **Untested** | signing helpers + signed grub chain exist; no enrolled-key boot test |
+| Secure Boot with release keys on user hardware | **Untested** | QEMU test-key signing and firmware enforcement are covered by `secureboot-e2e.yml`; release-key enrollment and physical hardware are untested |
 | NVIDIA / suspend-resume / real Wi-Fi/BT adapters | **Untested** | QEMU uses virtio/virtual devices only |
 
 Claims in this table expand only with reproducible evidence; see

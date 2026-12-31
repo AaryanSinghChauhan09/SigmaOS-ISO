@@ -21,20 +21,25 @@ cargo clippy -- -D warnings
 cargo fmt --check
 ```
 
-## Roadmap
+## Current coverage and remaining work
 
-**Next milestone:** Maintained
+- The `sigmaos-live-credentials` package is built and lintian-checked by CI.
+  Its package name is `sigmaos-live-credentials`; this repository does not
+  publish a `sigmaos-iso` package.
+- Debian unattended installation, first-boot `sigmaos-base` installation,
+  component smoke checks, and `apt dist-upgrade` passed in QEMU on BIOS and
+  UEFI in [run 52775096006](https://github.com/AaryanSinghChauhan09/SigmaOS-ISO/actions/runs/52775096006).
+- Debian arm64 live-image boot reached the credential-ready marker under QEMU
+  on 2026-12-31. Full installer and physical-hardware coverage remain open for
+  that architecture; Arch aarch64 and Debian armhf/riscv64 boot paths also
+  remain open.
+- Physical-hardware install, update, and recovery validation remains a future
+  milestone. See [Support](Support.md) for platform limits and
+  [Regression Matrix](Regression-matrix.md) for the automated gates.
 
-## Debian / Mint track
-
-- Signed .deb publish into trixie-sigmaos via SigmaOS-pkgs-deb
-- Installed-system verification on clean trixie: apt install sigmaos-iso
-
-## Maintenance & R&D (Debian-like stability)
-
-- Track Debian stable releases and backport safe semantics.
-- Maintain a compatibility matrix: every option vs. Debian reference behavior.
-- Regression watch: run differential tests on every Debian point release in CI.
+This project does not currently maintain a Debian point-release or CLI-flag
+differential test suite. Do not report byte-identical compatibility without
+such a test and a recorded result.
 
 ## See Also
 
