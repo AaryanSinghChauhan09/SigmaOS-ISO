@@ -36,3 +36,22 @@ verify against the published `.sha256` files.
 ## About the wiki
 
 This wiki is auto-synced from the `wiki/` directory of the main repository. Edit the Markdown files in that directory and open a pull request; the sync workflow pushes them here on merge to `main`.
+
+## Debian overlay packaging
+
+The ISO repository builds `sigmaos-live-credentials` for the `trixie-sigmaos`
+APT overlay. The [builder](https://github.com/AaryanSinghChauhan09/SigmaOS-ISO/blob/main/scripts/build-live-credentials-deb.sh)
+packages the staged payload in `iso/debian-live/packages/sigmaos-live-credentials`
+with `dpkg-deb`; it generates package control and changelog metadata and
+man pages. The command accepts `--output DIR` (or `SIGMAOS_DEB_OUTPUT`).
+
+The repository's
+[package verifier](https://github.com/AaryanSinghChauhan09/SigmaOS-ISO/blob/main/scripts/ci/verify_live_credentials_deb.sh)
+checks package metadata, installed paths, the systemd unit and preset, and
+shell syntax. The
+[CI workflow](https://github.com/AaryanSinghChauhan09/SigmaOS-ISO/blob/main/.github/workflows/ci.yml)
+runs that verifier, builds the package, and runs lintian. The Debian live
+build has a separate
+[image contents check](https://github.com/AaryanSinghChauhan09/SigmaOS-ISO/blob/main/scripts/ci/verify_debian_live_contents.sh).
+Publication and fleet-wide package co-install checks belong to the
+`SigmaOS-pkgs-deb` repository.
