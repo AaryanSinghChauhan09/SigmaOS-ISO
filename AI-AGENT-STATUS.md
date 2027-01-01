@@ -8,11 +8,11 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 - **Component:** SigmaOS-ISO
 - **Description:** Bootable SigmaOS live images and installer pipeline for Arch and Debian trixie
-- **Implementation:** Rust — 13 source file(s), ~4962 LOC + 28 shell script(s), ~4875 LOC
+- **Implementation:** Rust — 13 source file(s), ~4962 LOC + 30 shell script(s), ~5754 LOC
 - **Language:** rust · **Maturity:** Beta
 - **Tests:** no `tests/` dir · **CI workflows:** 10
-- **Last commit:** fix(debian-live): syntax-check bash tools with bash -n not sh -n (2026-12-27)
-- **Working tree:** 4 uncommitted change(s)
+- **Last commit:** docs(wiki): add _Sidebar.md navigation generated from wiki pages (2027-01-01)
+- **Working tree:** clean
 
 ## Connection status
 
@@ -26,9 +26,9 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 ## What's next
 
 - **Declared maturity:** `Beta`
-- **Next milestone:** Verify keyring-enabled ISO rebuild (run 52116014319) installs sigmaos-base on first boot; then upgrade-path test and physical-hardware matrix verification — support/upgrade/hardware policy documented in wiki/Support.md
-- **Test evidence:** Arch live image and installer full-install QEMU e2e green on both firmware paths (BIOS run 50845221369, UEFI runs 51259805934 and 51264858658 matrix); Debian trixie live image reaches SIGMAOS_LIVE_CREDENTIAL_READY in QEMU; reproducible builds byte-identical (run 51010218156); Debian unattended install -> filesystem verify -> installed-system boot phases green; Debian profile pinned to snapshot 20261220T000000Z
-- Declared next milestone: Verify keyring-enabled ISO rebuild (run 52116014319) installs sigmaos-base on first boot; then upgrade-path test and physical-hardware matrix verification — support/upgrade/hardware policy documented in wiki/Support.md
+- **Next milestone:** Physical-hardware install/update/recovery validation matrix (installed-system snapshot-to-current dist-upgrade verified 2026-12-29) — support/upgrade/hardware policy documented in wiki/Support.md
+- **Test evidence:** Arch live image and installer full-install QEMU e2e green on both firmware paths (BIOS run 50845221369, UEFI runs 51259805934 and 51264858658 matrix); Debian trixie live image reaches SIGMAOS_LIVE_CREDENTIAL_READY in QEMU; reproducible builds byte-identical (run 51010218156); Debian unattended install -> filesystem verify -> installed-system boot -> first-boot sigmaos-base install -> installed-component smoke check green on BOTH BIOS and UEFI (run 52480215515 on keyring-enabled ISO build 52447141311, detached GPG signature verified); Debian profile pinned to snapshot 20261220T000000Z
+- Declared next milestone: Physical-hardware install/update/recovery validation matrix (installed-system snapshot-to-current dist-upgrade verified 2026-12-29) — support/upgrade/hardware policy documented in wiki/Support.md
 - Harden edge cases, extend differential tests against the reference behavior, and wire the component into the ISO image / dependent suites.
 - Agent entry points: `AGENTS.md` (rules), `STATUS.md` (current state + fleet connections), `COMPONENT.toml` (contract), `wiki/` (full docs).
 
