@@ -4,7 +4,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ISO_PATH="${SIGMAOS_DEBIAN_ISO:-$ROOT_DIR/out/debian/sigmaos-debian-amd64.hybrid.iso}"
+ARCH="${SIGMAOS_DEBIAN_ARCH:-amd64}"
+ISO_PATH="${SIGMAOS_DEBIAN_ISO:-$ROOT_DIR/out/debian/sigmaos-debian-${ARCH}.hybrid.iso}"
 MEMORY_MB="${SIGMAOS_QEMU_MEMORY_MB:-3072}"
 SMP_CPUS="${SIGMAOS_QEMU_CPUS:-2}"
 DISK_PATH="${SIGMAOS_QEMU_DISK:-}"
@@ -23,7 +24,8 @@ Extracts /live/vmlinuz and /live/initrd.img via xorriso so boot starts
 immediately without stalling at the ISOLINUX menu.
 
 Options:
-  --iso PATH       Path to sigmaos-debian-amd64.hybrid.iso
+  --arch ARCH      Target arch: amd64 (default), arm64, riscv64
+  --iso PATH       Path to sigmaos-debian-<arch>.hybrid.iso
   --disk PATH      Attach a qcow2 virtual disk (created if missing, size 20G)
   --memory MB      Guest RAM in MiB (default: 3072)
   --cpus N         Guest vCPU count (default: 2)
@@ -37,6 +39,19 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --arch)
+      shift
+      ARCH="${1:?--arch requires a value}"
+      if [[ -z "${SIGMAOS_DEBIAN_ISO:-}" ]]; then
+        ISO_PATH="$ROOT_DIR/out/debian/sigmaos-debian-${ARCH}.hybrid.iso"
+      fi
+      ;;
+    --arch=*)
+      ARCH="${1#--arch=}"
+      if [[ -z "${SIGMAOS_DEBIAN_ISO:-}" ]]; then
+        ISO_PATH="$ROOT_DIR/out/debian/sigmaos-debian-${ARCH}.hybrid.iso"
+      fi
+      ;;
     --iso)
       shift
       ISO_PATH="${1:?--iso requires a path}"
@@ -85,18 +100,41 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 
-[[ -s "$ISO_PATH" ]] || {
-  echo "ISO not found or empty: $ISO_PATH" >&2
-  echo "Download or build it first (see SigmaOS-ISO/README.md)." >&2
-  exit 1
-}
+case "$ARCH" in
+  amd64)
+    QEMU_BIN="qemu-system-x86_64"
+    ARCH_ARGS=()
+    SERIAL_CON="console=ttyS0,115200n8"
+    ;;
+  arm64)
+    QEMU_BIN="qemu-system-aarch64"
+    ARCH_ARGS=(-M virt -cpu cortex-a72)
+    SERIAL_CON="console=ttyAMA0,115200n8"
+    ;;
+  riscv64)
+    QEMU_BIN="qemu-system-riscv64"
+    ARCH_ARGS=(-M virt)
+    SERIAL_CON="console=ttyS0,115200n8"
+    ;;
+  *)
+    echo "Unsupported --arch '$ARCH' (supported: amd64, arm64, riscv64)" >&2
+    exit 2
+    ;;
+esac
 
-for tool in qemu-system-x86_64 xorriso; do
-  command -v "$tool" >/dev/null 2>&1 || {
-    echo "Required tool not found: $tool" >&2
+if [[ "$DRY_RUN" -eq 0 ]]; then
+  [[ -s "$ISO_PATH" ]] || {
+    echo "ISO not found or empty: $ISO_PATH" >&2
+    echo "Download or build it first (see SigmaOS-ISO/README.md)." >&2
     exit 1
   }
-done
+  for tool in "$QEMU_BIN" xorriso; do
+    command -v "$tool" >/dev/null 2>&1 || {
+      echo "Required tool not found: $tool" >&2
+      exit 1
+    }
+  done
+fi
 
 if [[ "$MODE" == "auto" ]]; then
   if [[ -n "${DISPLAY:-}" || -n "${WAYLAND_DISPLAY:-}" ]]; then
@@ -107,16 +145,18 @@ if [[ "$MODE" == "auto" ]]; then
 fi
 
 accel_args=(-machine accel=tcg)
-if [[ -r /dev/kvm && -w /dev/kvm ]]; then
+if [[ "$ARCH" == "amd64" && -r /dev/kvm && -w /dev/kvm ]]; then
   accel_args=(-enable-kvm -cpu host)
+elif [[ "$ARCH" != "amd64" ]]; then
+  accel_args=()
 fi
 
 if [[ "$MODE" == "gui" ]]; then
   display_args=(-vga std)
-  append_console="console=tty0 console=ttyS0,115200n8"
+  append_console="console=tty0 $SERIAL_CON"
 else
   display_args=(-display none -monitor none)
-  append_console="console=ttyS0,115200n8"
+  append_console="$SERIAL_CON"
 fi
 
 disk_args=()
@@ -144,10 +184,11 @@ cleanup() {
 trap cleanup EXIT
 
 if [[ "$DRY_RUN" -eq 1 ]]; then
+  echo "ARCH=$ARCH"
   echo "ISO=$ISO_PATH"
   echo "MODE=$MODE"
-  echo "ACCEL=${accel_args[*]}"
-  echo "qemu-system-x86_64 ${accel_args[*]} -m $MEMORY_MB -smp $SMP_CPUS ${display_args[*]} -nic user,model=virtio-net-pci ${disk_args[*]} -cdrom $ISO_PATH -kernel <vmlinuz> -initrd <initrd.img> -append \"boot=live components username=sigmaos hostname=sigmaos locales=en_US.UTF-8 $append_console\" -no-reboot"
+  echo "ACCEL=${accel_args[*]:-none}"
+  echo "$QEMU_BIN ${ARCH_ARGS[*]:-} ${accel_args[*]:-} -m $MEMORY_MB -smp $SMP_CPUS ${display_args[*]} -nic user,model=virtio-net-pci ${disk_args[*]} -cdrom $ISO_PATH -kernel <vmlinuz> -initrd <initrd.img> -append \"boot=live components username=sigmaos hostname=sigmaos locales=en_US.UTF-8 $append_console\" -no-reboot"
   exit 0
 fi
 
@@ -163,7 +204,8 @@ xorriso -osirrox on -indev "$ISO_PATH" \
 if [[ "$BOOT_CHECK" -eq 1 ]]; then
   log_file="$work_dir/serial.log"
   : > "$log_file"
-  qemu-system-x86_64 \
+  "$QEMU_BIN" \
+    "${ARCH_ARGS[@]}" \
     "${accel_args[@]}" \
     -m "$MEMORY_MB" -smp "$SMP_CPUS" \
     "${display_args[@]}" \
@@ -197,7 +239,8 @@ fi
 
 if [[ "$MODE" == "headless" ]]; then
   echo "Starting SigmaOS Debian Live in headless serial mode (use --gui for XFCE desktop; Ctrl-C to stop)." >&2
-  qemu-system-x86_64 \
+  "$QEMU_BIN" \
+    "${ARCH_ARGS[@]}" \
     "${accel_args[@]}" \
     -m "$MEMORY_MB" -smp "$SMP_CPUS" \
     "${display_args[@]}" \
@@ -210,7 +253,8 @@ if [[ "$MODE" == "headless" ]]; then
     -append "boot=live components username=sigmaos hostname=sigmaos locales=en_US.UTF-8 $append_console" \
     -no-reboot
 else
-  qemu-system-x86_64 \
+  "$QEMU_BIN" \
+    "${ARCH_ARGS[@]}" \
     "${accel_args[@]}" \
     -m "$MEMORY_MB" -smp "$SMP_CPUS" \
     "${display_args[@]}" \
