@@ -148,7 +148,8 @@ security release gates):
    (2026-12-31) cross-built every component for arm64 — the archive now
    serves the full 101-package set on amd64 and arm64, and `sigmaos-base`
    installed cleanly on an arm64 trixie container. A
-   pinned-snapshot co-install for the full published set remains open.
+   The pinned-snapshot co-install of all 101 published packages passed
+   2026-12-31 on Debian snapshot `20261220T000000Z`.
    `SIGMAOS_DEB_REPO_URL` repo variable is set;
    `SIGMAOS_ARCHIVE_KEYRING_B64` + `SIGMAOS_GPG_KEY_FILE`
    secrets are configured on this repo. **Verified end-to-end
