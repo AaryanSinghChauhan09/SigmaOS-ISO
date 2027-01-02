@@ -25,7 +25,7 @@ depends_on = []
 
 [maturity]
 status = "Beta"
-test_evidence = "Arch live image and installer full-install QEMU e2e green on both firmware paths (BIOS run 50845221369, UEFI runs 51259805934 and 51264858658 matrix); Debian trixie live image reaches SIGMAOS_LIVE_CREDENTIAL_READY in QEMU; reproducible builds byte-identical (run 51010218156); Debian unattended install -> filesystem verify -> installed-system boot -> first-boot sigmaos-base install -> installed-component smoke check green on BOTH BIOS and UEFI (run 52480215515 on keyring-enabled ISO build 52447141311, detached GPG signature verified); Debian profile pinned to snapshot 20261220T000000Z"
+test_evidence = "Arch live image and installer full-install QEMU e2e green on both firmware paths (BIOS run 50845221369, UEFI runs 51259805934 and 51264858658 matrix); Debian trixie live image reaches SIGMAOS_LIVE_CREDENTIAL_READY in QEMU; reproducible builds byte-identical (run 51010218156); Debian unattended install -> filesystem verify -> installed-system boot -> first-boot sigmaos-base install -> installed-component smoke check green on BOTH BIOS and UEFI (run 52480215515 on keyring-enabled ISO build 52447141311, detached GPG signature verified); Debian profile pinned to snapshot 20261220T000000Z; RefreshInstallConfig + RefreshStep: 8 AAA tests (validate ok/rejects-same-partition/rejects-empty-disk/rejects-unsupported-fs, partition_device NVMe/SATA, plan_steps order+destructive-flag, get_installation_command); cargo fmt/clippy/build/test all green (67 lib tests)"
 next_milestone = "Physical-hardware install/update/recovery validation matrix (installed-system snapshot-to-current dist-upgrade verified 2026-12-29) — support/upgrade/hardware policy documented in wiki/Support.md"
 
 # ---

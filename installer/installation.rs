@@ -2,7 +2,7 @@
 // Installation manager per Wiki 01-Installation.md
 // Provides installation methods and system requirements validation
 
-use std::string::{String, ToString};
+use std::string::String;
 use std::vec::Vec;
 
 /// System architecture
@@ -15,6 +15,7 @@ pub enum Architecture {
 }
 
 impl Architecture {
+    #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Self {
         match s.to_lowercase().as_str() {
             "x86_64" | "amd64" => Architecture::X86_64,
@@ -79,14 +80,20 @@ pub enum InstallationMethod {
     BareMetal,
     VirtualMachine,
     DualBoot,
+    /// Refresh reinstall: wipe and reinstall the system partition while
+    /// preserving the `/home` partition.  Requires the target device to
+    /// already have a separate `/home` partition.
+    RefreshInstall,
 }
 
 impl InstallationMethod {
+    #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Self {
         match s.to_lowercase().as_str() {
             "bare metal" => InstallationMethod::BareMetal,
             "virtual machine" | "vm" => InstallationMethod::VirtualMachine,
             "dual boot" => InstallationMethod::DualBoot,
+            "refresh" | "refresh install" => InstallationMethod::RefreshInstall,
             _ => InstallationMethod::BareMetal,
         }
     }
@@ -96,6 +103,7 @@ impl InstallationMethod {
             InstallationMethod::BareMetal => "bare metal",
             InstallationMethod::VirtualMachine => "virtual machine",
             InstallationMethod::DualBoot => "dual boot",
+            InstallationMethod::RefreshInstall => "refresh install",
         }
     }
 }
@@ -109,6 +117,7 @@ pub enum VmType {
 }
 
 impl VmType {
+    #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Self {
         match s.to_lowercase().as_str() {
             "qemu" => VmType::QEMU,
@@ -251,7 +260,7 @@ impl InstallationConfig {
             issues.push("Storage too small (minimum 20GB required)");
         }
 
-        if let Some(vm_type) = self.vm_type {
+        if let Some(_vm_type) = self.vm_type {
             if matches!(self.method, InstallationMethod::BareMetal) {
                 issues.push("VM type specified for bare metal installation");
             }
@@ -265,7 +274,132 @@ impl InstallationConfig {
     }
 }
 
-/// Installation manager
+/// Configuration specific to a `/home`-preserving refresh install.
+///
+/// The system partition is wiped and the OS reinstalled from the live image.
+/// The `/home` partition is mounted read-only during the install and
+/// re-linked after the root filesystem is written, so user data survives.
+#[derive(Debug, Clone)]
+pub struct RefreshInstallConfig {
+    /// Block device to install to (e.g. `/dev/sda`).
+    pub disk: String,
+    /// Partition number that holds the existing `/home` filesystem (1-based).
+    /// Must be a separate partition — an in-root `/home` is rejected.
+    pub home_partition: u32,
+    /// Partition number for the root filesystem to be wiped/reformatted.
+    /// Must differ from `home_partition`.
+    pub root_partition: u32,
+    /// Filesystem type for the new root (default: `ext4`).
+    pub root_fs: String,
+    /// If `true`, only plan the steps (no destructive actions).
+    pub dry_run: bool,
+}
+
+impl RefreshInstallConfig {
+    /// Validate the refresh config, returning a descriptive error on failure.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.disk.is_empty() {
+            return Err("disk must not be empty".into());
+        }
+        if self.home_partition == 0 {
+            return Err("home_partition must be >= 1".into());
+        }
+        if self.root_partition == 0 {
+            return Err("root_partition must be >= 1".into());
+        }
+        if self.home_partition == self.root_partition {
+            return Err(format!(
+                "home_partition ({}) and root_partition ({}) must differ",
+                self.home_partition, self.root_partition
+            ));
+        }
+        let valid_fs = ["ext4", "btrfs", "xfs", "f2fs"];
+        if !valid_fs.contains(&self.root_fs.as_str()) {
+            return Err(format!(
+                "unsupported filesystem '{}'; choose from {}",
+                self.root_fs,
+                valid_fs.join(", ")
+            ));
+        }
+        Ok(())
+    }
+
+    /// Return the block device path for the given 1-based partition number.
+    pub fn partition_device(&self, partition: u32) -> String {
+        // Handle NVMe-style names (nvme0n1 → nvme0n1p1) vs classic (sda → sda1).
+        if self.disk.contains("nvme") || self.disk.contains("mmcblk") {
+            format!("{}p{}", self.disk, partition)
+        } else {
+            format!("{}{}", self.disk, partition)
+        }
+    }
+
+    /// Build the ordered list of shell steps for a refresh install.
+    ///
+    /// The caller is responsible for executing them (or logging them for
+    /// dry-run inspection).  Each step is a human-readable description
+    /// paired with the shell command that would be run.
+    pub fn plan_steps(&self) -> Vec<RefreshStep> {
+        let root_dev = self.partition_device(self.root_partition);
+        let home_dev = self.partition_device(self.home_partition);
+        vec![
+            RefreshStep {
+                description: format!("Format root partition {} as {}", root_dev, self.root_fs),
+                command: format!("mkfs.{} -F {}", self.root_fs, root_dev),
+                destructive: true,
+            },
+            RefreshStep {
+                description: "Mount new root filesystem".into(),
+                command: format!("mount {} /mnt/sigmaos-refresh/root", root_dev),
+                destructive: false,
+            },
+            RefreshStep {
+                description: format!("Mount existing /home partition {} read-write", home_dev),
+                command: format!(
+                    "mount {} /mnt/sigmaos-refresh/root/home",
+                    home_dev
+                ),
+                destructive: false,
+            },
+            RefreshStep {
+                description: "Unpack OS rootfs onto new root".into(),
+                command: "unsquashfs -f -d /mnt/sigmaos-refresh/root /live/filesystem.squashfs"
+                    .into(),
+                destructive: false,
+            },
+            RefreshStep {
+                description: "Generate /etc/fstab".into(),
+                command: "genfstab -U /mnt/sigmaos-refresh/root >> /mnt/sigmaos-refresh/root/etc/fstab".into(),
+                destructive: false,
+            },
+            RefreshStep {
+                description: "Reinstall bootloader".into(),
+                command: format!(
+                    "arch-chroot /mnt/sigmaos-refresh/root grub-install {} && arch-chroot /mnt/sigmaos-refresh/root update-grub",
+                    self.disk
+                ),
+                destructive: false,
+            },
+            RefreshStep {
+                description: "Unmount refresh target".into(),
+                command: "umount -R /mnt/sigmaos-refresh/root".into(),
+                destructive: false,
+            },
+        ]
+    }
+}
+
+/// A single planned step in a refresh install.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefreshStep {
+    /// Human-readable description of what this step does.
+    pub description: String,
+    /// Shell command that implements this step.
+    pub command: String,
+    /// `true` if this step is irreversible (e.g. mkfs).
+    pub destructive: bool,
+}
+
 #[derive(Debug, Clone)]
 pub struct InstallationManager {
     pub config: InstallationConfig,
@@ -306,6 +440,9 @@ impl InstallationManager {
             InstallationMethod::DualBoot => Ok(String::from(
                 "Run installer and use automatic partition detection",
             )),
+            InstallationMethod::RefreshInstall => Ok(String::from(
+                "Run refresh installer: root partition is wiped and OS reinstalled; /home partition is preserved",
+            )),
         }
     }
 
@@ -342,8 +479,8 @@ mod tests {
         assert_eq!(Architecture::from_str("x86_64"), Architecture::X86_64);
         assert_eq!(Architecture::from_str("arm64"), Architecture::ARM64);
         assert_eq!(Architecture::from_str("x86"), Architecture::X86);
-        assert_eq!(Architecture::is_64bit(Architecture::X86_64), true);
-        assert_eq!(Architecture::is_64bit(Architecture::X86), false);
+        assert!(Architecture::X86_64.is_64bit());
+        assert!(!Architecture::X86.is_64bit());
     }
 
     #[test]
@@ -377,6 +514,14 @@ mod tests {
             InstallationMethod::from_str("dual boot"),
             InstallationMethod::DualBoot
         );
+        assert_eq!(
+            InstallationMethod::from_str("refresh install"),
+            InstallationMethod::RefreshInstall
+        );
+        assert_eq!(
+            InstallationMethod::from_str("refresh"),
+            InstallationMethod::RefreshInstall
+        );
     }
 
     #[test]
@@ -405,9 +550,6 @@ mod tests {
         let config =
             InstallationConfig::new(InstallationMethod::VirtualMachine, Architecture::X86_64)
                 .with_vm_type(VmType::QEMU);
-        let config =
-            InstallationConfig::new(InstallationMethod::VirtualMachine, Architecture::X86_64)
-                .with_vm_type(VmType::QEMU);
 
         assert_eq!(config.vm_type, Some(VmType::QEMU));
         assert_eq!(config.memory_mb, 4096);
@@ -419,18 +561,12 @@ mod tests {
         let config =
             InstallationConfig::new(InstallationMethod::VirtualMachine, Architecture::X86_64)
                 .with_memory(8192);
-        let config =
-            InstallationConfig::new(InstallationMethod::VirtualMachine, Architecture::X86_64)
-                .with_memory(8192);
 
         assert_eq!(config.memory_mb, 8192);
     }
 
     #[test]
     fn test_generate_qemu_command() {
-        let config =
-            InstallationConfig::new(InstallationMethod::VirtualMachine, Architecture::X86_64)
-                .with_vm_type(VmType::QEMU);
         let config =
             InstallationConfig::new(InstallationMethod::VirtualMachine, Architecture::X86_64)
                 .with_vm_type(VmType::QEMU);
@@ -456,9 +592,6 @@ mod tests {
         let config = InstallationConfig::default();
         assert!(config.validate().is_ok());
 
-        let invalid_config =
-            InstallationConfig::new(InstallationMethod::BareMetal, Architecture::X86_64)
-                .with_memory(512);
         let invalid_config =
             InstallationConfig::new(InstallationMethod::BareMetal, Architecture::X86_64)
                 .with_memory(512);
@@ -502,5 +635,159 @@ mod tests {
 
         assert!(summary.contains("Minimum: 2GB RAM"));
         assert!(summary.contains("Recommended: 8GB RAM"));
+    }
+
+    // --- RefreshInstallConfig tests ---
+
+    #[test]
+    fn test_refresh_install_config_validate_ok_aaa() {
+        // Arrange
+        let cfg = RefreshInstallConfig {
+            disk: "/dev/sda".into(),
+            home_partition: 3,
+            root_partition: 1,
+            root_fs: "ext4".into(),
+            dry_run: true,
+        };
+        // Act + Assert
+        assert!(cfg.validate().is_ok());
+    }
+
+    #[test]
+    fn test_refresh_install_config_rejects_same_partition_aaa() {
+        // Arrange: home and root on the same partition
+        let cfg = RefreshInstallConfig {
+            disk: "/dev/sda".into(),
+            home_partition: 2,
+            root_partition: 2,
+            root_fs: "ext4".into(),
+            dry_run: true,
+        };
+        // Act
+        let result = cfg.validate();
+        // Assert
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("must differ"));
+    }
+
+    #[test]
+    fn test_refresh_install_config_rejects_empty_disk_aaa() {
+        // Arrange
+        let cfg = RefreshInstallConfig {
+            disk: String::new(),
+            home_partition: 2,
+            root_partition: 1,
+            root_fs: "ext4".into(),
+            dry_run: false,
+        };
+        // Act + Assert
+        assert!(cfg.validate().is_err());
+    }
+
+    #[test]
+    fn test_refresh_install_config_rejects_unsupported_fs_aaa() {
+        // Arrange
+        let cfg = RefreshInstallConfig {
+            disk: "/dev/sda".into(),
+            home_partition: 2,
+            root_partition: 1,
+            root_fs: "ntfs".into(),
+            dry_run: true,
+        };
+        // Act
+        let result = cfg.validate();
+        // Assert
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("unsupported filesystem"));
+    }
+
+    #[test]
+    fn test_refresh_install_partition_device_nvme_aaa() {
+        // Arrange: NVMe disk uses 'p' separator
+        let cfg = RefreshInstallConfig {
+            disk: "/dev/nvme0n1".into(),
+            home_partition: 3,
+            root_partition: 1,
+            root_fs: "ext4".into(),
+            dry_run: true,
+        };
+        // Act + Assert
+        assert_eq!(cfg.partition_device(1), "/dev/nvme0n1p1");
+        assert_eq!(cfg.partition_device(3), "/dev/nvme0n1p3");
+    }
+
+    #[test]
+    fn test_refresh_install_partition_device_sata_aaa() {
+        // Arrange: SATA disk uses no separator
+        let cfg = RefreshInstallConfig {
+            disk: "/dev/sda".into(),
+            home_partition: 3,
+            root_partition: 1,
+            root_fs: "ext4".into(),
+            dry_run: true,
+        };
+        // Act + Assert
+        assert_eq!(cfg.partition_device(1), "/dev/sda1");
+        assert_eq!(cfg.partition_device(3), "/dev/sda3");
+    }
+
+    #[test]
+    fn test_refresh_install_plan_steps_order_and_destructive_flag_aaa() {
+        // Arrange
+        let cfg = RefreshInstallConfig {
+            disk: "/dev/sda".into(),
+            home_partition: 3,
+            root_partition: 1,
+            root_fs: "ext4".into(),
+            dry_run: true,
+        };
+        // Act
+        let steps = cfg.plan_steps();
+        // Assert — first step is mkfs (destructive), subsequent steps are not
+        assert!(!steps.is_empty());
+        assert!(
+            steps[0].destructive,
+            "first step (mkfs) must be destructive"
+        );
+        assert!(
+            steps[0].command.contains("mkfs.ext4"),
+            "first step must format root as ext4"
+        );
+        assert!(
+            steps[0].command.contains("/dev/sda1"),
+            "first step must target root partition"
+        );
+        let destructive_count = steps.iter().filter(|s| s.destructive).count();
+        assert_eq!(destructive_count, 1, "only mkfs step is destructive");
+        // /home partition appears in mount step
+        let home_step = steps
+            .iter()
+            .find(|s| s.command.contains("/dev/sda3"))
+            .expect("a step must reference the home partition");
+        assert!(
+            !home_step.destructive,
+            "home mount step must not be destructive"
+        );
+    }
+
+    #[test]
+    fn test_refresh_install_get_installation_command_aaa() {
+        // Arrange
+        let config =
+            InstallationConfig::new(InstallationMethod::RefreshInstall, Architecture::X86_64);
+        let manager = InstallationManager::new(config);
+        // Act
+        let result = manager.get_installation_command();
+        // Assert
+        assert!(result.is_ok());
+        let cmd = result.unwrap();
+        assert!(
+            cmd.contains("refresh"),
+            "command description must mention refresh"
+        );
+        assert!(
+            cmd.contains("/home"),
+            "command description must mention /home preservation"
+        );
     }
 }

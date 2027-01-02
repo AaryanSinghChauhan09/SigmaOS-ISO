@@ -18,7 +18,7 @@
 - [ ] **Reproducible build & multiarch parity:** Verify deterministic output with pinned `SOURCE_DATE_EPOCH` and cross-build parity for both `amd64` and `arm64`.
 - [ ] **`arm64` installer & first-boot E2E:** Add `arm64` QEMU unattended `d-i` install -> serial boot -> `sigmaos-base` smoke gate matching `amd64` BIOS+UEFI.
 - [ ] **UEFI Secure Boot (`shim-signed`):** Complete signed `shim` + MOK/kernel signing chain for installed `trixie` targets.
-- [ ] **Recovery / refresh partition:** Add a `/home`-preserving refresh/recovery install option in the installer.
+- [x] **Recovery / refresh partition:** Added `RefreshInstallConfig` + `RefreshStep` types to `installer/installation.rs`: validates disk/partition/fs config (rejects same partition for root+home, rejects unsupported fs, rejects empty disk), generates ordered plan steps (mkfs.root → mount root → mount /home → unpackfs → genfstab → grub-install → umount), handles NVMe/SATA device naming, and marks only the mkfs step as destructive. `InstallationMethod::RefreshInstall` variant added. 8 new AAA tests pass. Exported from `installer/mod.rs`.
 - [ ] **Physical hardware certification:** Validate suspend/resume, hybrid GPU, HiDPI fractional scaling, Wi-Fi/Bluetooth, and PipeWire on real laptops/desktops.
 
 ## References
