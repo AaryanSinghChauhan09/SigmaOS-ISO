@@ -5,10 +5,7 @@
 
 ## Current Debian-Track Readiness Snapshot
 
-- **`.deb` Builder (`scripts/build-deb.sh` / `debian/control`):** Missing
-- **Registered in `SigmaOS-pkgs-deb` (`trixie-sigmaos`):** Yes
-- **`debian/` Packaging Metadata:** Missing
-- **Tests (`tests/` or inline):** Missing
+- **Tests (`tests/` or inline):** Present
 - **CI Workflows (`.github/workflows/`):** Present
 - **Wiki Staging (`wiki/Home.md`):** Present
 - **Rust Memory Safety:** Enforced (`#![forbid(unsafe_code)]`)
@@ -17,9 +14,6 @@
 
 ## Gaps to Fill for Full Debian Distribution Parity
 
-- [ ] **Debian `.deb` builder missing:** Add `scripts/build-deb.sh` (or `debian/control` + `debian/rules`) with `Architecture`, `Depends`, `Description`, `conffiles`, `changelog.Debian.gz`, DEP-5 `copyright`, and compressed manpage(s).
-- [ ] **Missing `debian/` metadata:** Add `debian/changelog` and DEP-5 `debian/copyright` for reproducible `.deb` packaging.
-- [ ] **Add AAA unit & integration tests:** Add `tests/*.rs` CLI/library tests covering normal paths, boundary values, and deterministic failure paths.
 - [ ] **Clean-room `piuparts` & `autopkgtest` (DEP-8):** Verify install -> upgrade -> purge lifecycle in a clean `debian:trixie` chroot (`piuparts`) and add `debian/tests/control` smoke tests.
 - [ ] **Reproducible build & multiarch parity:** Verify deterministic output with pinned `SOURCE_DATE_EPOCH` and cross-build parity for both `amd64` and `arm64`.
 - [ ] **`arm64` installer & first-boot E2E:** Add `arm64` QEMU unattended `d-i` install -> serial boot -> `sigmaos-base` smoke gate matching `amd64` BIOS+UEFI.
