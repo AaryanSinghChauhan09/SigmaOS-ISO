@@ -4,6 +4,7 @@
 - [Architecture](Architecture.md) — Architecture
 - [Changelog](Changelog.md) — Changelog
 - [Development](Development.md) — Development
+- [Development-Plan](Development-Plan.md) — SigmaOS-ISO — Development Plan
 - [Installer](Installer.md) — Installer
 - [Regression-matrix](Regression-matrix.md) — SigmaOS-ISO Regression Matrix
 - [Security](Security.md) — Security
